@@ -27,7 +27,7 @@ import {
   formatSystemEntryDate,
   signPlaintextRSA_SHA1,
 } from "../crypto/agtCrypto";
-import { buildAgtQrPayload } from "../qr/agtQrCode";
+import { buildInvoicePublicViewUrl } from "../qr/invoicePublicUrl";
 import { FiscalEmailService } from "./fiscalEmailService";
 import { CreditNoteService } from "./creditNoteService";
 import { emitCreditNoteDirect } from "../emitCreditNoteDirect";
@@ -255,21 +255,8 @@ export class BillingEngineService {
     const signatureBase64 = signPlaintextRSA_SHA1(plaintext, this.getPrivateKey());
     const hashControl = extractHashControl(signatureBase64);
 
-    // 3. QR Code AGT
-    const { data: school } = await supabase.from("schools").select("nif").eq("id", schoolId).maybeSingle();
-    const qrPayload = buildAgtQrPayload({
-      nifEmissor: school?.nif || "5000000000",
-      nifCliente: customer.nif,
-      pais: "AO",
-      tipoDoc: "FR",
-      estado: "N",
-      data: invoiceDate,
-      numDoc: documentNumber,
-      hash4Chars: hashControl,
-      totalLiquido: subtotalNet,
-      totalIva: totalTax,
-      totalDocumento: totalGross,
-    });
+    // QR Code preenchido após insert com URL pública /fatura/:id
+    let qrPayload = "";
 
     // 4. Inserir fatura/recibo
     const { data: inserted, error: insertErr } = await supabase
@@ -311,6 +298,9 @@ export class BillingEngineService {
     if (insertErr || !inserted) {
       return { ok: false, message: insertErr?.message || "Erro ao gravar Fatura/Recibo." };
     }
+
+    qrPayload = buildInvoicePublicViewUrl(inserted.id);
+    await supabase.from("invoices").update({ qr_code_payload: qrPayload }).eq("id", inserted.id);
 
     // 5. Inserir linhas em invoice_lines
     try {
@@ -473,21 +463,8 @@ export class BillingEngineService {
     const signatureBase64 = signPlaintextRSA_SHA1(plaintext, this.getPrivateKey());
     const hashControl = extractHashControl(signatureBase64);
 
-    // 3. QR Code AGT
-    const { data: school } = await supabase.from("schools").select("nif").eq("id", schoolId).maybeSingle();
-    const qrPayload = buildAgtQrPayload({
-      nifEmissor: school?.nif || "5000000000",
-      nifCliente: customer.nif,
-      pais: "AO",
-      tipoDoc: "FT",
-      estado: "N",
-      data: invoiceDate,
-      numDoc: documentNumber,
-      hash4Chars: hashControl,
-      totalLiquido: subtotalNet,
-      totalIva: totalTax,
-      totalDocumento: totalGross,
-    });
+    // QR Code preenchido após insert com URL pública /fatura/:id
+    let qrPayload = "";
 
     // 4. Inserir FT
     const { data: inserted, error: insertErr } = await supabase
@@ -526,6 +503,9 @@ export class BillingEngineService {
     if (insertErr || !inserted) {
       return { ok: false, message: insertErr?.message || "Erro ao gravar Fatura FT." };
     }
+
+    qrPayload = buildInvoicePublicViewUrl(inserted.id);
+    await supabase.from("invoices").update({ qr_code_payload: qrPayload }).eq("id", inserted.id);
 
     // 5. Inserir linhas em invoice_lines
     try {
@@ -654,21 +634,8 @@ export class BillingEngineService {
     const signatureBase64 = signPlaintextRSA_SHA1(plaintext, this.getPrivateKey());
     const hashControl = extractHashControl(signatureBase64);
 
-    // 4. QR Code AGT
-    const { data: school } = await supabase.from("schools").select("nif").eq("id", schoolId).maybeSingle();
-    const qrPayload = buildAgtQrPayload({
-      nifEmissor: school?.nif || "5000000000",
-      nifCliente: customer.nif,
-      pais: "AO",
-      tipoDoc: "RC",
-      estado: "N",
-      data: invoiceDate,
-      numDoc: documentNumber,
-      hash4Chars: hashControl,
-      totalLiquido: amountPaid,
-      totalIva: 0,
-      totalDocumento: amountPaid,
-    });
+    // QR Code preenchido após insert com URL pública /fatura/:id
+    let qrPayload = "";
 
     // 5. Inserir RC com vínculo estrito à FT de origem (NÃO duplica imposto)
     const { data: inserted, error: insertErr } = await supabase
@@ -714,6 +681,9 @@ export class BillingEngineService {
     if (insertErr || !inserted) {
       return { ok: false, message: insertErr?.message || "Erro ao gravar Recibo (RC)." };
     }
+
+    qrPayload = buildInvoicePublicViewUrl(inserted.id);
+    await supabase.from("invoices").update({ qr_code_payload: qrPayload }).eq("id", inserted.id);
 
     // 6. Inserir linha do recibo em invoice_lines
     try {
@@ -874,6 +844,11 @@ export class BillingEngineService {
     if (insertErr || !inserted) {
       return { ok: false, message: insertErr?.message || "Erro ao gravar Fatura Pró-forma." };
     }
+
+    await supabase
+      .from("invoices")
+      .update({ qr_code_payload: buildInvoicePublicViewUrl(inserted.id) })
+      .eq("id", inserted.id);
 
     try {
       const linesToInsert = normalizedLines.map((l) => ({
@@ -1093,21 +1068,8 @@ export class BillingEngineService {
     const signatureBase64 = signPlaintextRSA_SHA1(plaintext, this.getPrivateKey());
     const hashControl = extractHashControl(signatureBase64);
 
-    // 3. QR Code AGT
-    const { data: school } = await supabase.from("schools").select("nif").eq("id", schoolId).maybeSingle();
-    const qrPayload = buildAgtQrPayload({
-      nifEmissor: school?.nif || "5000000000",
-      nifCliente: customer.nif,
-      pais: "AO",
-      tipoDoc: "ND",
-      estado: "N",
-      data: invoiceDate,
-      numDoc: documentNumber,
-      hash4Chars: hashControl,
-      totalLiquido: amount,
-      totalIva: 0,
-      totalDocumento: amount,
-    });
+    // QR Code preenchido após insert com URL pública /fatura/:id
+    let qrPayload = "";
 
     // 4. Inserir ND
     const { data: inserted, error: insertErr } = await supabase
@@ -1151,6 +1113,9 @@ export class BillingEngineService {
     if (insertErr || !inserted) {
       return { ok: false, message: insertErr?.message || "Erro ao gravar Nota de Débito (ND)." };
     }
+
+    qrPayload = buildInvoicePublicViewUrl(inserted.id);
+    await supabase.from("invoices").update({ qr_code_payload: qrPayload }).eq("id", inserted.id);
 
     try {
       await supabase.from("invoice_lines").insert({

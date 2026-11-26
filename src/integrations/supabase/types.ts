@@ -5336,6 +5336,7 @@ export type Database = {
         Returns: Database["public"]["Enums"]["user_role"]
       }
       get_my_school: { Args: never; Returns: string }
+      get_public_invoice: { Args: { p_invoice_id: string }; Returns: Json }
       get_identity_role: {
         Args: never
         Returns: Database["public"]["Enums"]["user_role"]

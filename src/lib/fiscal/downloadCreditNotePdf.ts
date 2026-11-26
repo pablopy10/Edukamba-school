@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { buildCreditNotePdf, type CreditNotePdfInput, type CreditNoteLine } from "./creditNotePdf";
-import { buildAgtQrUrl, generateAgtQrDataUrl } from "./qr/agtQrCode";
+import { generateAgtQrDataUrl } from "./qr/agtQrCode";
+import { buildInvoicePublicViewUrl } from "./qr/invoicePublicUrl";
 import { fetchLogoAsDataUrl } from "./invoicePdf";
 
 /** Formata valor monetário com espaço como separador de milhares: "5 000,00 Kz" */
@@ -247,14 +248,15 @@ export async function prepareCreditNotePdfInput(creditNoteId: string): Promise<C
     taxLabel: it.taxLabel,
   }));
 
-  // Geração do QR Code Oficial AGT (28mm)
+  // QR Code → URL pública que abre a NC no browser
   const docNum = (ncRecord.document_number as string) || "NC";
+  const ncId = String(ncRecord.id || id || "").trim();
   let qrCodeDataUrl: string | null = null;
   try {
-    const qrUrl = buildAgtQrUrl({ nifEmissor: schoolNif, numDoc: docNum });
+    const qrUrl = buildInvoicePublicViewUrl(ncId);
     qrCodeDataUrl = await generateAgtQrDataUrl(qrUrl, { width: 512, margin: 4 });
   } catch (qrErr) {
-    console.warn("Erro ao gerar QR Code AGT para Nota de Crédito:", qrErr);
+    console.warn("Erro ao gerar QR Code da Nota de Crédito:", qrErr);
   }
 
   return {

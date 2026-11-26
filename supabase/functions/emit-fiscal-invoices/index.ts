@@ -467,9 +467,6 @@ async function emitOne(
         : (((Math.max(seq, 1) - 1) % 10) + 1).toString();
 
     const schoolNif = (schoolBilling as { tax_id?: string | null })?.tax_id || "000000000";
-    const qrDate = invoiceDateYYYYMMDD.replace(/\D/g, "");
-    const qrPayload = `A:${schoolNif}*B:${cliente_nif}*C:AO*D:FT*E:N*F:${qrDate}*G:${documentNumberFull}*H:${hash_control}*I1:${formatTotalForSigning(baseAmount)}*I2:${formatTotalForSigning(ivaAmount)}*I3:${totalStr}`;
-
     const invoiceInsertPayload: Record<string, unknown> = {
       school_id: payment.school_id,
       payment_id: payment.id,
@@ -505,8 +502,10 @@ async function emitOne(
       return { payment_id, status: "error", detail: insErr.message };
     }
 
-    // Gravar qr_code_payload se coluna existir
+    // QR Code: URL pública que abre a fatura no browser
     try {
+      const appOrigin = (Deno.env.get("APP_URL") ?? "https://www.edukamba.com").replace(/\/+$/, "");
+      const qrPayload = `${appOrigin}/fatura/${inserted.id}`;
       await sb.from("invoices").update({ qr_code_payload: qrPayload }).eq("id", inserted.id);
     } catch {
       /* não bloqueante */

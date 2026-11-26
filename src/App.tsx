@@ -58,6 +58,7 @@ import SuperCrm from "@/pages/super/SuperCrm.tsx";
 import SuperProformaInvoices from "@/pages/super/SuperProformaInvoices.tsx";
 import SuperAudit from "@/pages/super/SuperAudit.tsx";
 import Orcamentos from "./pages/Orcamentos.tsx";
+import FaturaPublica from "./pages/FaturaPublica.tsx";
 import { ModulesProvider } from "./context/ModulesContext";
 import { AcademicYearProvider } from "./context/AcademicYearContext";
 import { UserRoleProvider, useUserRole } from "./hooks/useUserRole";
@@ -139,6 +140,7 @@ const App = () => (
                     <Route path="/app-open" element={<AppOpen />} />
                     <Route path="/termos" element={<Termos />} />
                     <Route path="/privacidade" element={<Privacidade />} />
+                    <Route path="/fatura/:invoiceId" element={<FaturaPublica />} />
 
                     <Route element={<ProtectedRoute />}>
                       <Route path="/onboarding" element={<Onboarding />} />

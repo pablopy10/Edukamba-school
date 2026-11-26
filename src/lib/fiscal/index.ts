@@ -28,6 +28,7 @@ export {
   generateAgtQrDataUrl,
 } from "./qr/agtQrCode";
 export type { AgtQrParams } from "./qr/agtQrCode";
+export { buildInvoicePublicViewUrl, getPublicAppOrigin } from "./qr/invoicePublicUrl";
 
 // Regras Fiscais para Educação (Propinas, Matrículas, Transporte, etc.)
 export {

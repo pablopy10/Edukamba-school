@@ -148,6 +148,12 @@ describe("Layout e Regras da Fatura Certificada AGT - Edukamba", () => {
       expect(parsed.pais).toBe("AO");
     });
 
+    it("buildInvoicePublicViewUrl deve apontar para /fatura/:id", async () => {
+      const { buildInvoicePublicViewUrl } = await import("../lib/fiscal/qr/invoicePublicUrl");
+      const url = buildInvoicePublicViewUrl("abc-123", "https://www.edukamba.com");
+      expect(url).toBe("https://www.edukamba.com/fatura/abc-123");
+    });
+
     it("buildAgtQrPayload com format='url' deve retornar o link oficial do Quiosque AGT", () => {
       const payload = buildAgtQrPayload({
         nifEmissor: "5000000000",

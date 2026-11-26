@@ -3,7 +3,8 @@ import autoTable from "jspdf-autotable";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { getHashControl } from "./crypto/agtCrypto";
-import { buildAgtQrPayload, buildAgtQrUrl, generateAgtQrDataUrl } from "./qr/agtQrCode";
+import { generateAgtQrDataUrl } from "./qr/agtQrCode";
+import { buildInvoicePublicViewUrl } from "./qr/invoicePublicUrl";
 import { getTaxRuleForLine } from "./educationalTaxRules";
 
 /** Design alinhado à fatura moderna Edukamba (CSS de referência) */
@@ -468,22 +469,14 @@ export async function resolveFiscalInvoicePdfInput(
   const rawHash = (invoice.digital_signature_sha1_b64 || invoice.document_hash || "").trim();
   const hashControl = getHashControl(rawHash) || (rawHash.length >= 4 ? rawHash.slice(0, 4) : "0000");
 
-  // Geração do QR Code Oficial AGT
-  // Conforme o Manual de Integração API Facturação Electrónica AGT e Decreto Presidencial n.º 292/18,
-  // o código codifica o URL oficial de consulta do Quiosque Tributário da AGT (https://quiosqueagt.minfin.gov.ao)
-  // garantindo leitura universal em smartphones (iOS/Android/Google Lens) e eliminando mensagens de erro "não foram encontrados dados".
+  // QR Code: URL pública Edukamba que abre a fatura no browser (/fatura/:id).
   let qrCodeDataUrlFinal: string | null = null;
   let qrCodePayloadFinal: string | null = null;
   try {
-    const schoolNif = school?.nif?.trim() || "5000000000";
-    const docNum = invoice.document_number.trim();
-    qrCodePayloadFinal = buildAgtQrUrl({
-      nifEmissor: schoolNif,
-      numDoc: docNum,
-    });
+    qrCodePayloadFinal = buildInvoicePublicViewUrl(invoice.id);
     qrCodeDataUrlFinal = await generateAgtQrDataUrl(qrCodePayloadFinal, { width: 512, margin: 4 });
   } catch (qrErr) {
-    console.warn("Erro ao gerar QR Code AGT para PDF:", qrErr);
+    console.warn("Erro ao gerar QR Code da fatura para PDF:", qrErr);
   }
 
   // Parse e classificação de linhas com regras tributárias educacionais

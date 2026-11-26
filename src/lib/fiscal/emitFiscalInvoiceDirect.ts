@@ -12,7 +12,7 @@ import {
   formatMoneyDecimal,
   signPlaintextRSA_SHA1,
 } from "./crypto/agtCrypto";
-import { buildAgtQrPayload } from "./qr/agtQrCode";
+import { buildInvoicePublicViewUrl } from "./qr/invoicePublicUrl";
 import { buildInvoicePdf, resolveFiscalInvoicePdfInput } from "./invoicePdf";
 import { uploadBlobToR2 } from "@/lib/r2/uploadFileToR2";
 
@@ -231,28 +231,6 @@ export async function emitFiscalInvoiceDirect(paymentId: string): Promise<Direct
   const signatureBase64 = signPlaintextRSA_SHA1(plaintext, privateKey);
   const hashControl = extractHashControl(signatureBase64);
 
-  // Buscar NIF da escola
-  const { data: school } = await supabase
-    .from("schools")
-    .select("nif")
-    .eq("id", pay.school_id)
-    .maybeSingle();
-  const schoolNif = (school as { nif?: string | null } | null)?.nif?.trim() || "000000000";
-
-  const qrPayload = buildAgtQrPayload({
-    nifEmissor: schoolNif,
-    nifCliente: clienteNif,
-    pais: "AO",
-    tipoDoc: "FT",
-    estado: "N",
-    data: invoiceDateYYYYMMDD,
-    numDoc: documentNumberFull,
-    hash4Chars: hashControl,
-    totalLiquido: amountNumber,
-    totalIva: 0,
-    totalDocumento: amountNumber,
-  });
-
   // Codificação da linha: "Descricao:Valor:0_M11"
   const lineDescriptionEncoded = `${lineDescription}:${amountStr}:0_M11`;
 
@@ -309,9 +287,12 @@ export async function emitFiscalInvoiceDirect(paymentId: string): Promise<Direct
     return { ok: false, payment_id: pid, message: insErr.message };
   }
 
-  // Atualizar qr_code_payload se coluna existir
+  // QR Code: URL pública que abre a fatura no browser
   try {
-    await supabase.from("invoices").update({ qr_code_payload: qrPayload }).eq("id", inserted.id);
+    await supabase
+      .from("invoices")
+      .update({ qr_code_payload: buildInvoicePublicViewUrl(inserted.id) })
+      .eq("id", inserted.id);
   } catch {
     /* não bloqueante */
   }

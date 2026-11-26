@@ -14,7 +14,8 @@ import {
   formatSystemEntryDate,
   signPlaintextRSA_SHA1,
 } from "../crypto/agtCrypto";
-import { buildAgtQrPayload, generateAgtQrDataUrl } from "../qr/agtQrCode";
+import { buildAgtQrUrl, generateAgtQrDataUrl } from "../qr/agtQrCode";
+import { buildInvoicePublicViewUrl } from "../qr/invoicePublicUrl";
 import { FiscalSeriesService } from "./fiscalSeriesService";
 
 export const GENERIC_CONSUMER_NIF = "999999999";
@@ -27,6 +28,8 @@ export interface EmitDocumentOptions {
   certificationNumber?: string;
   softwareVersion?: string;
   generateQrDataUrl?: boolean;
+  /** Quando já conhecido, o QR aponta para /fatura/:id */
+  invoiceId?: string;
 }
 
 export interface EmitDocumentResult {
@@ -143,20 +146,10 @@ export class FiscalEmissionService {
       certificationFooter = buildCertificationFooter(hashControl, certNumber, softVersion);
     }
 
-    // 7. Gerar Payload do QR Code Oficial AGT
-    const qrCodePayload = buildAgtQrPayload({
-      nifEmissor: schoolNif,
-      nifCliente: customer.nif,
-      pais: input.customerCountry || "AO",
-      tipoDoc: input.docType,
-      estado: "N",
-      data: invoiceDateStr,
-      numDoc: documentNumberFull,
-      hash4Chars: hashControl,
-      totalLiquido: calculation.totalNet,
-      totalIva: calculation.totalTax,
-      totalDocumento: calculation.totalGross,
-    });
+    // 7. QR Code → URL pública (/fatura/:id) quando já existe id; senão placeholder AGT URL
+    const qrCodePayload = options.invoiceId
+      ? buildInvoicePublicViewUrl(options.invoiceId)
+      : buildAgtQrUrl({ nifEmissor: schoolNif, numDoc: documentNumberFull });
 
     let qrCodeDataUrl: string | undefined;
     if (options.generateQrDataUrl) {

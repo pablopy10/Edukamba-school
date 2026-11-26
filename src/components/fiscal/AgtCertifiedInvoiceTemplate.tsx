@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { Printer, Download, Copy, CheckCircle2, ShieldCheck, AlertTriangle } from "lucide-react";
-import { buildAgtQrPayload, buildAgtQrUrl } from "@/lib/fiscal/qr/agtQrCode";
+import { buildInvoicePublicViewUrl } from "@/lib/fiscal/qr/invoicePublicUrl";
+import { getHashControl } from "@/lib/fiscal/crypto/agtCrypto";
 
 export interface AgtCertifiedInvoiceLine {
   lineNumber: number;
@@ -79,6 +80,8 @@ export interface AgtCertifiedInvoiceData {
   softwareVersion?: string; // Ex: "1.0.0"
   qrCodePayload?: string;
   qrCodeDataUrl?: string;
+  /** Id da fatura — usado para montar o URL público do QR (/fatura/:id) */
+  invoiceId?: string;
   isCancelled?: boolean;
   cancellationReason?: string | null;
 }
@@ -143,14 +146,10 @@ export const AgtCertifiedInvoiceTemplate: React.FC<AgtCertifiedInvoiceTemplatePr
     );
   };
 
-  // Montagem do QR Code Oficial AGT (Decreto Presidencial n.º 292/18)
-  // Utiliza o URL oficial de consulta do Quiosque Tributário para leitura universal em smartphones
+  // QR Code: URL pública que abre a fatura no browser
   const qrPayload =
     data.qrCodePayload ||
-    buildAgtQrUrl({
-      nifEmissor: data.school.nif || "5000000000",
-      numDoc: data.documentNumber,
-    });
+    (data.invoiceId ? buildInvoicePublicViewUrl(data.invoiceId) : buildInvoicePublicViewUrl(""));
 
   // Gerar QR Code DataURL caso ainda não esteja disponível
   useEffect(() => {
