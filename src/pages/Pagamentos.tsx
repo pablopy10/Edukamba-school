@@ -31,6 +31,8 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { GRADE_LEVELS } from "@/lib/grade-levels";
 import { useAuth } from "@/hooks/useAuth";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { useHomeroomStudentIds } from "@/hooks/useHomeroomStudentIds";
 import { useParentChildren } from "@/hooks/useParentChildren";
 import { useAcademicYear } from "@/context/AcademicYearContext";
@@ -1756,6 +1758,11 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
     });
   }, [allFees, feeFilter, feeYearFilter, feeClassroomFilter, feeSearch]);
 
+  const feesPage = useClientPagination(
+    filteredFees,
+    `fees|${feeFilter}|${feeYearFilter}|${feeClassroomFilter}|${feeSearch}`,
+  );
+
   const feeStats = useMemo(() => {
     const now = Date.now();
     let paid = 0, pending = 0, overdue = 0;
@@ -2563,6 +2570,11 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
     });
   }, [allActivityFees, actFilter, actYearFilter, actActivityFilter, actSearch]);
 
+  const actPage = useClientPagination(
+    filteredActivityFees,
+    `act|${actFilter}|${actYearFilter}|${actActivityFilter}|${actSearch}`,
+  );
+
   const activityFeeStats = useMemo(() => {
     const now = Date.now();
     let paid = 0, pending = 0, overdue = 0;
@@ -2711,6 +2723,11 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
       return true;
     });
   }, [allTransportFees, trFilter, trYearFilter, trRouteFilter, trSearch]);
+
+  const trPage = useClientPagination(
+    filteredTransportFees,
+    `tr|${trFilter}|${trYearFilter}|${trRouteFilter}|${trSearch}`,
+  );
 
   const transportFeeStats = useMemo(() => {
     const now = Date.now();
@@ -2866,6 +2883,11 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
     });
   }, [allMealFees, meFilter, meYearFilter, meProgramFilter, meSearch]);
 
+  const mealPage = useClientPagination(
+    filteredMealFees,
+    `meal|${meFilter}|${meYearFilter}|${meProgramFilter}|${meSearch}`,
+  );
+
   const mealFeeStats = useMemo(() => {
     const now = Date.now();
     let paid = 0, pending = 0, overdue = 0;
@@ -3020,6 +3042,11 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
     });
   }, [allEventFees, evFilter, evYearFilter, evEventFilter, evSearch]);
 
+  const evPage = useClientPagination(
+    filteredEventFees,
+    `ev|${evFilter}|${evYearFilter}|${evEventFilter}|${evSearch}`,
+  );
+
   const eventFeeStats = useMemo(() => {
     const now = Date.now();
     let paid = 0, pending = 0, overdue = 0;
@@ -3168,6 +3195,13 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
       return true;
     });
   }, [allEnrollmentFees, enFilter, enYearFilter, enTypeFilter, enSearch]);
+
+  const enPage = useClientPagination(
+    filteredEnrollmentFees,
+    `en|${enFilter}|${enYearFilter}|${enTypeFilter}|${enSearch}`,
+  );
+
+  const rulesPage = useClientPagination(rules, "rules");
 
   const enrollmentFeeStats = useMemo(() => {
     const now = Date.now();
@@ -4064,7 +4098,7 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredFees.slice(0, 200).map((f) => {
+                        {feesPage.paged.map((f) => {
                           const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
                           const pay = latestPaymentByFee.get(f.id);
                           const inv = (pay?.id ? invoiceByPaymentId[pay.id] : undefined) || invoiceByFeeId[f.id];
@@ -4185,9 +4219,11 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
                         })}
                       </tbody>
                     </table>
-                    {filteredFees.length > 200 && (
-                      <p className="text-xs text-muted-foreground text-center py-3">{tuitionT("showing_200_of", { total: filteredFees.length })}</p>
-                    )}
+                    <ListPaginationFooter
+                      pageFrom={feesPage.pageFrom} pageTo={feesPage.pageTo} total={filteredFees.length}
+                      currentPage={feesPage.page} totalPages={feesPage.totalPages}
+                      onPrev={feesPage.goPrev} onNext={feesPage.goNext} canPrev={feesPage.canPrev} canNext={feesPage.canNext}
+                    />
                   </div>
                 )}
               </CardContent>
@@ -4435,7 +4471,7 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredActivityFees.slice(0, 200).map((f) => {
+                        {actPage.paged.map((f) => {
                           const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
                           const pay = latestPaymentByActivityFee.get(f.id);
                           const inv = (pay?.id ? invoiceByPaymentId[pay.id] : undefined) || invoiceByFeeId[f.id];
@@ -4551,9 +4587,11 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
                         })}
                       </tbody>
                     </table>
-                    {filteredActivityFees.length > 200 && (
-                      <p className="text-xs text-muted-foreground text-center py-3">{tuitionT("showing_200_of", { total: filteredActivityFees.length })}</p>
-                    )}
+                    <ListPaginationFooter
+                      pageFrom={actPage.pageFrom} pageTo={actPage.pageTo} total={filteredActivityFees.length}
+                      currentPage={actPage.page} totalPages={actPage.totalPages}
+                      onPrev={actPage.goPrev} onNext={actPage.goNext} canPrev={actPage.canPrev} canNext={actPage.canNext}
+                    />
                   </div>
                 )}
               </CardContent>
@@ -4801,7 +4839,7 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredTransportFees.slice(0, 200).map((f) => {
+                        {trPage.paged.map((f) => {
                           const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
                           const pay = latestPaymentByTransportFee.get(f.id);
                           const inv = (pay?.id ? invoiceByPaymentId[pay.id] : undefined) || invoiceByFeeId[f.id];
@@ -4917,9 +4955,11 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
                         })}
                       </tbody>
                     </table>
-                    {filteredTransportFees.length > 200 && (
-                      <p className="text-xs text-muted-foreground text-center py-3">{tuitionT("showing_200_of", { total: filteredTransportFees.length })}</p>
-                    )}
+                    <ListPaginationFooter
+                      pageFrom={trPage.pageFrom} pageTo={trPage.pageTo} total={filteredTransportFees.length}
+                      currentPage={trPage.page} totalPages={trPage.totalPages}
+                      onPrev={trPage.goPrev} onNext={trPage.goNext} canPrev={trPage.canPrev} canNext={trPage.canNext}
+                    />
                   </div>
                 )}
               </CardContent>
@@ -5167,7 +5207,7 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredMealFees.slice(0, 200).map((f) => {
+                        {mealPage.paged.map((f) => {
                           const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
                           const pay = latestPaymentByMealFee.get(f.id);
                           const inv = (pay?.id ? invoiceByPaymentId[pay.id] : undefined) || invoiceByFeeId[f.id];
@@ -5283,9 +5323,11 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
                         })}
                       </tbody>
                     </table>
-                    {filteredMealFees.length > 200 && (
-                      <p className="text-xs text-muted-foreground text-center py-3">{tuitionT("showing_200_of", { total: filteredMealFees.length })}</p>
-                    )}
+                    <ListPaginationFooter
+                      pageFrom={mealPage.pageFrom} pageTo={mealPage.pageTo} total={filteredMealFees.length}
+                      currentPage={mealPage.page} totalPages={mealPage.totalPages}
+                      onPrev={mealPage.goPrev} onNext={mealPage.goNext} canPrev={mealPage.canPrev} canNext={mealPage.canNext}
+                    />
                   </div>
                 )}
               </CardContent>
@@ -5533,7 +5575,7 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredEventFees.slice(0, 200).map((f) => {
+                        {evPage.paged.map((f) => {
                           const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
                           const pay = latestPaymentByEventFee.get(f.id);
                           const inv = (pay?.id ? invoiceByPaymentId[pay.id] : undefined) || invoiceByFeeId[f.id];
@@ -5656,9 +5698,11 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
                         })}
                       </tbody>
                     </table>
-                    {filteredEventFees.length > 200 && (
-                      <p className="text-xs text-muted-foreground text-center py-3">A mostrar 200 de {filteredEventFees.length}. Refina os filtros para ver as restantes.</p>
-                    )}
+                    <ListPaginationFooter
+                      pageFrom={evPage.pageFrom} pageTo={evPage.pageTo} total={filteredEventFees.length}
+                      currentPage={evPage.page} totalPages={evPage.totalPages}
+                      onPrev={evPage.goPrev} onNext={evPage.goNext} canPrev={evPage.canPrev} canNext={evPage.canNext}
+                    />
                   </div>
                 )}
               </CardContent>
@@ -5900,7 +5944,7 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredEnrollmentFees.slice(0, 200).map((f) => {
+                        {enPage.paged.map((f) => {
                           const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
                           const pay = latestPaymentByEnrollmentFee.get(f.id);
                           const inv =
@@ -6018,9 +6062,11 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
                         })}
                       </tbody>
                     </table>
-                    {filteredEnrollmentFees.length > 200 && (
-                      <p className="text-xs text-muted-foreground text-center py-3">A mostrar 200 de {filteredEnrollmentFees.length}. Refina os filtros para ver os restantes.</p>
-                    )}
+                    <ListPaginationFooter
+                      pageFrom={enPage.pageFrom} pageTo={enPage.pageTo} total={filteredEnrollmentFees.length}
+                      currentPage={enPage.page} totalPages={enPage.totalPages}
+                      onPrev={enPage.goPrev} onNext={enPage.goNext} canPrev={enPage.canPrev} canNext={enPage.canNext}
+                    />
                   </div>
                 )}
               </CardContent>
@@ -6064,7 +6110,7 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
                         </tr>
                       </thead>
                       <tbody>
-                        {rules.map((r) => (
+                        {rulesPage.paged.map((r) => (
                           <tr key={r.id} className="border-b border-border/60 bg-card hover:bg-muted/40">
                             <td className="py-2.5 px-3 font-medium">{formatFeeRuleTarget(r, tuitionT)}</td>
                             <td className="py-2.5 px-3">{formatRecurrenceLabel(r.recurrence, recurrenceLabels)}</td>
@@ -6101,6 +6147,11 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
                         ))}
                       </tbody>
                     </table>
+                    <ListPaginationFooter
+                      pageFrom={rulesPage.pageFrom} pageTo={rulesPage.pageTo} total={rules.length}
+                      currentPage={rulesPage.page} totalPages={rulesPage.totalPages}
+                      onPrev={rulesPage.goPrev} onNext={rulesPage.goNext} canPrev={rulesPage.canPrev} canNext={rulesPage.canNext}
+                    />
                   </div>
                 )}
               </CardContent>

@@ -4082,6 +4082,223 @@ export type Database = {
           },
         ]
       }
+      subject_classroom_materials: {
+        Row: {
+          academic_year_id: string | null
+          classroom_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          link_url: string | null
+          notes: string | null
+          school_id: string
+          sort_order: number
+          subject_id: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          academic_year_id?: string | null
+          classroom_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          link_url?: string | null
+          notes?: string | null
+          school_id: string
+          sort_order?: number
+          subject_id: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          academic_year_id?: string | null
+          classroom_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          link_url?: string | null
+          notes?: string | null
+          school_id?: string
+          sort_order?: number
+          subject_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subject_classroom_materials_academic_year_id_fkey"
+            columns: ["academic_year_id"]
+            isOneToOne: false
+            referencedRelation: "academic_years"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subject_classroom_materials_classroom_id_fkey"
+            columns: ["classroom_id"]
+            isOneToOne: false
+            referencedRelation: "classrooms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subject_classroom_materials_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subject_classroom_materials_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: false
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subject_classroom_materials_subject_id_fkey"
+            columns: ["subject_id"]
+            isOneToOne: false
+            referencedRelation: "subjects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      subject_lesson_logs: {
+        Row: {
+          academic_year_id: string | null
+          classroom_id: string
+          created_at: string
+          created_by: string | null
+          homework: string | null
+          id: string
+          lesson_date: string
+          schedule_id: string | null
+          school_id: string
+          subject_id: string
+          summary: string
+          teacher_id: string
+          updated_at: string
+        }
+        Insert: {
+          academic_year_id?: string | null
+          classroom_id: string
+          created_at?: string
+          created_by?: string | null
+          homework?: string | null
+          id?: string
+          lesson_date: string
+          schedule_id?: string | null
+          school_id: string
+          subject_id: string
+          summary: string
+          teacher_id: string
+          updated_at?: string
+        }
+        Update: {
+          academic_year_id?: string | null
+          classroom_id?: string
+          created_at?: string
+          created_by?: string | null
+          homework?: string | null
+          id?: string
+          lesson_date?: string
+          schedule_id?: string | null
+          school_id?: string
+          subject_id?: string
+          summary?: string
+          teacher_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subject_lesson_logs_academic_year_id_fkey"
+            columns: ["academic_year_id"]
+            isOneToOne: false
+            referencedRelation: "academic_years"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subject_lesson_logs_classroom_id_fkey"
+            columns: ["classroom_id"]
+            isOneToOne: false
+            referencedRelation: "classrooms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subject_lesson_logs_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subject_lesson_logs_schedule_id_fkey"
+            columns: ["schedule_id"]
+            isOneToOne: false
+            referencedRelation: "schedules"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subject_lesson_logs_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: false
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subject_lesson_logs_subject_id_fkey"
+            columns: ["subject_id"]
+            isOneToOne: false
+            referencedRelation: "subjects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subject_lesson_logs_teacher_id_fkey"
+            columns: ["teacher_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      subject_lesson_materials: {
+        Row: {
+          content_text: string | null
+          created_at: string
+          id: string
+          lesson_log_id: string
+          link_url: string | null
+          sort_order: number
+          title: string
+        }
+        Insert: {
+          content_text?: string | null
+          created_at?: string
+          id?: string
+          lesson_log_id: string
+          link_url?: string | null
+          sort_order?: number
+          title: string
+        }
+        Update: {
+          content_text?: string | null
+          created_at?: string
+          id?: string
+          lesson_log_id?: string
+          link_url?: string | null
+          sort_order?: number
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subject_lesson_materials_lesson_log_id_fkey"
+            columns: ["lesson_log_id"]
+            isOneToOne: false
+            referencedRelation: "subject_lesson_logs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       teachers: {
         Row: {
           academic_degree: string | null

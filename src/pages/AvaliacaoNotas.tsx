@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { useIsRestoring, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Save, Loader2, GraduationCap, Users, Search } from "lucide-react";
@@ -189,6 +191,9 @@ const AvaliacaoNotas = () => {
         s.full_name.toLowerCase().includes(q) || (s.enrollment_number ?? "").toLowerCase().includes(q),
     );
   }, [students, search]);
+
+  const { paged, pageFrom, pageTo, page, totalPages, goPrev, goNext, canPrev, canNext } =
+    useClientPagination(filteredStudents, search);
 
   const stats = useMemo(() => {
     const valid = Object.values(rows)
@@ -470,7 +475,7 @@ const AvaliacaoNotas = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredStudents.map((s, idx) => {
+                  {paged.map((s, idx) => {
                     const r = rows[s.id];
                     const parsed = parseFloat(r?.score ?? "");
                     const valid = !isNaN(parsed);
@@ -484,7 +489,7 @@ const AvaliacaoNotas = () => {
                       .toUpperCase();
                     return (
                       <tr key={s.id} className="border-b border-border/60 text-sm transition-colors hover:bg-muted/30">
-                        <td className="px-6 py-4 text-muted-foreground">{idx + 1}</td>
+                        <td className="px-6 py-4 text-muted-foreground">{pageFrom + idx}</td>
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-3">
                             <span
@@ -535,6 +540,17 @@ const AvaliacaoNotas = () => {
                 </tbody>
               </table>
             </div>
+            <ListPaginationFooter
+              pageFrom={pageFrom}
+              pageTo={pageTo}
+              total={filteredStudents.length}
+              currentPage={page}
+              totalPages={totalPages}
+              onPrev={goPrev}
+              onNext={goNext}
+              canPrev={canPrev}
+              canNext={canNext}
+            />
           </div>
         )}
       </div>

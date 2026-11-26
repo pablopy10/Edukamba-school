@@ -40,6 +40,8 @@ import { useParentChildren } from "@/hooks/useParentChildren";
 import { PagamentosFinanceHub } from "@/pages/Pagamentos";
 import { DomainChargeRulesPanel } from "@/components/finance/DomainChargeRulesPanel";
 import { useHomeroomStudentIds } from "@/hooks/useHomeroomStudentIds";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { ModuleAuthorizationsPanel } from "@/components/authorizations/ModuleAuthorizationsPanel";
 
 type MealProgramRow = {
@@ -169,6 +171,8 @@ const Refeicoes = () => {
     }
     return list;
   }, [enrollments, isParent, childIds, role, homeroomStudentIds]);
+
+  const enrollPage = useClientPagination(visibleEnrollments, "meal-enrollments");
 
   const enrollStudentOptions = useMemo(() => {
     if (isParent) return students.filter((s) => childIds.includes(s.id));
@@ -422,7 +426,7 @@ const Refeicoes = () => {
                         </TableCell>
                       </TableRow>
                     ) : (
-                      visibleEnrollments.map((e) => (
+                      enrollPage.paged.map((e) => (
                         <TableRow key={e.id}>
                           <TableCell className="font-medium">{e.student?.full_name ?? t("em_dash")}</TableCell>
                           <TableCell>{e.meal_program?.name ?? t("em_dash")}</TableCell>
@@ -447,6 +451,13 @@ const Refeicoes = () => {
                     )}
                   </TableBody>
                 </Table>
+                {visibleEnrollments.length > 0 && (
+                  <ListPaginationFooter
+                    pageFrom={enrollPage.pageFrom} pageTo={enrollPage.pageTo} total={visibleEnrollments.length}
+                    currentPage={enrollPage.page} totalPages={enrollPage.totalPages}
+                    onPrev={enrollPage.goPrev} onNext={enrollPage.goNext} canPrev={enrollPage.canPrev} canNext={enrollPage.canNext}
+                  />
+                )}
               </Card>
             )}
           </TabsContent>

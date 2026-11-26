@@ -17,6 +17,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { invokeAdminUpdateUserEmail } from "@/lib/admin/invokeAdminUpdateUserEmail";
 import { useTranslation } from "react-i18next";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 
 type ClassroomOpt = { id: string; name: string };
 type StudentOpt = { id: string; full_name: string; classroom_id: string | null; parent_id: string | null };
@@ -160,6 +162,10 @@ const Educadores = () => {
       return matchSearch && matchClass;
     });
   }, [guardians, search, filterClassroom, classrooms]);
+
+  const resetKey = [search, filterClassroom].join("|");
+  const { paged, pageFrom, pageTo, page, totalPages, goPrev, goNext, canPrev, canNext } =
+    useClientPagination(filtered, resetKey);
 
   const toggle = (id: string) =>
     setSelected((prev) => (prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]));
@@ -413,7 +419,7 @@ const Educadores = () => {
               {!loading && filtered.length === 0 && (
                 <p className="py-10 text-center text-sm text-muted-foreground">{t("empty_list")}</p>
               )}
-              {!loading && filtered.map(renderGuardianCard)}
+              {!loading && paged.map(renderGuardianCard)}
             </div>
           ) : (
           <div className="overflow-x-auto">
@@ -446,7 +452,7 @@ const Educadores = () => {
                     {t("empty_list")}
                   </td></tr>
                 )}
-                {!loading && filtered.map((g) => {
+                {!loading && paged.map((g) => {
                   const isSelected = selected.includes(g.profile_id);
                   const initials = initialsOf(g.full_name) || "??";
                   const color = colorFor(g.profile_id);
@@ -540,11 +546,18 @@ const Educadores = () => {
           </div>
           )}
 
-          <div className="flex flex-col items-center justify-between gap-3 border-t border-border p-5 sm:flex-row">
-            <p className="text-xs text-muted-foreground">
-              {t("pagination", { filtered: filtered.length, total: guardians.length })}
-            </p>
-          </div>
+          <ListPaginationFooter
+            pageFrom={pageFrom}
+            pageTo={pageTo}
+            total={filtered.length}
+            currentPage={page}
+            totalPages={totalPages}
+            onPrev={goPrev}
+            onNext={goNext}
+            canPrev={canPrev}
+            canNext={canNext}
+            disabled={loading}
+          />
         </div>
       </div>
 

@@ -18,6 +18,8 @@ import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { useTranslation } from "react-i18next";
 import { useUserRole } from "@/hooks/useUserRole";
 import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 
 const colorPalette = ["lilac", "blue", "yellow", "green", "pink"] as const;
 const colorStyles: Record<typeof colorPalette[number], string> = {
@@ -79,6 +81,10 @@ const Disciplinas = () => {
       return matchSearch && matchCode;
     });
   }, [subjects, search, codeFilter]);
+
+  const resetKey = [search, codeFilter].join("|");
+  const { paged, pageFrom, pageTo, page, totalPages, goPrev, goNext, canPrev, canNext } =
+    useClientPagination(filtered, resetKey);
 
   const toggle = (id: string) =>
     setSelected((prev) => (prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]));
@@ -294,7 +300,7 @@ const Disciplinas = () => {
                   {t("select_all", { count: filtered.length })}
                 </label>
               )}
-              {filtered.map((s, i) => renderSubjectCard(s, i))}
+              {paged.map((s, i) => renderSubjectCard(s, pageFrom - 1 + i))}
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -315,7 +321,8 @@ const Disciplinas = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((s, idx) => {
+                  {paged.map((s, pagedIdx) => {
+                    const idx = pageFrom - 1 + pagedIdx;
                     const isSelected = selected.includes(s.id);
                     const color = colorPalette[idx % colorPalette.length];
                     return (
@@ -371,11 +378,18 @@ const Disciplinas = () => {
             </div>
           )}
 
-          <div className="flex items-center justify-between border-t border-border p-5">
-            <p className="text-xs text-muted-foreground">
-              {t("pagination", { filtered: filtered.length, total: subjects.length })}
-            </p>
-          </div>
+          <ListPaginationFooter
+            pageFrom={pageFrom}
+            pageTo={pageTo}
+            total={filtered.length}
+            currentPage={page}
+            totalPages={totalPages}
+            onPrev={goPrev}
+            onNext={goNext}
+            canPrev={canPrev}
+            canNext={canNext}
+            disabled={loading}
+          />
         </div>
       </div>
 

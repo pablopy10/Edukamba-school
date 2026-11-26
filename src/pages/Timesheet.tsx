@@ -19,6 +19,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
 import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 
 type EntryStatus = "completo" | "em_curso" | "incompleto";
 
@@ -173,6 +175,10 @@ const Timesheet = () => {
       return matchSearch && matchStatus && matchMonth && matchYear;
     });
   }, [entries, search, statusFilter, monthFilter, yearFilter, translateRole]);
+
+  const resetKey = [search, statusFilter, monthFilter, yearFilter].join("|");
+  const { paged, pageFrom, pageTo, page, totalPages, goPrev, goNext, canPrev, canNext } =
+    useClientPagination(filtered, resetKey);
 
   const stats = useMemo(() => {
     const totalHours = entries.reduce((s, e) => s + Number(e.hours_worked || 0), 0);
@@ -484,7 +490,7 @@ const Timesheet = () => {
                     </td>
                   </tr>
                 )}
-                {!loading && filtered.map((e) => {
+                {!loading && paged.map((e) => {
                   const meta = statusMeta[e.status] ?? statusMeta.em_curso;
                   const Icon = meta.icon;
                   const checkIn = formatTime(e.check_in);
@@ -565,6 +571,18 @@ const Timesheet = () => {
               </tbody>
             </table>
           </div>
+          <ListPaginationFooter
+            pageFrom={pageFrom}
+            pageTo={pageTo}
+            total={filtered.length}
+            currentPage={page}
+            totalPages={totalPages}
+            onPrev={goPrev}
+            onNext={goNext}
+            canPrev={canPrev}
+            canNext={canNext}
+            disabled={loading}
+          />
         </div>
       </div>
 

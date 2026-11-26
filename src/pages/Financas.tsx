@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
@@ -300,6 +302,12 @@ const Financas = () => {
     }
     return erpPaymentLines;
   }, [erpPaymentLines, erpExportFilter]);
+
+  const expensesPagination = useClientPagination(expenses, String(year));
+  const recurringPagination = useClientPagination(recurring, "recurring");
+  const categoriesPagination = useClientPagination(categories, "categories");
+  const invoicesPagination = useClientPagination(invoicesList, "invoices");
+  const erpPagination = useClientPagination(filteredErpPayments, [erpExportFilter, String(year)].join("|"));
 
   const exportPaymentsToErp = async () => {
     if (!schoolId || filteredErpPayments.length === 0) {
@@ -712,7 +720,7 @@ const Financas = () => {
                         </tr>
                       </thead>
                       <tbody>
-                        {expenses.map((e) => (
+                        {expensesPagination.paged.map((e) => (
                           <tr key={e.id} className="border-b hover:bg-muted/30">
                             <td className="py-2 px-2">{new Date(e.expense_date).toLocaleDateString("pt-PT")}</td>
                             <td className="py-2 px-2 font-medium">{e.description}</td>
@@ -739,6 +747,19 @@ const Financas = () => {
                       </tbody>
                     </table>
                   </div>
+                )}
+                {!loading && expenses.length > 0 && (
+                  <ListPaginationFooter
+                    pageFrom={expensesPagination.pageFrom}
+                    pageTo={expensesPagination.pageTo}
+                    total={expenses.length}
+                    currentPage={expensesPagination.page}
+                    totalPages={expensesPagination.totalPages}
+                    onPrev={expensesPagination.goPrev}
+                    onNext={expensesPagination.goNext}
+                    canPrev={expensesPagination.canPrev}
+                    canNext={expensesPagination.canNext}
+                  />
                 )}
               </CardContent>
             </Card>
@@ -774,7 +795,7 @@ const Financas = () => {
                         </tr>
                       </thead>
                       <tbody>
-                        {recurring.map((r) => (
+                        {recurringPagination.paged.map((r) => (
                           <tr key={r.id} className="border-b hover:bg-muted/30">
                             <td className="py-2 px-2 font-medium">{r.description}</td>
                             <td className="py-2 px-2">
@@ -816,6 +837,19 @@ const Financas = () => {
                     </table>
                   </div>
                 )}
+                {recurring.length > 0 && (
+                  <ListPaginationFooter
+                    pageFrom={recurringPagination.pageFrom}
+                    pageTo={recurringPagination.pageTo}
+                    total={recurring.length}
+                    currentPage={recurringPagination.page}
+                    totalPages={recurringPagination.totalPages}
+                    onPrev={recurringPagination.goPrev}
+                    onNext={recurringPagination.goNext}
+                    canPrev={recurringPagination.canPrev}
+                    canNext={recurringPagination.canNext}
+                  />
+                )}
               </CardContent>
             </Card>
           </TabsContent>
@@ -834,7 +868,7 @@ const Financas = () => {
                   <p className="text-center py-10 text-muted-foreground">{t("categories.empty")}</p>
                 ) : (
                   <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                    {categories.map((c) => (
+                    {categoriesPagination.paged.map((c) => (
                       <div key={c.id} className="flex items-center justify-between rounded-lg border p-3">
                         <div className="flex items-center gap-3">
                           <span className="h-4 w-4 rounded-full" style={{ background: c.color ?? "#6366f1" }} />
@@ -847,6 +881,19 @@ const Financas = () => {
                       </div>
                     ))}
                   </div>
+                )}
+                {categories.length > 0 && (
+                  <ListPaginationFooter
+                    pageFrom={categoriesPagination.pageFrom}
+                    pageTo={categoriesPagination.pageTo}
+                    total={categories.length}
+                    currentPage={categoriesPagination.page}
+                    totalPages={categoriesPagination.totalPages}
+                    onPrev={categoriesPagination.goPrev}
+                    onNext={categoriesPagination.goNext}
+                    canPrev={categoriesPagination.canPrev}
+                    canNext={categoriesPagination.canNext}
+                  />
                 )}
               </CardContent>
             </Card>
@@ -910,7 +957,7 @@ const Financas = () => {
                         </tr>
                       </thead>
                       <tbody>
-                        {invoicesList.map((inv) => {
+                        {invoicesPagination.paged.map((inv) => {
                           const isCancelled = inv.invoice_status === "A";
                           const isDownloading = downloadingInvId === inv.id;
                           return (
@@ -969,6 +1016,19 @@ const Financas = () => {
                       </tbody>
                     </table>
                   </div>
+                )}
+                {!invoicesLoading && invoicesList.length > 0 && (
+                  <ListPaginationFooter
+                    pageFrom={invoicesPagination.pageFrom}
+                    pageTo={invoicesPagination.pageTo}
+                    total={invoicesList.length}
+                    currentPage={invoicesPagination.page}
+                    totalPages={invoicesPagination.totalPages}
+                    onPrev={invoicesPagination.goPrev}
+                    onNext={invoicesPagination.goNext}
+                    canPrev={invoicesPagination.canPrev}
+                    canNext={invoicesPagination.canNext}
+                  />
                 )}
               </CardContent>
             </Card>
@@ -1031,7 +1091,7 @@ const Financas = () => {
                           </tr>
                         </thead>
                         <tbody>
-                          {filteredErpPayments.map((p) => (
+                          {erpPagination.paged.map((p) => (
                             <tr key={p.id} className="border-b hover:bg-muted/30">
                               <td className="py-2 px-2 whitespace-nowrap font-mono text-xs">
                                 {p.payment_date ? p.payment_date.slice(0, 10) : t("common.em_dash")}
@@ -1059,6 +1119,19 @@ const Financas = () => {
                         </tbody>
                       </table>
                     </div>
+                  )}
+                  {!erpLoading && filteredErpPayments.length > 0 && (
+                    <ListPaginationFooter
+                      pageFrom={erpPagination.pageFrom}
+                      pageTo={erpPagination.pageTo}
+                      total={filteredErpPayments.length}
+                      currentPage={erpPagination.page}
+                      totalPages={erpPagination.totalPages}
+                      onPrev={erpPagination.goPrev}
+                      onNext={erpPagination.goNext}
+                      canPrev={erpPagination.canPrev}
+                      canNext={erpPagination.canNext}
+                    />
                   )}
                 </CardContent>
               </Card>

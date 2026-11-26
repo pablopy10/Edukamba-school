@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { useTranslation } from "react-i18next";
 import { ShoppingCart, Search, Plus, Minus, Trash2, AlertCircle, BookOpen, Beaker, Palette, Dumbbell, Laptop, Package, ShoppingBag } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -70,6 +72,9 @@ export const MaterialShop = ({
     }
     return true;
   });
+
+  const { paged, pageFrom, pageTo, page, totalPages, goPrev, goNext, canPrev, canNext } =
+    useClientPagination(filteredItems, [search, categoryFilter].join("|"));
 
   const cartTotal = cart.reduce((acc, item) => acc + (item.material.sale_price ?? 0) * item.quantity, 0);
   const cartCount = cart.reduce((acc, item) => acc + item.quantity, 0);
@@ -224,7 +229,7 @@ export const MaterialShop = ({
           <div className="p-10 text-center text-sm text-muted-foreground">{t("stock_empty")}</div>
         ) : native ? (
           <div className="flex flex-col gap-3 p-4">
-            {filteredItems.map((m) => (
+            {paged.map((m) => (
               <ShopItemCard key={m.id} material={m} onAddToCart={addToCart} t={t} categoryLabel={categoryLabel} />
             ))}
           </div>
@@ -240,12 +245,25 @@ export const MaterialShop = ({
                 </tr>
               </thead>
               <tbody>
-                {filteredItems.map((m) => (
+                {paged.map((m) => (
                   <ShopItemRow key={m.id} material={m} onAddToCart={addToCart} t={t} categoryLabel={categoryLabel} />
                 ))}
               </tbody>
             </table>
           </div>
+        )}
+        {filteredItems.length > 0 && (
+          <ListPaginationFooter
+            pageFrom={pageFrom}
+            pageTo={pageTo}
+            total={filteredItems.length}
+            currentPage={page}
+            totalPages={totalPages}
+            onPrev={goPrev}
+            onNext={goNext}
+            canPrev={canPrev}
+            canNext={canNext}
+          />
         )}
       </div>
 

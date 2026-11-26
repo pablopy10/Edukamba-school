@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronUp, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -58,6 +60,8 @@ export const MaterialOrders = ({ orders, loadError, onRetry, onOrderUpdated }: P
   const [cancelDialog, setCancelDialog] = useState<MaterialOrder | null>(null);
   const [cancelReason, setCancelReason] = useState("");
   const [saving, setSaving] = useState(false);
+  const { paged, pageFrom, pageTo, page, totalPages, goPrev, goNext, canPrev, canNext } =
+    useClientPagination(orders, "");
 
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => {
@@ -163,7 +167,7 @@ export const MaterialOrders = ({ orders, loadError, onRetry, onOrderUpdated }: P
         <div className="p-10 text-center text-sm text-muted-foreground">{t("orders_empty")}</div>
       ) : (
         <div className="divide-y divide-border">
-          {orders.map((order) => {
+          {paged.map((order) => {
             const expanded = expandedIds.has(order.id);
             const allowedTransitions = VALID_TRANSITIONS[order.status];
             return (
@@ -246,6 +250,19 @@ export const MaterialOrders = ({ orders, loadError, onRetry, onOrderUpdated }: P
             );
           })}
         </div>
+      )}
+      {orders.length > 0 && (
+        <ListPaginationFooter
+          pageFrom={pageFrom}
+          pageTo={pageTo}
+          total={orders.length}
+          currentPage={page}
+          totalPages={totalPages}
+          onPrev={goPrev}
+          onNext={goNext}
+          canPrev={canPrev}
+          canNext={canNext}
+        />
       )}
 
       {/* Cancel confirmation dialog */}

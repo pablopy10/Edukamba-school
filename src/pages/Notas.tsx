@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { useTranslation } from "react-i18next";
 import { useIsRestoring, useQuery } from "@tanstack/react-query";
 import { Search, Table2, Loader2, AlertTriangle, GraduationCap } from "lucide-react";
@@ -654,6 +656,31 @@ const Notas = () => {
     });
   }, [displayRows, subjectFilter, search, isTeacher]);
 
+  const resultsResetKey = [search, subjectFilter].join("|");
+  const {
+    paged: pagedFiltered,
+    pageFrom,
+    pageTo,
+    page: resultsPage,
+    totalPages: resultsTotalPages,
+    goPrev,
+    goNext,
+    canPrev,
+    canNext,
+  } = useClientPagination(filtered, resultsResetKey);
+
+  const {
+    paged: pagedAtRisk,
+    pageFrom: atRiskFrom,
+    pageTo: atRiskTo,
+    page: atRiskPage,
+    totalPages: atRiskTotalPages,
+    goPrev: atRiskPrev,
+    goNext: atRiskNext,
+    canPrev: atRiskCanPrev,
+    canNext: atRiskCanNext,
+  } = useClientPagination(atRiskStudents, resultsResetKey);
+
   const teacherClassroomSelectValue = useMemo(() => {
     if (!isTeacher || classroomOpts.length === 0) return null;
     return classroomOpts.some((c) => c.id === classroomFilter) ? classroomFilter : classroomOpts[0].id;
@@ -858,7 +885,7 @@ const Notas = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
-                      {filtered.map((r) => (
+                      {pagedFiltered.map((r) => (
                         <tr key={r.id} className="bg-card transition-colors hover:bg-muted/30">
                           <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{formatGradeDate(r.date)}</td>
                           {showStudentColumn && <td className="px-4 py-3 font-medium text-foreground">{r.studentName}</td>}
@@ -881,6 +908,19 @@ const Notas = () => {
                     </tbody>
                   </table>
                 </div>
+              )}
+              {!tableLoading && filtered.length > 0 && (
+                <ListPaginationFooter
+                  pageFrom={pageFrom}
+                  pageTo={pageTo}
+                  total={filtered.length}
+                  currentPage={resultsPage}
+                  totalPages={resultsTotalPages}
+                  onPrev={goPrev}
+                  onNext={goNext}
+                  canPrev={canPrev}
+                  canNext={canNext}
+                />
               )}
             </div>
           </TabsContent>
@@ -929,7 +969,7 @@ const Notas = () => {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border">
-                        {atRiskStudents.map((s) => (
+                        {pagedAtRisk.map((s) => (
                           <tr key={s.studentId}>
                             <td className="py-2 pr-4 font-medium text-foreground">{s.studentName}</td>
                             <td className="py-2 pr-4 text-muted-foreground">{s.classroomName}</td>
@@ -951,6 +991,19 @@ const Notas = () => {
                       </tbody>
                     </table>
                   </div>
+                )}
+                {!atRiskLoading && atRiskStudents.length > 0 && (
+                  <ListPaginationFooter
+                    pageFrom={atRiskFrom}
+                    pageTo={atRiskTo}
+                    total={atRiskStudents.length}
+                    currentPage={atRiskPage}
+                    totalPages={atRiskTotalPages}
+                    onPrev={atRiskPrev}
+                    onNext={atRiskNext}
+                    canPrev={atRiskCanPrev}
+                    canNext={atRiskCanNext}
+                  />
                 )}
               </div>
             </TabsContent>

@@ -26,7 +26,7 @@ type AuditLog = {
   created_at: string;
 };
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 
 const KNOWN_TABLES = [
   "students",

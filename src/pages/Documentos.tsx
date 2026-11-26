@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { dateLocaleTag } from "@/lib/i18nDateLocale";
@@ -505,6 +507,10 @@ export default function Documentos() {
 
   const pendingRequests = useMemo(() => myRequests.filter((r) => r.status === "pending"), [myRequests]);
 
+  const docsPagination = useClientPagination(filteredDocs, [search, categoryFilter].join("|"));
+  const docRequestsPagination = useClientPagination(docRequests, requestsDocId ?? "");
+  const pendingPagination = useClientPagination(pendingRequests, "pending");
+
   // Build a quick lookup: document_id → my request
   const myRequestByDocId = useMemo(
     () => Object.fromEntries(myRequests.map((r) => [r.document_id, r])),
@@ -691,7 +697,7 @@ export default function Documentos() {
               </div>
             ) : (
               <div className="flex flex-col gap-3">
-                {filteredDocs.map((doc) => {
+                {docsPagination.paged.map((doc) => {
                   const catMeta = CATEGORY_META[doc.category];
                   const CatIcon = catMeta.icon;
                   const expired = isExpired(doc.expires_at);
@@ -878,6 +884,19 @@ export default function Documentos() {
                     </div>
                   );
                 })}
+                <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
+                  <ListPaginationFooter
+                    pageFrom={docsPagination.pageFrom}
+                    pageTo={docsPagination.pageTo}
+                    total={filteredDocs.length}
+                    currentPage={docsPagination.page}
+                    totalPages={docsPagination.totalPages}
+                    onPrev={docsPagination.goPrev}
+                    onNext={docsPagination.goNext}
+                    canPrev={docsPagination.canPrev}
+                    canNext={docsPagination.canNext}
+                  />
+                </div>
               </div>
             )}
           </TabsContent>
@@ -909,7 +928,7 @@ export default function Documentos() {
                       </p>
                     </div>
                     <div className="divide-y divide-border">
-                      {docRequests.map((req) => {
+                      {docRequestsPagination.paged.map((req) => {
                         const statusMeta = REQUEST_STATUS_META[req.status as RequestStatus] ?? REQUEST_STATUS_META.pending;
                         const StatusIcon = statusMeta.icon;
                         const hasSigned = req.status === "signed" || req.status === "submitted";
@@ -950,6 +969,17 @@ export default function Documentos() {
                         );
                       })}
                     </div>
+                    <ListPaginationFooter
+                      pageFrom={docRequestsPagination.pageFrom}
+                      pageTo={docRequestsPagination.pageTo}
+                      total={docRequests.length}
+                      currentPage={docRequestsPagination.page}
+                      totalPages={docRequestsPagination.totalPages}
+                      onPrev={docRequestsPagination.goPrev}
+                      onNext={docRequestsPagination.goNext}
+                      canPrev={docRequestsPagination.canPrev}
+                      canNext={docRequestsPagination.canNext}
+                    />
                   </div>
                 </div>
               )}
@@ -965,7 +995,8 @@ export default function Documentos() {
                   <p className="text-sm text-muted-foreground">{t("pending_tab.all_done")}</p>
                 </div>
               ) : (
-                pendingRequests.map((req) => {
+                <>
+                {pendingPagination.paged.map((req) => {
                   const doc = req.document as Document | undefined;
                   if (!doc) return null;
                   const catMeta = CATEGORY_META[doc.category ?? "informativo"];
@@ -1039,7 +1070,21 @@ export default function Documentos() {
                       </div>
                     </div>
                   );
-                })
+                })}
+                <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
+                  <ListPaginationFooter
+                    pageFrom={pendingPagination.pageFrom}
+                    pageTo={pendingPagination.pageTo}
+                    total={pendingRequests.length}
+                    currentPage={pendingPagination.page}
+                    totalPages={pendingPagination.totalPages}
+                    onPrev={pendingPagination.goPrev}
+                    onNext={pendingPagination.goNext}
+                    canPrev={pendingPagination.canPrev}
+                    canNext={pendingPagination.canNext}
+                  />
+                </div>
+                </>
               )}
             </TabsContent>
           )}

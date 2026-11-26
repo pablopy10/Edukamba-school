@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { useTranslation } from "react-i18next";
 import { dateLocaleTag } from "@/lib/i18nDateLocale";
 import {
@@ -557,6 +559,7 @@ const Material = () => {
           <StockTable
             native={native}
             items={filteredStock}
+            resetKey={[search, stockCategoryFilter, String(stockLowOnly), stockLocation].join("|")}
             isAdmin={isAdmin}
             hideActionsColumn={isParent}
             onEdit={(m) => { setEditingMaterial(m); setShowMaterialDialog(true); }}
@@ -566,6 +569,7 @@ const Material = () => {
           <RequestsTable
             native={native}
             requests={filteredRequests}
+            resetKey={[search, reqDeliveryFilter, reqTeacherFilter].join("|")}
             classrooms={classrooms}
             students={students}
             isAdmin={isAdmin}
@@ -631,9 +635,10 @@ const formatPrice = (v: number | null) =>
   v == null ? "—" : v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const StockTable = ({
-  items, isAdmin, hideActionsColumn = false, onEdit, onRemove, native = false,
+  items, resetKey, isAdmin, hideActionsColumn = false, onEdit, onRemove, native = false,
 }: {
   items: MaterialRow[];
+  resetKey: string;
   isAdmin: boolean;
   hideActionsColumn?: boolean;
   onEdit: (m: MaterialRow) => void;
@@ -643,6 +648,8 @@ const StockTable = ({
   const { t } = useTranslation("pages", { keyPrefix: "material" });
   const categoryLabel = (key: string) =>
     t(`categories.${key}`, { defaultValue: t("categories.other") });
+  const { paged, pageFrom, pageTo, page, totalPages, goPrev, goNext, canPrev, canNext } =
+    useClientPagination(items, resetKey);
   return (
     <div className="overflow-hidden rounded-2xl bg-card shadow-card">
       <div className="flex items-center justify-between border-b border-border px-6 py-4">
@@ -653,7 +660,7 @@ const StockTable = ({
         <div className="p-10 text-center text-sm text-muted-foreground">{t("stock_empty")}</div>
       ) : native ? (
         <div className="flex flex-col gap-3 p-4">
-          {items.map((s) => {
+          {paged.map((s) => {
             const m = categoryVisual(s.category);
             const Icon = m.icon;
             const low = s.quantity < s.min_quantity;
@@ -720,7 +727,7 @@ const StockTable = ({
               </tr>
             </thead>
             <tbody>
-              {items.map((s) => {
+              {paged.map((s) => {
                 const m = categoryVisual(s.category);
                 const Icon = m.icon;
                 const low = s.quantity < s.min_quantity;
@@ -783,15 +790,29 @@ const StockTable = ({
           </table>
         </div>
       )}
+      {items.length > 0 && (
+        <ListPaginationFooter
+          pageFrom={pageFrom}
+          pageTo={pageTo}
+          total={items.length}
+          currentPage={page}
+          totalPages={totalPages}
+          onPrev={goPrev}
+          onNext={goNext}
+          canPrev={canPrev}
+          canNext={canNext}
+        />
+      )}
     </div>
   );
 };
 
 /* ====================== Requests Table ====================== */
 const RequestsTable = ({
-  requests, classrooms, students, isAdmin, hideActionsColumn = false, currentUserId, canMarkDeliveries, progressFor, onEdit, onRemove, onMarkDeliveries, native = false,
+  requests, resetKey, classrooms, students, isAdmin, hideActionsColumn = false, currentUserId, canMarkDeliveries, progressFor, onEdit, onRemove, onMarkDeliveries, native = false,
 }: {
   requests: RequestRow[];
+  resetKey: string;
   classrooms: { id: string; name: string }[];
   students: { id: string; full_name: string; classroom_id: string | null }[];
   isAdmin: boolean;
@@ -817,6 +838,8 @@ const RequestsTable = ({
       : t("em_dash");
   const classroomName = (id: string | null) => classrooms.find((c) => c.id === id)?.name ?? t("em_dash");
   const studentName = (id: string | null) => students.find((s) => s.id === id)?.full_name ?? null;
+  const { paged, pageFrom, pageTo, page, totalPages, goPrev, goNext, canPrev, canNext } =
+    useClientPagination(requests, resetKey);
 
   return (
     <div className="overflow-hidden rounded-2xl bg-card shadow-card">
@@ -828,7 +851,7 @@ const RequestsTable = ({
         <div className="p-10 text-center text-sm text-muted-foreground">{t("requests_empty")}</div>
       ) : native ? (
         <div className="flex flex-col gap-3 p-4">
-          {requests.map((r) => {
+          {paged.map((r) => {
             const m = categoryVisual(r.category);
             const Icon = m.icon;
             const sName = studentName(r.student_id);
@@ -894,7 +917,7 @@ const RequestsTable = ({
               </tr>
             </thead>
             <tbody>
-              {requests.map((r) => {
+              {paged.map((r) => {
                 const m = categoryVisual(r.category);
                 const Icon = m.icon;
                 const sName = studentName(r.student_id);
@@ -949,6 +972,19 @@ const RequestsTable = ({
             </tbody>
           </table>
         </div>
+      )}
+      {requests.length > 0 && (
+        <ListPaginationFooter
+          pageFrom={pageFrom}
+          pageTo={pageTo}
+          total={requests.length}
+          currentPage={page}
+          totalPages={totalPages}
+          onPrev={goPrev}
+          onNext={goNext}
+          canPrev={canPrev}
+          canNext={canNext}
+        />
       )}
     </div>
   );

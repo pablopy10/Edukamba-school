@@ -34,6 +34,8 @@ import { useParentChildren } from "@/hooks/useParentChildren";
 import { PagamentosFinanceHub } from "@/pages/Pagamentos";
 import { DomainChargeRulesPanel } from "@/components/finance/DomainChargeRulesPanel";
 import { useHomeroomStudentIds } from "@/hooks/useHomeroomStudentIds";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { ModuleAuthorizationsPanel } from "@/components/authorizations/ModuleAuthorizationsPanel";
 
 type Enrollment = TransportEnrollment & {
@@ -148,6 +150,8 @@ const Transportes = () => {
     }
     return list;
   }, [enrollments, isParent, childIds, role, homeroomStudentIds]);
+
+  const enrollPage = useClientPagination(visibleEnrollments, "transport-enrollments");
 
   const enrollmentsByRoute = useMemo(() => {
     const source = isAdmin ? enrollments : visibleEnrollments;
@@ -390,11 +394,12 @@ const Transportes = () => {
               )}
             </div>
             {native ? (
+              <div className="space-y-4">
               <div className="grid gap-4 md:grid-cols-2">
                 {visibleEnrollments.length === 0 ? (
                   <Card className="p-8 text-center text-muted-foreground">{t("no_enrollments")}</Card>
                 ) : (
-                  visibleEnrollments.map((e) => {
+                  enrollPage.paged.map((e) => {
                     const route = routes.find((r) => r.id === e.route_id);
                     return (
                       <Card key={e.id} className="flex flex-col gap-3 p-4">
@@ -431,6 +436,16 @@ const Transportes = () => {
                   })
                 )}
               </div>
+              {visibleEnrollments.length > 0 && (
+                <Card>
+                  <ListPaginationFooter
+                    pageFrom={enrollPage.pageFrom} pageTo={enrollPage.pageTo} total={visibleEnrollments.length}
+                    currentPage={enrollPage.page} totalPages={enrollPage.totalPages}
+                    onPrev={enrollPage.goPrev} onNext={enrollPage.goNext} canPrev={enrollPage.canPrev} canNext={enrollPage.canNext}
+                  />
+                </Card>
+              )}
+              </div>
             ) : (
               <Card>
                 <Table>
@@ -450,7 +465,7 @@ const Transportes = () => {
                     {visibleEnrollments.length === 0 ? (
                       <TableRow><TableCell colSpan={isAdmin ? 8 : 7} className="text-center text-muted-foreground py-8">{t("no_enrollments")}</TableCell></TableRow>
                     ) : (
-                      visibleEnrollments.map((e) => {
+                      enrollPage.paged.map((e) => {
                         const route = routes.find((r) => r.id === e.route_id);
                         return (
                           <TableRow key={e.id}>
@@ -484,6 +499,13 @@ const Transportes = () => {
                     )}
                   </TableBody>
                 </Table>
+                {visibleEnrollments.length > 0 && (
+                  <ListPaginationFooter
+                    pageFrom={enrollPage.pageFrom} pageTo={enrollPage.pageTo} total={visibleEnrollments.length}
+                    currentPage={enrollPage.page} totalPages={enrollPage.totalPages}
+                    onPrev={enrollPage.goPrev} onNext={enrollPage.goNext} canPrev={enrollPage.canPrev} canNext={enrollPage.canNext}
+                  />
+                )}
               </Card>
             )}
           </TabsContent>

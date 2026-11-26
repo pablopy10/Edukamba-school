@@ -23,6 +23,8 @@ import { ModuleAuthorizationsPanel } from "@/components/authorizations/ModuleAut
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
 import { intlLocaleTagFromLng } from "@/lib/intlLocale";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 
 type Opt = { id: string; name: string };
 type YearOpt = { id: string; label: string; is_active: boolean | null };
@@ -213,6 +215,10 @@ const Matriculas = () => {
       return matchSearch && matchClass && matchStatus && matchYear;
     });
   }, [enrollments, search, filterClassroom, filterStatus, filterYear]);
+
+  const resetKey = [search, filterClassroom, filterStatus, filterYear].join("|");
+  const { paged, pageFrom, pageTo, page, totalPages, goPrev, goNext, canPrev, canNext } =
+    useClientPagination(filtered, resetKey);
 
   const toggle = (id: string) =>
     setSelected((prev) => (prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]));
@@ -516,7 +522,7 @@ const Matriculas = () => {
                     {!loading && filtered.length === 0 && (
                       <p className="py-10 text-center text-sm text-muted-foreground">{t("matriculas.empty_list")}</p>
                     )}
-                    {!loading && filtered.map(renderEnrollmentCard)}
+                    {!loading && paged.map(renderEnrollmentCard)}
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
@@ -557,7 +563,7 @@ const Matriculas = () => {
                           </tr>
                         )}
                         {!loading &&
-                          filtered.map((e) => {
+                          paged.map((e) => {
                             const isSelected = selected.includes(e.id);
                             const name = e.students?.full_name ?? "—";
                             const initials = initialsOf(name) || "??";
@@ -655,11 +661,18 @@ const Matriculas = () => {
                   </div>
                 )}
 
-                <div className="flex flex-col items-center justify-between gap-3 border-t border-border p-5 sm:flex-row">
-                  <p className="text-xs text-muted-foreground">
-                    {t("matriculas.pagination_showing", { shown: filtered.length, total: enrollments.length })}
-                  </p>
-                </div>
+                <ListPaginationFooter
+                  pageFrom={pageFrom}
+                  pageTo={pageTo}
+                  total={filtered.length}
+                  currentPage={page}
+                  totalPages={totalPages}
+                  onPrev={goPrev}
+                  onNext={goNext}
+                  canPrev={canPrev}
+                  canNext={canNext}
+                  disabled={loading}
+                />
               </div>
             </div>
           </TabsContent>

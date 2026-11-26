@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Search, Plus, Mail, Pencil, Trash2, Loader2, MessageCircle, UserCog } from "lucide-react";
+import { Search, Plus, Mail, Pencil, Trash2, Loader2, MessageCircle, UserCog, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -18,6 +18,8 @@ import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton"
 import { intlLocaleTagFromLng } from "@/lib/intlLocale";
 
 type SubjectOpt = { id: string; name: string };
+
+const PAGE_SIZE = 10;
 
 const avatarStyles: Record<string, string> = {
   lilac: "bg-pastel-lilac text-pastel-lilac-foreground",
@@ -138,6 +140,7 @@ const Professores = () => {
   const [filterSubject, setFilterSubject] = useState<string>("all");
   const [hireFrom, setHireFrom] = useState("");
   const [hireTo, setHireTo] = useState("");
+  const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<string[]>([]);
 
   const [formOpen, setFormOpen] = useState(false);
@@ -212,6 +215,19 @@ const Professores = () => {
       return matchSearch && matchSubject && matchFrom && matchTo;
     });
   }, [teachers, search, filterSubject, hireFrom, hireTo, subjects]);
+
+  useEffect(() => {
+    setPage(0);
+  }, [search, filterSubject, hireFrom, hireTo]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const paged = useMemo(
+    () => filtered.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE),
+    [filtered, safePage],
+  );
+  const pageFrom = filtered.length === 0 ? 0 : safePage * PAGE_SIZE + 1;
+  const pageTo = Math.min((safePage + 1) * PAGE_SIZE, filtered.length);
 
   const toggle = (id: string) =>
     setSelected((prev) => (prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]));
@@ -509,7 +525,7 @@ const Professores = () => {
               {!loading && filtered.length === 0 && (
                 <p className="py-10 text-center text-sm text-muted-foreground">{t("professores.empty_list")}</p>
               )}
-              {!loading && filtered.map(renderTeacherCard)}
+              {!loading && paged.map(renderTeacherCard)}
             </div>
           ) : (
           <div className="overflow-x-auto">
@@ -537,7 +553,7 @@ const Professores = () => {
                   </td></tr>
                 )}
                 {!loading &&
-                  filtered.map((row) => {
+                  paged.map((row) => {
                     const name = row.profiles?.full_name ?? "—";
                     const initials = initialsOf(name) || "??";
                     const color = (row.avatar_color as string) || "blue";
@@ -616,7 +632,7 @@ const Professores = () => {
                     {t("professores.empty_list")}
                   </td></tr>
                 )}
-                {!loading && filtered.map((row) => {
+                {!loading && paged.map((row) => {
                   const isSelected = selected.includes(row.id);
                   const name = row.profiles?.full_name ?? "—";
                   const initials = initialsOf(name) || "??";
@@ -685,8 +701,31 @@ const Professores = () => {
           {/* Pagination */}
           <div className="flex flex-col items-center justify-between gap-3 border-t border-border p-5 sm:flex-row">
             <p className="text-xs text-muted-foreground">
-              {t("professores.pagination_showing", { shown: filtered.length, total: teachers.length })}
+              {t("professores.pagination_showing", { from: pageFrom, to: pageTo, total: filtered.length })}
             </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPage(Math.max(0, safePage - 1))}
+                disabled={safePage === 0 || loading}
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card disabled:opacity-40"
+                aria-label={t("professores.page_prev")}
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <span className="text-xs text-muted-foreground">
+                {t("professores.page_indicator", { current: safePage + 1, total: totalPages })}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPage(safePage + 1 < totalPages ? safePage + 1 : safePage)}
+                disabled={safePage + 1 >= totalPages || loading}
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card disabled:opacity-40"
+                aria-label={t("professores.page_next")}
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
       </div>

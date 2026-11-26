@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronUp, AlertCircle, PackageSearch } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -17,6 +19,8 @@ interface Props {
 export const MyOrders = ({ orders, loadError, onRetry }: Props) => {
   const { t, i18n } = useTranslation("pages", { keyPrefix: "material" });
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
+  const { paged, pageFrom, pageTo, page, totalPages, goPrev, goNext, canPrev, canNext } =
+    useClientPagination(orders, "");
 
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => {
@@ -78,7 +82,7 @@ export const MyOrders = ({ orders, loadError, onRetry }: Props) => {
         </div>
       ) : (
         <div className="divide-y divide-border">
-          {orders.map((order) => {
+          {paged.map((order) => {
             const expanded = expandedIds.has(order.id);
             return (
               <div key={order.id} className="px-6 py-4">
@@ -134,6 +138,19 @@ export const MyOrders = ({ orders, loadError, onRetry }: Props) => {
             );
           })}
         </div>
+      )}
+      {orders.length > 0 && (
+        <ListPaginationFooter
+          pageFrom={pageFrom}
+          pageTo={pageTo}
+          total={orders.length}
+          currentPage={page}
+          totalPages={totalPages}
+          onPrev={goPrev}
+          onNext={goNext}
+          canPrev={canPrev}
+          canNext={canNext}
+        />
       )}
     </div>
   );

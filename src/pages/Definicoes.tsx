@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { useTranslation } from "react-i18next";
 import { intlLocaleTagFromLng } from "@/lib/intlLocale";
 import { useQueryClient } from "@tanstack/react-query";
@@ -359,6 +361,8 @@ const Definicoes = () => {
       );
     });
   }, [users, usersSearchQuery]);
+
+  const usersPagination = useClientPagination(filteredUsers, usersSearchQuery);
 
   // Permissions
   type Perm = { module: PermissionModuleKey; can_read: boolean; can_write: boolean; can_delete: boolean };
@@ -1720,7 +1724,7 @@ const Definicoes = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredUsers.map((u) => (
+                  {usersPagination.paged.map((u) => (
                     <tr key={u.id} className="border-b border-border last:border-0 hover:bg-muted/40">
                       <td className="py-3.5 pl-5 pr-4 font-medium text-foreground">{u.full_name}</td>
                       <td className="py-3.5 pr-4 text-muted-foreground">{u.phone || tr("shared.em_dash")}</td>
@@ -1787,6 +1791,19 @@ const Definicoes = () => {
                 </tbody>
               </table>
             </div>
+            {filteredUsers.length > 0 && (
+              <ListPaginationFooter
+                pageFrom={usersPagination.pageFrom}
+                pageTo={usersPagination.pageTo}
+                total={filteredUsers.length}
+                currentPage={usersPagination.page}
+                totalPages={usersPagination.totalPages}
+                onPrev={usersPagination.goPrev}
+                onNext={usersPagination.goNext}
+                canPrev={usersPagination.canPrev}
+                canNext={usersPagination.canNext}
+              />
+            )}
           </div>
         )}
 

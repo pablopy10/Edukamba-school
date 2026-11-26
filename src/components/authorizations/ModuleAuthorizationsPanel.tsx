@@ -49,6 +49,8 @@ import { notifyModuleAuthorizationAssignees } from "@/lib/notifications/notifyMo
 import { downloadModuleAuthorizationPdf } from "@/lib/authorizations/moduleAuthorizationPdf";
 import { isModuleAuthorizationStaffViewerRole } from "@/lib/schoolStaffRoles";
 import { useAcademicYear } from "@/context/AcademicYearContext";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 
 /** Módulos alinhados à coluna SQL `module`. */
 export type AuthorizationModuleKind =
@@ -291,6 +293,7 @@ export function ModuleAuthorizationsPanel({
   const [innerTab, setInnerTab] = useState<"preencher" | "historico">("preencher");
   const [templates, setTemplates] = useState<TemplateRow[]>([]);
   const [submissions, setSubmissions] = useState<SubmissionRow[]>([]);
+  const submissionsPage = useClientPagination(submissions, "auth-hist");
   const [studentsDetailed, setStudentsDetailed] = useState<StudentDetailed[]>([]);
   const [classroomsForSchool, setClassroomsForSchool] = useState<Array<{ id: string; name: string }>>([]);
   const [myNamedTargeting, setMyNamedTargeting] = useState<Array<{ template_id: string; student_id: string }>>([]);
@@ -1406,7 +1409,7 @@ export function ModuleAuthorizationsPanel({
                       </tr>
                     </thead>
                     <tbody>
-                      {submissions.slice(0, 80).map((s) => (
+                      {submissionsPage.paged.map((s) => (
                         <tr key={s.id} className="border-t border-border bg-card hover:bg-muted/20">
                           <td className="whitespace-nowrap px-4 py-2 text-muted-foreground">
                             {new Date(s.created_at).toLocaleString(dateLocaleTag)}
@@ -1447,6 +1450,11 @@ export function ModuleAuthorizationsPanel({
                       ))}
                     </tbody>
                   </table>
+                  <ListPaginationFooter
+                    pageFrom={submissionsPage.pageFrom} pageTo={submissionsPage.pageTo} total={submissions.length}
+                    currentPage={submissionsPage.page} totalPages={submissionsPage.totalPages}
+                    onPrev={submissionsPage.goPrev} onNext={submissionsPage.goNext} canPrev={submissionsPage.canPrev} canNext={submissionsPage.canNext}
+                  />
                 </div>
               )}
             </TabsContent>

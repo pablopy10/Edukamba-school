@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useIsRestoring, useQuery } from "@tanstack/react-query";
-import { Search, Plus, Pencil, Trash2, Loader2, Upload, UserCog } from "lucide-react";
+import { Search, Plus, Pencil, Trash2, Loader2, Upload, UserCog, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn, sortByName } from "@/lib/utils";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -27,6 +27,8 @@ import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { intlLocaleTagFromLng } from "@/lib/intlLocale";
 
 type ClassroomOpt = { id: string; name: string };
+
+const PAGE_SIZE = 10;
 
 const avatarStyles: Record<string, string> = {
   lilac: "bg-pastel-lilac text-pastel-lilac-foreground",
@@ -54,6 +56,7 @@ const Alunos = () => {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [filterClassroom, setFilterClassroom] = useState<string>("all");
+  const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<string[]>([]);
 
   const [formOpen, setFormOpen] = useState(false);
@@ -261,6 +264,19 @@ const Alunos = () => {
       return matchSearch && matchClass;
     });
   }, [listStudents, search, resolvedClassroomFilter, listClassrooms]);
+
+  useEffect(() => {
+    setPage(0);
+  }, [search, resolvedClassroomFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const paged = useMemo(
+    () => filtered.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE),
+    [filtered, safePage],
+  );
+  const pageFrom = filtered.length === 0 ? 0 : safePage * PAGE_SIZE + 1;
+  const pageTo = Math.min((safePage + 1) * PAGE_SIZE, filtered.length);
 
   const toggle = (id: string) =>
     setSelected((prev) => (prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]));
@@ -537,7 +553,7 @@ const Alunos = () => {
               {!adminListFetching && filtered.length === 0 && (
                 <p className="py-10 text-center text-sm text-muted-foreground">{t("alunos.empty_list")}</p>
               )}
-              {!adminListFetching && filtered.map(renderStudentCard)}
+              {!adminListFetching && paged.map(renderStudentCard)}
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -578,7 +594,7 @@ const Alunos = () => {
                     </tr>
                   )}
                   {!adminListFetching &&
-                    filtered.map((row) => {
+                    paged.map((row) => {
                       const isSelected = selected.includes(row.id);
                       const initials = initialsOf(row.full_name) || "??";
                       const color = (row.avatar_color as string) || "blue";
@@ -678,8 +694,31 @@ const Alunos = () => {
           {/* Pagination */}
           <div className="flex flex-col items-center justify-between gap-3 border-t border-border p-5 sm:flex-row">
             <p className="text-xs text-muted-foreground">
-              {t("alunos.pagination_showing", { shown: filtered.length, total: listStudents.length })}
+              {t("alunos.pagination_showing", { from: pageFrom, to: pageTo, total: filtered.length })}
             </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPage(Math.max(0, safePage - 1))}
+                disabled={safePage === 0 || adminListFetching}
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card disabled:opacity-40"
+                aria-label={t("alunos.page_prev")}
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <span className="text-xs text-muted-foreground">
+                {t("alunos.page_indicator", { current: safePage + 1, total: totalPages })}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPage(safePage + 1 < totalPages ? safePage + 1 : safePage)}
+                disabled={safePage + 1 >= totalPages || adminListFetching}
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card disabled:opacity-40"
+                aria-label={t("alunos.page_next")}
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
       </div>

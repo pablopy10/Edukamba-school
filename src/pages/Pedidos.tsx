@@ -18,6 +18,8 @@ import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPor
 import { showPageKpiCards, isNativeMobileApp, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 
 type Reason = "doenca" | "ferias" | "pessoal" | "luto" | "formacao" | "outro";
 type StatusDB = "PENDING" | "APPROVED" | "REJECTED";
@@ -157,6 +159,10 @@ const Pedidos = () => {
       return true;
     });
   }, [rows, statusFilter, reasonFilter, dateFrom, dateTo, search, isTeacher, userId]);
+
+  const resetKey = [search, statusFilter, reasonFilter, dateFrom, dateTo].join("|");
+  const { paged, pageFrom, pageTo, page, totalPages, goPrev, goNext, canPrev, canNext } =
+    useClientPagination(filtered, resetKey);
 
   const stats = useMemo(() => ({
     total: filtered.length,
@@ -304,7 +310,7 @@ const Pedidos = () => {
                 {loading && (
                   <p className="py-12 text-center text-sm text-muted-foreground">{t("loading")}</p>
                 )}
-                {!loading && filtered.map((r, idx) => {
+                {!loading && paged.map((r, idx) => {
                   const meta = reasonMeta[(r.reason as Reason) ?? "outro"];
                   const Icon = meta.icon;
                   const status = (r.status as StatusDB) ?? "PENDING";
@@ -438,7 +444,7 @@ const Pedidos = () => {
                 {loading && (
                   <tr><td colSpan={6} className="px-6 py-12 text-center text-sm text-muted-foreground">{t("loading")}</td></tr>
                 )}
-                {!loading && filtered.map((r, idx) => {
+                {!loading && paged.map((r, idx) => {
                   const meta = reasonMeta[(r.reason as Reason) ?? "outro"];
                   const Icon = meta.icon;
                   const status = (r.status as StatusDB) ?? "PENDING";
@@ -538,6 +544,18 @@ const Pedidos = () => {
             </table>
             )}
           </div>
+          <ListPaginationFooter
+            pageFrom={pageFrom}
+            pageTo={pageTo}
+            total={filtered.length}
+            currentPage={page}
+            totalPages={totalPages}
+            onPrev={goPrev}
+            onNext={goNext}
+            canPrev={canPrev}
+            canNext={canNext}
+            disabled={loading}
+          />
         </div>
       </div>
 

@@ -53,6 +53,8 @@ import { Card } from "@/components/ui/card";
 import { PagamentosFinanceHub } from "@/pages/Pagamentos";
 import { DomainChargeRulesPanel } from "@/components/finance/DomainChargeRulesPanel";
 import { useHomeroomStudentIds } from "@/hooks/useHomeroomStudentIds";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { ModuleAuthorizationsPanel } from "@/components/authorizations/ModuleAuthorizationsPanel";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { useTranslation } from "react-i18next";
@@ -220,6 +222,8 @@ const Extracurriculares = () => {
     }
     return rows;
   }, [allEnrollmentRows, isParent, childIds, role, homeroomStudentIds]);
+
+  const enrollPage = useClientPagination(visibleEnrollmentRows, "extracurricular-enrollments");
 
   useEffect(() => {
     void (async () => {
@@ -747,13 +751,14 @@ const Extracurriculares = () => {
               <p className="text-sm text-muted-foreground rounded-lg border border-border bg-muted/30 px-3 py-2">{t("teacher_homeroom_hint")}</p>
             )}
             {native ? (
+              <div className="space-y-4">
               <div className="grid gap-4 md:grid-cols-2">
                 {enrollmentLoading ? (
                   <p className="text-muted-foreground">{t("enroll_loading")}</p>
                 ) : visibleEnrollmentRows.length === 0 ? (
                   <Card className="p-8 text-center text-muted-foreground col-span-full">{t("no_enrollments")}</Card>
                 ) : (
-                  visibleEnrollmentRows.map((row) => {
+                  enrollPage.paged.map((row) => {
                     const meta =
                       categoryMeta[(row.activity?.category as ActivityCategory) ?? "academico"] ??
                       categoryMeta.academico;
@@ -784,6 +789,16 @@ const Extracurriculares = () => {
                   })
                 )}
               </div>
+              {!enrollmentLoading && visibleEnrollmentRows.length > 0 && (
+                <Card>
+                  <ListPaginationFooter
+                    pageFrom={enrollPage.pageFrom} pageTo={enrollPage.pageTo} total={visibleEnrollmentRows.length}
+                    currentPage={enrollPage.page} totalPages={enrollPage.totalPages}
+                    onPrev={enrollPage.goPrev} onNext={enrollPage.goNext} canPrev={enrollPage.canPrev} canNext={enrollPage.canNext}
+                  />
+                </Card>
+              )}
+              </div>
             ) : (
               <Card className="overflow-hidden">
                 <Table>
@@ -810,7 +825,7 @@ const Extracurriculares = () => {
                         </TableCell>
                       </TableRow>
                     ) : (
-                      visibleEnrollmentRows.map((row) => {
+                      enrollPage.paged.map((row) => {
                         const meta =
                           categoryMeta[(row.activity?.category as ActivityCategory) ?? "academico"] ??
                           categoryMeta.academico;
@@ -835,6 +850,13 @@ const Extracurriculares = () => {
                     )}
                   </TableBody>
                 </Table>
+                {!enrollmentLoading && visibleEnrollmentRows.length > 0 && (
+                  <ListPaginationFooter
+                    pageFrom={enrollPage.pageFrom} pageTo={enrollPage.pageTo} total={visibleEnrollmentRows.length}
+                    currentPage={enrollPage.page} totalPages={enrollPage.totalPages}
+                    onPrev={enrollPage.goPrev} onNext={enrollPage.goNext} canPrev={enrollPage.canPrev} canNext={enrollPage.canNext}
+                  />
+                )}
               </Card>
             )}
           </TabsContent>

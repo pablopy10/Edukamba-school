@@ -35,6 +35,8 @@ import {
 } from "@/lib/fiscal/creditNoteReasons";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { useUserRole } from "@/hooks/useUserRole";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 
 const CONSUMER_FALLBACK_NIF = "999999999";
 
@@ -551,6 +553,10 @@ const Orcamentos = () => {
     pdf.save(`${row.document_number.replace(/\s+/g, "_")}.pdf`);
   };
 
+  const rowsList = useMemo(() => rows ?? [], [rows]);
+  const { paged, pageFrom, pageTo, page, totalPages, goPrev, goNext, canPrev, canNext } =
+    useClientPagination(rowsList, "orcamentos");
+
   const [convertingId, setConvertingId] = useState<string | null>(null);
   const convertToInvoice = async (row: ProformaRow) => {
     if (row.converted_invoice_id) { toast.info("Já convertida."); return; }
@@ -873,7 +879,7 @@ const Orcamentos = () => {
         </Card>
       ) : (
         <div className="grid gap-3">
-          {rows.map((row) => (
+          {paged.map((row) => (
             <Card key={row.id} className="p-4">
               <div className="flex justify-between items-start">
                 <div className="flex-1">
@@ -937,6 +943,20 @@ const Orcamentos = () => {
               </div>
             </Card>
           ))}
+          <Card className="overflow-hidden">
+            <ListPaginationFooter
+              pageFrom={pageFrom}
+              pageTo={pageTo}
+              total={rowsList.length}
+              currentPage={page}
+              totalPages={totalPages}
+              onPrev={goPrev}
+              onNext={goNext}
+              canPrev={canPrev}
+              canNext={canNext}
+              disabled={busy}
+            />
+          </Card>
         </div>
       )}
 

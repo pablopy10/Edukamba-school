@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { useIsRestoring, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import {
@@ -489,6 +491,15 @@ const Avaliacoes = () => {
     teacherMap,
   ]);
 
+  const paginationResetKey = [
+    typeFilter,
+    subjectFilter,
+    teacherFilter,
+    classroomFilter,
+    termFilter,
+    search,
+  ].join("|");
+
   const stats = useMemo(() => ({
     total: filtered.length,
     testes: filtered.filter((e) => e.type === "teste").length,
@@ -756,6 +767,7 @@ const Avaliacoes = () => {
           </div>
         ) : native ? (
           <AssessmentsCardsView
+            resetKey={paginationResetKey}
             evaluations={filtered}
             classroomMap={classroomMap}
             subjectMap={subjectMap}
@@ -786,6 +798,7 @@ const Avaliacoes = () => {
           />
         ) : (
           <ListView
+            resetKey={paginationResetKey}
             evaluations={filtered}
             classroomMap={classroomMap}
             subjectMap={subjectMap}
@@ -872,7 +885,9 @@ const AssessmentsCardsView = ({
   onDelete,
   onOpen,
   canMutateAssessment,
+  resetKey,
 }: {
+  resetKey: string;
   evaluations: Assessment[];
   classroomMap: Map<string, string>;
   subjectMap: Map<string, string>;
@@ -885,11 +900,17 @@ const AssessmentsCardsView = ({
   canMutateAssessment: (a: Assessment) => boolean;
 }) => {
   const { t, i18n } = useTranslation("pages", { keyPrefix: "avaliacoes" });
-  const sorted = [...evaluations].sort((a, b) => {
-    const d = b.date.localeCompare(a.date);
-    if (d !== 0) return d;
-    return (b.start_time ?? "").localeCompare(a.start_time ?? "");
-  });
+  const sorted = useMemo(
+    () =>
+      [...evaluations].sort((a, b) => {
+        const d = b.date.localeCompare(a.date);
+        if (d !== 0) return d;
+        return (b.start_time ?? "").localeCompare(a.start_time ?? "");
+      }),
+    [evaluations],
+  );
+  const { paged, pageFrom, pageTo, page, totalPages, goPrev, goNext, canPrev, canNext } =
+    useClientPagination(sorted, resetKey);
 
   return (
     <div className="overflow-hidden rounded-2xl bg-card shadow-card">
@@ -901,7 +922,7 @@ const AssessmentsCardsView = ({
         {sorted.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">{t("empty_filtered")}</p>
         ) : (
-          sorted.map((e) => {
+          paged.map((e) => {
             const Icon = typeVisualFor(e.type).icon;
             const turma = e.classroom_id ? classroomMap.get(e.classroom_id) : "";
             const subj = e.subject_id ? subjectMap.get(e.subject_id) : "";
@@ -969,6 +990,17 @@ const AssessmentsCardsView = ({
           })
         )}
       </div>
+      <ListPaginationFooter
+        pageFrom={pageFrom}
+        pageTo={pageTo}
+        total={sorted.length}
+        currentPage={page}
+        totalPages={totalPages}
+        onPrev={goPrev}
+        onNext={goNext}
+        canPrev={canPrev}
+        canNext={canNext}
+      />
     </div>
   );
 };
@@ -1201,8 +1233,9 @@ const CalendarView = ({
 
 /* ======================= List View ======================= */
 const ListView = ({
-  evaluations, classroomMap, subjectMap, teacherMap, conflictIds, holidayConflicts, onEdit, onDelete, onOpen, canMutateAssessment,
+  evaluations, classroomMap, subjectMap, teacherMap, conflictIds, holidayConflicts, onEdit, onDelete, onOpen, canMutateAssessment, resetKey,
 }: {
+  resetKey: string;
   evaluations: Assessment[];
   classroomMap: Map<string, string>;
   subjectMap: Map<string, string>;
@@ -1215,7 +1248,9 @@ const ListView = ({
   canMutateAssessment: (a: Assessment) => boolean;
 }) => {
   const { t, i18n } = useTranslation("pages", { keyPrefix: "avaliacoes" });
-  const sorted = [...evaluations].sort((a, b) => b.date.localeCompare(a.date));
+  const sorted = useMemo(() => [...evaluations].sort((a, b) => b.date.localeCompare(a.date)), [evaluations]);
+  const { paged, pageFrom, pageTo, page, totalPages, goPrev, goNext, canPrev, canNext } =
+    useClientPagination(sorted, resetKey);
 
   return (
     <div className="overflow-hidden rounded-2xl bg-card shadow-card">
@@ -1238,7 +1273,7 @@ const ListView = ({
             </tr>
           </thead>
           <tbody>
-            {sorted.map((e) => {
+            {paged.map((e) => {
               const Icon = typeVisualFor(e.type).icon;
               const turma = e.classroom_id ? classroomMap.get(e.classroom_id) : "—";
               const subj = e.subject_id ? subjectMap.get(e.subject_id) : "";
@@ -1318,6 +1353,17 @@ const ListView = ({
           </tbody>
         </table>
       </div>
+      <ListPaginationFooter
+        pageFrom={pageFrom}
+        pageTo={pageTo}
+        total={sorted.length}
+        currentPage={page}
+        totalPages={totalPages}
+        onPrev={goPrev}
+        onNext={goNext}
+        canPrev={canPrev}
+        canNext={canNext}
+      />
     </div>
   );
 };
