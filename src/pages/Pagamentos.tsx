@@ -752,14 +752,14 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
         toast({ title: "Sucesso", description: "Pagamento registado e fatura emitida com sucesso." });
       } else {
         const { error } = await supabase.from(table).update({ is_paid: false }).eq("id", feeId);
-        if (error) {
-          toast({ title: "Erro", description: error.message, variant: "destructive" });
+      if (error) {
+        toast({ title: "Erro", description: error.message, variant: "destructive" });
           return;
         }
         toast({ title: "Sucesso", description: "Estado do pagamento alterado com sucesso." });
       }
 
-      setStatusChangeDialog(null);
+        setStatusChangeDialog(null);
       await fetchAll();
     } finally {
       setStatusChanging(false);
@@ -1049,12 +1049,12 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
     if (flagsRow) {
       setUsaFaturacaoExterna(!!flagsRow.usa_faturacao_externa);
     } else {
-      const { data: schoolRow } = await supabase
-        .from("schools")
-        .select("usa_faturacao_externa")
-        .eq("id", sId)
-        .maybeSingle();
-      setUsaFaturacaoExterna(schoolRow?.usa_faturacao_externa ?? false);
+    const { data: schoolRow } = await supabase
+      .from("schools")
+      .select("usa_faturacao_externa")
+      .eq("id", sId)
+      .maybeSingle();
+    setUsaFaturacaoExterna(schoolRow?.usa_faturacao_externa ?? false);
     }
 
     const yRes = await supabase.from("academic_years").select("id, label, is_active, start_date, end_date").eq("school_id", sId).order("start_date", { ascending: true });
@@ -1805,7 +1805,7 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
         if (!cancelled) {
           setInvoiceByPaymentId({});
           setInvoiceByFeeId({});
-        }
+      }
         return;
       }
 
@@ -1834,9 +1834,9 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
 
       // 1. Carregar faturas da escola
       const { data: recentInvoices } = await supabase
-        .from("invoices")
+          .from("invoices")
         .select("id, payment_id, student_id, document_number, invoice_status, pdf_url, credit_status, credited_amount, doc_type, original_invoice_id, credit_reason, line_description, gross_total, enrollment_fee_id")
-        .eq("school_id", schoolId)
+          .eq("school_id", schoolId)
         .order("doc_number", { ascending: false })
         .limit(600);
 
@@ -1868,16 +1868,16 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
       }>();
 
       for (const row of recentInvoices ?? []) {
-        const payId = row.payment_id as string | null;
+          const payId = row.payment_id as string | null;
         const efId = (row as { enrollment_fee_id?: string | null }).enrollment_fee_id;
-        const st = String(row.invoice_status ?? "N").trim().toUpperCase();
+          const st = String(row.invoice_status ?? "N").trim().toUpperCase();
         const linkedNC = ncByOriginalInvoiceId.get(row.id as string);
         const credStatus = (row as { credit_status?: string }).credit_status as "NONE" | "PARTIALLY_CREDITED" | "FULLY_CREDITED" | undefined;
         const credAmount = Number((row as { credited_amount?: number }).credited_amount ?? linkedNC?.grossTotal ?? 0);
 
         const item = {
-          invoiceId: row.id as string,
-          documentNumber: String(row.document_number ?? "").trim(),
+            invoiceId: row.id as string,
+            documentNumber: String(row.document_number ?? "").trim(),
           invoiceStatus: (st === "A" ? "A" : "N") as "N" | "A",
           pdfUrl: (row as { pdf_url?: string | null }).pdf_url ?? null,
           creditStatus: credStatus || (linkedNC ? "FULLY_CREDITED" : "NONE"),
@@ -3638,8 +3638,8 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
 
     // Se a fatura já existe (emitida como FT a crédito ou FR pronto pagamento), exibir sempre o link clicável:
     if (inv?.invoiceId) {
-      const busy = downloadingInvoicePdfId === inv.invoiceId;
-      const isCancelled = inv.invoiceStatus === "A";
+    const busy = downloadingInvoicePdfId === inv.invoiceId;
+    const isCancelled = inv.invoiceStatus === "A";
       const docLabel = inv.documentNumber || "FT";
       const hasNC = pay?.has_credit_note || inv.creditStatus === "FULLY_CREDITED" || inv.creditStatus === "PARTIALLY_CREDITED";
       const ncNumber = pay?.credit_note_number || inv.creditNoteNumber;
@@ -3647,7 +3647,7 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
       const creditedAmt = pay?.credited_amount || inv.creditedAmount;
       const isFullCredit = inv.creditStatus === "FULLY_CREDITED" || (typeof creditedAmt === "number" && creditedAmt >= (pay?.amount_paid || 0));
 
-      return (
+    return (
         <div className="flex flex-col items-center justify-center gap-1">
           <div className="flex items-center justify-center gap-1.5">
             <button
@@ -3666,30 +3666,30 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
               )}
               <span>{docLabel}</span>
             </button>
-            {isCancelled && (
-              <Badge variant="outline" className="border-destructive text-destructive text-[10px] px-1 py-0">
-                {fiscalT("badge_cancelled")}
-              </Badge>
-            )}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
+        {isCancelled && (
+          <Badge variant="outline" className="border-destructive text-destructive text-[10px] px-1 py-0">
+            {fiscalT("badge_cancelled")}
+          </Badge>
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
                   className="h-7 w-7 shrink-0 text-muted-foreground hover:text-primary"
-                  disabled={busy || cancellingInvoiceId === inv.invoiceId}
+              disabled={busy || cancellingInvoiceId === inv.invoiceId}
                   title={docLabel}
-                >
-                  {busy || cancellingInvoiceId === inv.invoiceId ? (
+            >
+              {busy || cancellingInvoiceId === inv.invoiceId ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
+              ) : (
                     <MoreVertical className="h-3.5 w-3.5" />
-                  )}
-                </Button>
-              </DropdownMenuTrigger>
+              )}
+            </Button>
+          </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuItem
+            <DropdownMenuItem
                   className="gap-2 cursor-pointer font-medium text-primary"
                   onClick={() => void openInvoicePdfInNewTabHandler(inv)}
                 >
@@ -3698,51 +3698,51 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   className="gap-2 cursor-pointer"
-                  onClick={() => void downloadInvoicePdf(inv)}
-                >
-                  <FileDown className="h-4 w-4" />
-                  {fiscalT("action_download_pdf")}
-                </DropdownMenuItem>
+              onClick={() => void downloadInvoicePdf(inv)}
+            >
+              <FileDown className="h-4 w-4" />
+              {fiscalT("action_download_pdf")}
+            </DropdownMenuItem>
                 {!isParent && canCancelInvoice && pay?.id && (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
                       className="gap-2 text-destructive focus:text-destructive cursor-pointer"
                       disabled={isCancelled || isFullCredit}
-                      onClick={() => {
+                  onClick={() => {
                         if (isCancelled || isFullCredit) return;
-                        setCancelReasonCode("data_error_nif");
-                        setCancelReasonOther("");
-                        setCancelInvoiceDialog({
-                          invoiceId: inv.invoiceId,
-                          documentNumber: inv.documentNumber,
-                          paymentId: pay.id,
-                        });
-                      }}
-                    >
-                      <Ban className="h-4 w-4" />
-                      {fiscalT("action_cancel_invoice")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
+                    setCancelReasonCode("data_error_nif");
+                    setCancelReasonOther("");
+                    setCancelInvoiceDialog({
+                      invoiceId: inv.invoiceId,
+                      documentNumber: inv.documentNumber,
+                      paymentId: pay.id,
+                    });
+                  }}
+                >
+                  <Ban className="h-4 w-4" />
+                  {fiscalT("action_cancel_invoice")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
                       className="gap-2 text-amber-700 dark:text-amber-400 focus:text-amber-700 cursor-pointer"
                       disabled={isCancelled || isFullCredit}
-                      onClick={() => {
+                  onClick={() => {
                         if (isCancelled || isFullCredit) return;
                         setCreditNoteModalTarget({
-                          invoiceId: inv.invoiceId,
-                          documentNumber: inv.documentNumber,
+                      invoiceId: inv.invoiceId,
+                      documentNumber: inv.documentNumber,
                           grossTotal: pay.amount_paid || Number(fee?.amount_due) || 0,
                           alreadyCredited: creditedAmt || 0,
-                        });
-                      }}
-                    >
-                      <Receipt className="h-4 w-4" />
+                    });
+                  }}
+                >
+                  <Receipt className="h-4 w-4" />
                       Emitir Nota de Crédito / Anular
-                    </DropdownMenuItem>
-                  </>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
           </div>
           {hasNC && (
             <CreditNoteBadge
@@ -3754,8 +3754,8 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
               isFullCredit={isFullCredit}
             />
           )}
-        </div>
-      );
+      </div>
+    );
     }
 
     if (!feeMarkedPaid) return null;
