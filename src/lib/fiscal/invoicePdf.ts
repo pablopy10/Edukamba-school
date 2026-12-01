@@ -480,8 +480,14 @@ export async function resolveFiscalInvoicePdfInput(
   try {
     const schoolNif = school?.nif?.trim() || "5000000000";
     const storedQr = String((invoice as { qr_code_payload?: string | null }).qr_code_payload || "").trim();
+    // Aceita payload estruturado A:*…* ou URL oficial Quiosque (FE v2)
+    const storedOk =
+      storedQr.includes("*H:") ||
+      storedQr.startsWith("A:") ||
+      storedQr.includes("consultar-fe") ||
+      /^https?:\/\//i.test(storedQr);
     qrCodePayloadFinal =
-      (storedQr.includes("*H:") || storedQr.startsWith("A:") ? storedQr : "") ||
+      (storedOk ? storedQr : "") ||
       buildAgtQrPayload({
         nifEmissor: schoolNif,
         nifCliente: clienteNifFinal,
@@ -495,10 +501,10 @@ export async function resolveFiscalInvoicePdfInput(
         totalIva: Number((invoice as { tax_payable?: number | null }).tax_payable ?? 0) || 0,
         totalDocumento: Number(invoice.gross_total) || 0,
       });
+    // Sem version forçada: URL Quiosque não cabe em Version 4 + ECC H
     qrCodeDataUrlFinal = await generateAgtQrDataUrl(qrCodePayloadFinal, {
       width: 350,
       margin: 2,
-      version: 4,
       withAgtLogo: true,
     });
   } catch (qrErr) {

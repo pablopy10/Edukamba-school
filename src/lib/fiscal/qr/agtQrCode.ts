@@ -162,23 +162,46 @@ export async function generateAgtQrDataUrl(
   const withLogo = options?.withAgtLogo !== false;
   // Com logo: H (30%) melhora leitura; sem logo: M conforme spec base
   const ecc = options?.errorCorrectionLevel ?? (withLogo ? "H" : "M");
+  const margin = options?.margin ?? 2;
+  const colors = { dark: "#000000", light: "#ffffff" };
 
-  // FE v2 URL cabe em Version 4; payloads estruturados A:*…* usam versão automática.
-  const isFeV2Url =
-    payload.includes("quiosqueagt.minfin.gov.ao") || /^https?:\/\//i.test(payload);
-  const version =
-    options?.version != null ? options.version : isFeV2Url ? 4 : undefined;
+  // Version 4 (FE v2) só se couber; URLs do Quiosque (~100+ chars) exigem versão maior com ECC H.
+  const tryVersions: Array<number | undefined> = [];
+  if (options?.version != null) tryVersions.push(options.version);
+  // Preferência FE v2 → fallback automático
+  if (!tryVersions.includes(4)) tryVersions.push(4);
+  tryVersions.push(undefined);
 
-  const qrDataUrl = await QRCode.toDataURL(payload, {
-    errorCorrectionLevel: ecc,
-    width,
-    margin: options?.margin ?? 2,
-    ...(version != null ? { version } : {}),
-    color: {
-      dark: "#000000",
-      light: "#ffffff",
-    },
-  });
+  let qrDataUrl: string | null = null;
+  let lastErr: unknown = null;
+  for (const version of tryVersions) {
+    try {
+      qrDataUrl = await QRCode.toDataURL(payload, {
+        errorCorrectionLevel: ecc,
+        width,
+        margin,
+        ...(version != null ? { version } : {}),
+        color: colors,
+      });
+      break;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+
+  // Último recurso: sem forçar ECC H (mais capacidade)
+  if (!qrDataUrl) {
+    try {
+      qrDataUrl = await QRCode.toDataURL(payload, {
+        errorCorrectionLevel: "M",
+        width,
+        margin,
+        color: colors,
+      });
+    } catch (e) {
+      throw lastErr || e;
+    }
+  }
 
   if (!withLogo) return qrDataUrl;
   return overlayAgtLogoOnQrDataUrl(qrDataUrl, { width, logoAreaRatio: 0.16 });

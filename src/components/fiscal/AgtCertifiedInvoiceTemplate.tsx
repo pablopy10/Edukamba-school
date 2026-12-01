@@ -169,7 +169,7 @@ export const AgtCertifiedInvoiceTemplate: React.FC<AgtCertifiedInvoiceTemplatePr
       setQrDataUrl(data.qrCodeDataUrl);
       return;
     }
-    void generateAgtQrDataUrl(qrPayload, { width: 350, withAgtLogo: true, version: 4 })
+    void generateAgtQrDataUrl(qrPayload, { width: 350, withAgtLogo: true })
       .then((url) => {
         if (isMounted) setQrDataUrl(url);
       })

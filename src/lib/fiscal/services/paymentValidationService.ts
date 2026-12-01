@@ -226,7 +226,6 @@ export async function validateAndInvoicePayment(
     qrCodeDataUrl = await generateAgtQrDataUrl(qrPayload, {
       width: 350,
       margin: 2,
-      version: 4,
       withAgtLogo: true,
     });
   } catch {

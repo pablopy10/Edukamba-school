@@ -271,7 +271,6 @@ export async function prepareCreditNotePdfInput(creditNoteId: string): Promise<C
     qrCodeDataUrl = await generateAgtQrDataUrl(qrPayload, {
       width: 350,
       margin: 2,
-      version: 4,
       withAgtLogo: true,
     });
   } catch (qrErr) {

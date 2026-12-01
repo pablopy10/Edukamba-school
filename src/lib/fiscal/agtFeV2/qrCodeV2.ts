@@ -18,7 +18,6 @@ export async function generateAgtFeV2QrPngDataUrl(
     width: options?.width ?? 350,
     withAgtLogo: true,
     errorCorrectionLevel: "H",
-    version: 4,
     margin: 2,
   });
 }
