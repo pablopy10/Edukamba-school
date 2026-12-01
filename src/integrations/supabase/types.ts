@@ -5337,6 +5337,7 @@ export type Database = {
       }
       get_my_school: { Args: never; Returns: string }
       get_public_invoice: { Args: { p_invoice_id: string }; Returns: Json }
+      emit_fiscal_document_atomic: { Args: { _payload: Json }; Returns: Json }
       get_identity_role: {
         Args: never
         Returns: Database["public"]["Enums"]["user_role"]

@@ -33,8 +33,12 @@ ios/AuthKey_*.p8
 *.p8
 
 # Local AGT / OpenSSL PEM keys (repo root or elsewhere)
+*.pem
 private_key.pem
 public_key.pem
+agt_private_key.pem
+agt_public_key.pem
+.tmp-agt-keys/
 
 # Android Play signing artefacts (keys, PEPK tooling) — do not commit
 android/app/edukamba-key

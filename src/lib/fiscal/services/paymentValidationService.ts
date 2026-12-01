@@ -14,8 +14,7 @@ import {
   formatMoneyDecimal,
   signPlaintextRSA_SHA1,
 } from "../crypto/agtCrypto";
-import { generateAgtQrDataUrl } from "../qr/agtQrCode";
-import { buildInvoicePublicViewUrl } from "../qr/invoicePublicUrl";
+import { buildAgtQrPayload, generateAgtQrDataUrl } from "../qr/agtQrCode";
 import { buildInvoicePdf, fetchLogoAsDataUrl, FiscalInvoicePdfInput } from "../invoicePdf";
 import { uploadBlobToR2 } from "@/lib/r2/uploadFileToR2";
 
@@ -207,8 +206,20 @@ export async function validateAndInvoicePayment(
     }
   }
 
-  // 5. QR Code → URL pública que abre a fatura no browser
-  const qrPayload = buildInvoicePublicViewUrl(invoiceId);
+  // 5. QR Code oficial AGT (payload estruturado com hash_control)
+  const qrPayload = buildAgtQrPayload({
+    nifEmissor: schoolNif,
+    nifCliente: row.cliente_nif,
+    pais: "AO",
+    tipoDoc: row.doc_type,
+    estado: "N",
+    data: invoiceDateStr,
+    numDoc: documentNumber,
+    hash4Chars: hashControl,
+    totalLiquido: row.net_total,
+    totalIva: row.tax_payable,
+    totalDocumento: row.gross_total,
+  });
 
   let qrCodeDataUrl = "";
   try {

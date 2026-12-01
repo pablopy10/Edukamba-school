@@ -12,7 +12,7 @@ import {
   formatMoneyDecimal,
   signPlaintextRSA_SHA1,
 } from "./crypto/agtCrypto";
-import { buildInvoicePublicViewUrl } from "./qr/invoicePublicUrl";
+import { buildAgtQrPayload } from "./qr/agtQrCode";
 import { buildInvoicePdf, resolveFiscalInvoicePdfInput } from "./invoicePdf";
 import { uploadBlobToR2 } from "@/lib/r2/uploadFileToR2";
 
@@ -287,11 +287,26 @@ export async function emitFiscalInvoiceDirect(paymentId: string): Promise<Direct
     return { ok: false, payment_id: pid, message: insErr.message };
   }
 
-  // QR Code: URL pública que abre a fatura no browser
+  // QR Code oficial AGT (payload estruturado)
   try {
+    const { data: schoolRow } = await supabase.from("schools").select("nif").eq("id", pay.school_id).maybeSingle();
     await supabase
       .from("invoices")
-      .update({ qr_code_payload: buildInvoicePublicViewUrl(inserted.id) })
+      .update({
+        qr_code_payload: buildAgtQrPayload({
+          nifEmissor: schoolRow?.nif || "5000000000",
+          nifCliente: clienteNif,
+          pais: "AO",
+          tipoDoc: "FT",
+          estado: "N",
+          data: invoiceDateYYYYMMDD,
+          numDoc: documentNumberFull,
+          hash4Chars: hashControl,
+          totalLiquido: amountNumber,
+          totalIva: 0,
+          totalDocumento: amountNumber,
+        }),
+      })
       .eq("id", inserted.id);
   } catch {
     /* não bloqueante */

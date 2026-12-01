@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { Printer, Download, Copy, CheckCircle2, ShieldCheck, AlertTriangle } from "lucide-react";
-import { buildInvoicePublicViewUrl } from "@/lib/fiscal/qr/invoicePublicUrl";
+import { buildAgtQrPayload } from "@/lib/fiscal/qr/agtQrCode";
 import { getHashControl } from "@/lib/fiscal/crypto/agtCrypto";
 
 export interface AgtCertifiedInvoiceLine {
@@ -146,10 +146,22 @@ export const AgtCertifiedInvoiceTemplate: React.FC<AgtCertifiedInvoiceTemplatePr
     );
   };
 
-  // QR Code: URL pública que abre a fatura no browser
+  // QR Code oficial AGT (payload estruturado com hash_control)
   const qrPayload =
     data.qrCodePayload ||
-    (data.invoiceId ? buildInvoicePublicViewUrl(data.invoiceId) : buildInvoicePublicViewUrl(""));
+    buildAgtQrPayload({
+      nifEmissor: data.school.nif || "5000000000",
+      nifCliente: customerNif || "999999999",
+      pais: "AO",
+      tipoDoc: docTypeUpper,
+      estado: data.isCancelled ? "A" : "N",
+      data: data.invoiceDate,
+      numDoc: data.documentNumber,
+      hash4Chars: hashControl,
+      totalLiquido: data.totals.totalNet,
+      totalIva: data.totals.totalTax,
+      totalDocumento: data.totals.totalGross,
+    });
 
   // Gerar QR Code DataURL caso ainda não esteja disponível
   useEffect(() => {

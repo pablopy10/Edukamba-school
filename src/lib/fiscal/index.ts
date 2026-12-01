@@ -29,6 +29,15 @@ export {
 } from "./qr/agtQrCode";
 export type { AgtQrParams } from "./qr/agtQrCode";
 export { buildInvoicePublicViewUrl, getPublicAppOrigin } from "./qr/invoicePublicUrl";
+export {
+  invokeIssueFiscalDocument,
+  invokeIssueFiscalDocumentForPayment,
+} from "./invokeIssueFiscalDocument";
+export type {
+  IssueFiscalDocumentInput,
+  IssueFiscalDocumentResult,
+  IssueFiscalDocType,
+} from "./invokeIssueFiscalDocument";
 
 // Regras Fiscais para Educação (Propinas, Matrículas, Transporte, etc.)
 export {

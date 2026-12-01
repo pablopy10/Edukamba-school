@@ -1,10 +1,14 @@
 import { supabase } from "@/integrations/supabase/client";
+import { emitFiscalInvoiceDirect } from "./emitFiscalInvoiceDirect";
+import { invokeIssueFiscalDocumentForPayment } from "./invokeIssueFiscalDocument";
 
 export type EmitFiscalInvoicesResult = {
   payment_id: string;
   status: "emitted" | "skipped" | "error";
   detail?: string;
+  /** UUID da FT na tabela invoices (novo ou já existente no caso ignorado por duplicado). */
   invoice_id?: string;
+  /** Ex.: FT EDK/42 — apenas quando invoice_id existe. */
   document_number?: string;
 };
 
@@ -45,12 +49,9 @@ export function formatEmitFiscalInvoicesFailureDescription(
   return GENERIC_EMIT_FAIL;
 }
 
-import { emitFiscalInvoiceDirect } from "./emitFiscalInvoiceDirect";
-
 /**
- * Chama a Edge Function `emit-fiscal-invoices` com o JWT actual (staff).
- * Se a Edge Function falhar (ex: segredo não configurado ou indisponibilidade),
- * executa automaticamente o fallback direto no cliente (emitFiscalInvoiceDirect).
+ * Emite FT assinada (RSA-SHA1) para cada pagamento.
+ * Ordem: issue-fiscal-document → validate_and_invoice_payment → emitFiscalInvoiceDirect.
  */
 export async function invokeEmitFiscalInvoices(paymentIds: string[]): Promise<{
   ok: boolean;
@@ -66,7 +67,23 @@ export async function invokeEmitFiscalInvoices(paymentIds: string[]): Promise<{
 
   for (const pid of ids) {
     try {
-      // 1. Chamar a RPC transacional PostgreSQL validate_and_invoice_payment
+      // 1. Edge Function oficial com assinatura RSA-SHA1 + RPC atómica
+      const signed = await invokeIssueFiscalDocumentForPayment(pid, { doc_type: "FT" });
+      if (signed.ok && signed.invoice_id) {
+        finalResults.push({
+          payment_id: pid,
+          status: "emitted",
+          invoice_id: signed.invoice_id,
+          document_number: signed.document_number,
+        });
+        continue;
+      }
+
+      if (signed.error) {
+        console.warn("[invokeEmitFiscalInvoices] issue-fiscal-document:", signed.error);
+      }
+
+      // 2. RPC transacional legado
       const { data: rpcRows, error: rpcErr } = await supabase.rpc("validate_and_invoice_payment", {
         _payment_id: pid,
         _admin_user_id: userId,
@@ -91,7 +108,7 @@ export async function invokeEmitFiscalInvoices(paymentIds: string[]): Promise<{
         console.warn("[invokeEmitFiscalInvoices] RPC validate_and_invoice_payment avisou:", rpcErr.message);
       }
 
-      // 2. Fallback: emissão direta no cliente
+      // 3. Fallback: emissão direta no cliente
       const directRes = await emitFiscalInvoiceDirect(pid);
       if (directRes.ok && directRes.invoice_id) {
         finalResults.push({
@@ -104,7 +121,11 @@ export async function invokeEmitFiscalInvoices(paymentIds: string[]): Promise<{
         finalResults.push({
           payment_id: pid,
           status: "error",
-          detail: directRes.message || rpcErr?.message || "Falha na emissão da fatura fiscal.",
+          detail:
+            signed.error ||
+            directRes.message ||
+            rpcErr?.message ||
+            "Falha na emissão da fatura fiscal.",
         });
       }
     } catch (err: unknown) {
@@ -123,3 +144,6 @@ export async function invokeEmitFiscalInvoices(paymentIds: string[]): Promise<{
     message: anyErr ? formatEmitFiscalInvoicesFailureDescription(finalResults) : undefined,
   };
 }
+
+/** @deprecated Mantido para compatibilidade de tipos em testes legados. */
+export type { EdgeBody };

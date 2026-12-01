@@ -3,9 +3,9 @@ import autoTable from "jspdf-autotable";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { getHashControl } from "./crypto/agtCrypto";
-import { generateAgtQrDataUrl } from "./qr/agtQrCode";
-import { buildInvoicePublicViewUrl } from "./qr/invoicePublicUrl";
+import { buildAgtQrPayload, generateAgtQrDataUrl } from "./qr/agtQrCode";
 import { getTaxRuleForLine } from "./educationalTaxRules";
+import { extractHashControl } from "./crypto/agtCrypto";
 
 /** Design alinhado à fatura moderna Edukamba (CSS de referência) */
 /** Marca #1a3a5a */
@@ -465,18 +465,39 @@ export async function resolveFiscalInvoicePdfInput(
     return `${invoice.invoice_date.slice(0, 10)} 12:00:00`;
   })();
 
-  // Extração dos 4 caracteres de controlo do Hash (1º, 11º, 21º, 31º)
+  // Extração dos 4 caracteres de controlo do Hash (posições 1, 11, 21, 31 da assinatura Base64)
   const rawHash = (invoice.digital_signature_sha1_b64 || invoice.document_hash || "").trim();
-  const hashControl = getHashControl(rawHash) || (rawHash.length >= 4 ? rawHash.slice(0, 4) : "0000");
+  const storedHashControl = String((invoice as { hash_control?: string | null }).hash_control || "").trim();
+  const hashControl =
+    storedHashControl ||
+    extractHashControl(rawHash) ||
+    getHashControl(rawHash) ||
+    (rawHash.length >= 4 ? rawHash.slice(0, 4) : "0000");
 
-  // QR Code: URL pública Edukamba que abre a fatura no browser (/fatura/:id).
+  // QR Code oficial AGT (payload estruturado A:*B:*…*H:{hash_control}*I1:*I2:*I3:)
   let qrCodeDataUrlFinal: string | null = null;
   let qrCodePayloadFinal: string | null = null;
   try {
-    qrCodePayloadFinal = buildInvoicePublicViewUrl(invoice.id);
+    const schoolNif = school?.nif?.trim() || "5000000000";
+    const storedQr = String((invoice as { qr_code_payload?: string | null }).qr_code_payload || "").trim();
+    qrCodePayloadFinal =
+      (storedQr.includes("*H:") || storedQr.startsWith("A:") ? storedQr : "") ||
+      buildAgtQrPayload({
+        nifEmissor: schoolNif,
+        nifCliente: clienteNifFinal,
+        pais: "AO",
+        tipoDoc: docType,
+        estado: String((invoice as { invoice_status?: string }).invoice_status || "N").toUpperCase() === "A" ? "A" : "N",
+        data: invoice.invoice_date.slice(0, 10),
+        numDoc: invoice.document_number.trim(),
+        hash4Chars: hashControl,
+        totalLiquido: Number((invoice as { net_total?: number | null }).net_total ?? invoice.gross_total) || 0,
+        totalIva: Number((invoice as { tax_payable?: number | null }).tax_payable ?? 0) || 0,
+        totalDocumento: Number(invoice.gross_total) || 0,
+      });
     qrCodeDataUrlFinal = await generateAgtQrDataUrl(qrCodePayloadFinal, { width: 512, margin: 4 });
   } catch (qrErr) {
-    console.warn("Erro ao gerar QR Code da fatura para PDF:", qrErr);
+    console.warn("Erro ao gerar QR Code AGT para PDF:", qrErr);
   }
 
   // Parse e classificação de linhas com regras tributárias educacionais

@@ -50,6 +50,7 @@ import {
   type EmitFiscalInvoicesResult,
 } from "@/lib/fiscal/invokeEmitFiscalInvoices";
 import { emitFiscalInvoiceDirect } from "@/lib/fiscal/emitFiscalInvoiceDirect";
+import { invokeIssueFiscalDocumentForPayment } from "@/lib/fiscal/invokeIssueFiscalDocument";
 import { invokeEmitPaymentReceipt } from "@/lib/fiscal/invokeEmitPaymentReceipt";
 import { sendNotificationWithPush } from "@/lib/notifications/sendNotificationWithPush";
 import { downloadFiscalInvoicePdfById, openFiscalInvoicePdfInNewTab } from "@/lib/fiscal/downloadFiscalInvoicePdf";
@@ -3539,33 +3540,48 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
           .eq("id", pay.id);
       }
 
-      // 1. Chamar a RPC transacional PostgreSQL validate_and_invoice_payment
-      const { data: rpcRows, error: rpcErr } = await supabase.rpc("validate_and_invoice_payment", {
-        _payment_id: payId,
-        _admin_user_id: userId,
-        _doc_type: "FT",
-        _channels: ["EMAIL"],
-      });
-
       let invId: string | null = null;
       let docNum: string | null = null;
 
-      if (!rpcErr && rpcRows) {
-        const row = Array.isArray(rpcRows) ? rpcRows[0] : rpcRows;
-        if (row?.invoice_id) {
-          invId = row.invoice_id;
-          docNum = row.document_number;
+      // 1. Edge Function RSA-SHA1 + RPC atómica
+      const signed = await invokeIssueFiscalDocumentForPayment(payId, { doc_type: "FT" });
+      if (signed.ok && signed.invoice_id) {
+        invId = signed.invoice_id;
+        docNum = signed.document_number ?? "FT";
+      }
+
+      // 2. Fallback: RPC transacional PostgreSQL validate_and_invoice_payment
+      let rpcErr: { message: string } | null = null;
+      if (!invId) {
+        const rpcRes = await supabase.rpc("validate_and_invoice_payment", {
+          _payment_id: payId,
+          _admin_user_id: userId,
+          _doc_type: "FT",
+          _channels: ["EMAIL"],
+        });
+        rpcErr = rpcRes.error;
+        if (!rpcRes.error && rpcRes.data) {
+          const row = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
+          if (row?.invoice_id) {
+            invId = row.invoice_id;
+            docNum = row.document_number;
+          }
         }
       }
 
-      // 2. Fallback: emissão direta no cliente emitFiscalInvoiceDirect
+      // 3. Fallback: emissão directa no cliente
       if (!invId) {
         const fallbackRes = await emitFiscalInvoiceDirect(payId);
         if (fallbackRes.ok && fallbackRes.invoice_id) {
           invId = fallbackRes.invoice_id;
           docNum = fallbackRes.document_number ?? "FT";
         } else {
-          throw new Error(fallbackRes.message || rpcErr?.message || "Não foi possível emitir a fatura fiscal.");
+          throw new Error(
+            signed.error ||
+              fallbackRes.message ||
+              rpcErr?.message ||
+              "Não foi possível emitir a fatura fiscal.",
+          );
         }
       }
 

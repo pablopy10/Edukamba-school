@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { buildCreditNotePdf, type CreditNotePdfInput, type CreditNoteLine } from "./creditNotePdf";
-import { generateAgtQrDataUrl } from "./qr/agtQrCode";
-import { buildInvoicePublicViewUrl } from "./qr/invoicePublicUrl";
+import { buildAgtQrPayload, generateAgtQrDataUrl } from "./qr/agtQrCode";
+import { extractHashControl } from "./crypto/agtCrypto";
 import { fetchLogoAsDataUrl } from "./invoicePdf";
 
 /** Formata valor monetário com espaço como separador de milhares: "5 000,00 Kz" */
@@ -248,13 +248,27 @@ export async function prepareCreditNotePdfInput(creditNoteId: string): Promise<C
     taxLabel: it.taxLabel,
   }));
 
-  // QR Code → URL pública que abre a NC no browser
+  // QR Code oficial AGT (payload estruturado)
   const docNum = (ncRecord.document_number as string) || "NC";
-  const ncId = String(ncRecord.id || id || "").trim();
+  const sig = String(ncRecord.digital_signature_sha1_b64 || "").trim();
+  const hashCtrl =
+    String(ncRecord.hash_control || "").trim() || extractHashControl(sig) || "0000";
   let qrCodeDataUrl: string | null = null;
   try {
-    const qrUrl = buildInvoicePublicViewUrl(ncId);
-    qrCodeDataUrl = await generateAgtQrDataUrl(qrUrl, { width: 512, margin: 4 });
+    const qrPayload = buildAgtQrPayload({
+      nifEmissor: schoolNif,
+      nifCliente: (ncRecord.cliente_nif as string) || "999999999",
+      pais: "AO",
+      tipoDoc: "NC",
+      estado: "N",
+      data: ((ncRecord.invoice_date as string)?.slice(0, 10)) || new Date().toISOString().slice(0, 10),
+      numDoc: docNum,
+      hash4Chars: hashCtrl,
+      totalLiquido: Number(ncRecord.net_total ?? ncRecord.gross_total) || 0,
+      totalIva: Number(ncRecord.tax_payable ?? 0) || 0,
+      totalDocumento: Number(ncRecord.gross_total) || 0,
+    });
+    qrCodeDataUrl = await generateAgtQrDataUrl(qrPayload, { width: 512, margin: 4 });
   } catch (qrErr) {
     console.warn("Erro ao gerar QR Code da Nota de Crédito:", qrErr);
   }

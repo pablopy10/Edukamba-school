@@ -35,3 +35,7 @@ verify_jwt = false
 # Envia faturas, recibos e notas fiscais com PDF anexo via Brevo.
 [functions.send-fiscal-email]
 verify_jwt = false
+
+# Assinatura RSA-SHA1 AGT + emissão atómica (requer JWT staff + secret AGT_PRIVATE_KEY).
+[functions.issue-fiscal-document]
+verify_jwt = true
