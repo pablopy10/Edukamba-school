@@ -24,7 +24,11 @@ export interface AgtQrParams {
   totalIva: number | string;
   /** Total do Documento / Bruto */
   totalDocumento: number | string;
-  /** Formato de saída: 'structured' (Padrão A:*B:*C:*) ou 'url' (Padrão Quiosque AGT Oficial) */
+  /**
+   * Formato de saída:
+   * - 'url' (default FE v2.0): Quiosque AGT oficial
+   * - 'structured': legado A:*B:*C:* (SAF-T / offline)
+   */
   format?: "structured" | "url";
 }
 
@@ -65,7 +69,8 @@ export function buildAgtQrPayload(params: AgtQrParams & Record<string, unknown>)
   const nifEm = String(params.nifEmissor || params.schoolNif || "").trim();
   const nDoc = String(params.numDoc || params.documentNumber || "").trim();
 
-  if (params.format === "url") {
+  // FE v2.0: URL oficial por omissão (structured só se pedido explicitamente)
+  if (params.format !== "structured") {
     return buildAgtQrUrl({ nifEmissor: nifEm, numDoc: nDoc });
   }
 
@@ -142,12 +147,20 @@ export function parseAgtQrPayload(payload: string): Partial<AgtQrParams> {
  */
 export async function generateAgtQrDataUrl(
   payload: string,
-  options?: { width?: number; margin?: number; errorCorrectionLevel?: "L" | "M" | "Q" | "H" }
+  options?: {
+    width?: number;
+    margin?: number;
+    errorCorrectionLevel?: "L" | "M" | "Q" | "H";
+    /** FE v2.0: Version 4 (33×33). Omitir para auto. */
+    version?: number;
+  },
 ): Promise<string> {
   return QRCode.toDataURL(payload, {
     errorCorrectionLevel: options?.errorCorrectionLevel ?? "M",
-    width: options?.width ?? 512,
-    margin: options?.margin ?? 4,
+    // FE v2.0: 350×350, ECC M (15%) — espaço para logo AGT <20%
+    width: options?.width ?? 350,
+    margin: options?.margin ?? 2,
+    ...(options?.version ? { version: options.version } : { version: 4 }),
     color: {
       dark: "#000000",
       light: "#ffffff",

@@ -94,6 +94,7 @@ describe("Layout e Regras da Fatura Certificada AGT - Edukamba", () => {
         totalLiquido: 50000.0,
         totalIva: 0.0,
         totalDocumento: 50000.0,
+        format: "structured",
       });
 
       expect(payload).toBe(
@@ -126,6 +127,7 @@ describe("Layout e Regras da Fatura Certificada AGT - Edukamba", () => {
         totalLiquido: 10000.0,
         totalIva: 1400.0,
         totalDocumento: 11400.0,
+        format: "structured",
       });
 
       expect(payload).toContain("*B:999999999*");
@@ -154,25 +156,24 @@ describe("Layout e Regras da Fatura Certificada AGT - Edukamba", () => {
       expect(url).toBe("https://www.edukamba.com/fatura/abc-123");
     });
 
-    it("buildAgtQrPayload com format='url' deve retornar o link oficial do Quiosque AGT", () => {
-      const payload = buildAgtQrPayload({
+    it("buildAgtQrPayload (default FE v2) e format='url' devolvem o Quiosque AGT", () => {
+      const base = {
         nifEmissor: "5000000000",
         nifCliente: "999999999",
-        pais: "AO",
+        pais: "AO" as const,
         tipoDoc: "FT",
-        estado: "N",
+        estado: "N" as const,
         data: "2026-10-26",
         numDoc: "FT 2026/1",
         hash4Chars: "0000",
         totalLiquido: 23000,
         totalIva: 0,
         totalDocumento: 23000,
-        format: "url",
-      });
-
-      expect(payload).toBe(
-        "https://quiosqueagt.minfin.gov.ao/facturacao-eletronica/consultar-fe?emissor=5000000000&document=FT%202026%2F1"
-      );
+      };
+      const expected =
+        "https://quiosqueagt.minfin.gov.ao/facturacao-eletronica/consultar-fe?emissor=5000000000&document=FT%202026%2F1";
+      expect(buildAgtQrPayload(base)).toBe(expected);
+      expect(buildAgtQrPayload({ ...base, format: "url" })).toBe(expected);
     });
   });
 

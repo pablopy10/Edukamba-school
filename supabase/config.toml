@@ -37,5 +37,16 @@ verify_jwt = false
 verify_jwt = false
 
 # Assinatura RSA-SHA1 AGT + emissão atómica (requer JWT staff + secret AGT_PRIVATE_KEY).
+# Com schools.agt_fe_enabled: reserva série AGT + submete registarFactura (FE v2.0).
 [functions.issue-fiscal-document]
 verify_jwt = true
+
+# API AGT Faturação Electrónica v2.0 (JWS RS256 + Basic Auth).
+# Secrets: AGT_SOFTWARE_PRIVATE_KEY, AGT_SOFTWARE_VALIDATION_NUMBER,
+# AGT_API_USER, AGT_API_PASS, AGT_SCHOOL_KEY_SECRET, AGT_FE_ENVIRONMENT
+[functions.agt-electronic-billing]
+verify_jwt = true
+
+# Worker polling obterEstado (cron com service role).
+[functions.agt-fe-v2-poll-status]
+verify_jwt = false

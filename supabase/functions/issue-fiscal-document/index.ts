@@ -146,6 +146,11 @@ function buildStructuredAgtQr(params: {
   ].join("*");
 }
 
+/** QR FE v2.0 — URL oficial Quiosque AGT */
+function buildFeV2QrUrl(nifEmissor: string, documentNo: string): string {
+  return `https://quiosqueagt.minfin.gov.ao/facturacao-eletronica/consultar-fe?emissor=${encodeURIComponent(nifEmissor.trim())}&document=${encodeURIComponent(documentNo.trim())}`;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -207,32 +212,64 @@ Deno.serve(async (req) => {
         ? body.cliente_nome?.trim() || "Consumidor Final"
         : body.cliente_nome?.trim() || "Cliente";
 
-    // Escola (NIF para QR)
+    // Escola (NIF + FE v2)
     const { data: school, error: schoolErr } = await admin
       .from("schools")
-      .select("id, nif, name")
+      .select("id, nif, name, agt_fe_enabled, agt_encrypted_private_key")
       .eq("id", body.school_id)
       .maybeSingle();
     if (schoolErr || !school) {
       return corsJson({ ok: false, error: schoolErr?.message || "Escola não encontrada" }, 404);
     }
     const schoolNif = (school.nif as string | null)?.trim() || "5000000000";
+    const feV2 =
+      Boolean((school as { agt_fe_enabled?: boolean }).agt_fe_enabled) &&
+      Boolean((school as { agt_encrypted_private_key?: string | null }).agt_encrypted_private_key);
 
-    // 1) Reservar sequência com lock pessimista
-    const { data: reserveRows, error: reserveErr } = await userClient.rpc(
-      "billing_reserve_series_next_number",
-      {
-        _school_id: body.school_id,
-        _doc_type: docType,
-        _series_code: seriesCode,
-        _fiscal_year: fiscalYear,
-        _document_date: invoiceDate,
-      },
-    );
-    if (reserveErr) {
-      return corsJson({ ok: false, error: `Reserva de série: ${reserveErr.message}` }, 400);
+    // 1) Reservar sequência — série AGT oficial se FE v2 activo
+    let reserved: Record<string, unknown> | null = null;
+    if (feV2) {
+      const { data: reserveRows, error: reserveErr } = await admin.rpc(
+        "billing_reserve_agt_series_next_number",
+        {
+          _school_id: body.school_id,
+          _doc_type: docType,
+          _fiscal_year: fiscalYear,
+          _document_date: invoiceDate,
+        },
+      );
+      if (reserveErr) {
+        return corsJson(
+          {
+            ok: false,
+            error: `Reserva série AGT: ${reserveErr.message}. Execute ensureYearSeries / solicitarSerie primeiro.`,
+          },
+          400,
+        );
+      }
+      reserved = (Array.isArray(reserveRows) ? reserveRows[0] : reserveRows) as Record<
+        string,
+        unknown
+      >;
+    } else {
+      const { data: reserveRows, error: reserveErr } = await userClient.rpc(
+        "billing_reserve_series_next_number",
+        {
+          _school_id: body.school_id,
+          _doc_type: docType,
+          _series_code: seriesCode,
+          _fiscal_year: fiscalYear,
+          _document_date: invoiceDate,
+        },
+      );
+      if (reserveErr) {
+        return corsJson({ ok: false, error: `Reserva de série: ${reserveErr.message}` }, 400);
+      }
+      reserved = (Array.isArray(reserveRows) ? reserveRows[0] : reserveRows) as Record<
+        string,
+        unknown
+      >;
     }
-    const reserved = Array.isArray(reserveRows) ? reserveRows[0] : reserveRows;
     if (!reserved?.doc_number || !reserved?.document_number_full) {
       return corsJson({ ok: false, error: "Falha ao reservar número de série" }, 500);
     }
@@ -240,8 +277,9 @@ Deno.serve(async (req) => {
     const docNumber = Number(reserved.doc_number);
     const documentNumber = String(reserved.document_number_full);
     const previousHash = String(reserved.previous_document_hash || "");
+    const effectiveSeriesCode = String(reserved.series_code || reserved.agt_series_code || seriesCode);
 
-    // 2) Assinatura RSA-SHA1
+    // 2) Assinatura RSA-SHA1 (legado SAF-T / hash_control) — mantida em paralelo com JWS v2
     const plaintext = buildAgtSigningPlaintext({
       documentDate: invoiceDate,
       systemEntryDate: systemEntry,
@@ -253,19 +291,24 @@ Deno.serve(async (req) => {
     const hashControl = extractHashControl(signatureBase64);
     const documentHash = sha1Hex(plaintext);
 
-    const qrPayload = buildStructuredAgtQr({
-      nifEmissor: schoolNif,
-      nifCliente: clienteNif,
-      tipoDoc: docType,
-      dataYYYYMMDD: invoiceDate,
-      numDoc: documentNumber,
-      hashControl,
-      totalLiquido: net,
-      totalIva: tax,
-      totalDocumento: gross,
-    });
+    const qrPayload = feV2
+      ? buildFeV2QrUrl(schoolNif, documentNumber)
+      : buildStructuredAgtQr({
+          nifEmissor: schoolNif,
+          nifCliente: clienteNif,
+          tipoDoc: docType,
+          dataYYYYMMDD: invoiceDate,
+          numDoc: documentNumber,
+          hashControl,
+          totalLiquido: net,
+          totalIva: tax,
+          totalDocumento: gross,
+        });
 
-    const certNumber = Deno.env.get("AGT_CERTIFICATION_NUMBER")?.trim() || "0/AGT/2026";
+    const certNumber =
+      Deno.env.get("AGT_SOFTWARE_VALIDATION_NUMBER")?.trim() ||
+      Deno.env.get("AGT_CERTIFICATION_NUMBER")?.trim() ||
+      "0";
     const softVersion = Deno.env.get("AGT_SOFTWARE_VERSION")?.trim() || "1.0.0";
     const certificationFooter = `${hashControl} - Processado por programa validado n.º ${certNumber} Edukamba v${softVersion}`;
 
@@ -273,7 +316,7 @@ Deno.serve(async (req) => {
     const payload = {
       school_id: body.school_id,
       doc_type: docType,
-      series_code: seriesCode,
+      series_code: effectiveSeriesCode,
       fiscal_year: fiscalYear,
       doc_number: docNumber,
       document_number: documentNumber,
@@ -316,12 +359,50 @@ Deno.serve(async (req) => {
     }
 
     const result = atomic as Record<string, unknown>;
+    const invoiceId = String(result.invoice_id || result.id || "");
+
+    if (feV2 && invoiceId) {
+      await admin
+        .from("invoices")
+        .update({ agt_sync_status: "PENDING_SUBMIT" })
+        .eq("id", invoiceId);
+    }
+
+    // 4) FE v2 — submeter à AGT (registarFactura) de forma best-effort
+    let agtSubmit: Record<string, unknown> | null = null;
+    if (feV2 && invoiceId && serviceKey) {
+      try {
+        const submitRes = await fetch(`${supabaseUrl}/functions/v1/agt-electronic-billing`, {
+          method: "POST",
+          headers: {
+            Authorization: authHeader,
+            apikey: anonKey,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            action: "registarFactura",
+            school_id: body.school_id,
+            invoice_ids: [invoiceId],
+          }),
+        });
+        agtSubmit = (await submitRes.json()) as Record<string, unknown>;
+      } catch (submitErr) {
+        console.error("[issue-fiscal-document] agt submit", submitErr);
+        agtSubmit = {
+          ok: false,
+          error: submitErr instanceof Error ? submitErr.message : String(submitErr),
+        };
+      }
+    }
+
     return corsJson({
       ok: true,
       ...result,
       certification_footer: certificationFooter,
       school_nif: schoolNif,
       school_name: school.name,
+      fe_v2: feV2,
+      agt_submit: agtSubmit,
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

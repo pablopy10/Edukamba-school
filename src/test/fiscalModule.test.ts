@@ -753,6 +753,7 @@ describe("Módulo de Faturação Certificada AGT Angola (EduKamba)", () => {
       totalLiquido: 25000.0,
       totalIva: 3500.0,
       totalDocumento: 28500.0,
+      format: "structured",
     });
 
     const expected =

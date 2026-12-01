@@ -39,13 +39,20 @@ function assertAgtSignedDocument(doc: EmittedFiscalDocument, expectedType: strin
   expect(doc.docType).toBe(expectedType);
   expect(doc.documentNumber.startsWith(`${expectedType} `)).toBe(true);
   expect(doc.hashControl).toHaveLength(4);
-  expect(doc.qrCodePayload).toContain(`D:${expectedType}`);
-  expect(doc.qrCodePayload).toContain(`H:${doc.hashControl}`);
-  expect(doc.qrCodePayload).toMatch(/^A:/);
+  // FE v2.0: QR = URL Quiosque; legado structured A:*D:{tipo}*H:{hash}
+  const qr = doc.qrCodePayload || "";
+  if (qr.includes("quiosqueagt.minfin.gov.ao")) {
+    expect(qr).toContain("consultar-fe");
+    expect(qr).toContain(encodeURIComponent(doc.documentNumber).replace(/%20/g, "%20"));
+  } else {
+    expect(qr).toContain(`D:${expectedType}`);
+    expect(qr).toContain(`H:${doc.hashControl}`);
+    expect(qr).toMatch(/^A:/);
+  }
   expect(doc.certificationFooter).toContain(doc.hashControl);
   expect(doc.certificationFooter).toMatch(/Processado por programa validado/);
   expect(doc.certificationFooter).toContain("Edukamba");
-    expect(doc.plaintext).toBeTruthy();
+  expect(doc.plaintext).toBeTruthy();
 }
 
 describe("Conformidade AGT — documentos fiscais Edukamba (sem Vendus)", () => {
@@ -120,8 +127,8 @@ describe("Conformidade AGT — documentos fiscais Edukamba (sem Vendus)", () => 
     assertAgtSignedDocument(document, "FR");
     expect(document.customerNif).toBe("999999999");
     expect(document.customerName).toBe("Consumidor Final");
-    expect(document.qrCodePayload).toContain("B:999999999");
-    expect(document.qrCodePayload).toContain("I3:25000.00");
+    expect(document.qrCodePayload).toContain("consultar-fe");
+    expect(document.qrCodePayload).toContain("FR%20EDK%2F1");
   });
 
   it("NC: referencia documento de origem, assinatura própria e QR D:NC", async () => {
@@ -183,7 +190,8 @@ describe("Conformidade AGT — documentos fiscais Edukamba (sem Vendus)", () => 
     assertAgtSignedDocument(document, "NC");
     expect(document.referencedDocumentNumber).toBe("FT EDK/1");
     expect(document.rectificationReason).toContain("Anulação");
-    expect(document.qrCodePayload).toContain("D:NC");
+    expect(document.qrCodePayload).toContain("consultar-fe");
+    expect(document.qrCodePayload).toContain("NC");
   });
 
   it("PF: pró-forma não encadeia hash comercial e declara que não serve de fatura", async () => {
@@ -220,8 +228,13 @@ describe("Conformidade AGT — documentos fiscais Edukamba (sem Vendus)", () => 
     expect(document.hashControl).toBe("PF00");
     expect(document.certificationFooter.toLowerCase()).toContain("não serve de fatura");
     expect(document.hash).toContain("PRELIMINAR");
-    expect(document.qrCodePayload).toContain("D:PF");
-    expect(document.qrCodePayload).toContain("H:PF00");
+    const qr = document.qrCodePayload || "";
+    if (qr.includes("quiosqueagt.minfin.gov.ao")) {
+      expect(qr).toContain("PF");
+    } else {
+      expect(qr).toContain("D:PF");
+      expect(qr).toContain("H:PF00");
+    }
   });
 
   it("SAF-T (AO): FT/FR/NC em SalesInvoices e RC em Payments, sem Vendus", () => {
@@ -293,6 +306,7 @@ describe("Conformidade AGT — documentos fiscais Edukamba (sem Vendus)", () => 
           totalLiquido: 10000,
           totalIva: 0,
           totalDocumento: 10000,
+          format: "structured",
         }),
         status: "N",
         ...extras,

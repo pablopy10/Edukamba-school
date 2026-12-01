@@ -140,6 +140,7 @@ describe("Módulo de Notas de Crédito (NC) Certificadas AGT - Edukamba", () => 
         taxPayable: 0,
         hashControl: "ZPX7",
         certificationNumber: "0/AGT/2026",
+        format: "structured",
       });
 
       expect(payload).toContain("D:NC");

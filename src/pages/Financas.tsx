@@ -34,6 +34,7 @@ import {
 import { useUserRole } from "@/hooks/useUserRole";
 import { canValidateSchoolPaymentProofs, isSchoolManagementOrTeacher } from "@/lib/schoolStaffRoles";
 import { SaftExportCard } from "@/components/fiscal/SaftExportCard";
+import { AgtFeV2SetupCard } from "@/components/fiscal/AgtFeV2SetupCard";
 import { downloadFiscalInvoicePdfById } from "@/lib/fiscal/downloadFiscalInvoicePdf";
 import {
   enrichErpPaymentsWithStudentNames,
@@ -1139,6 +1140,7 @@ const Financas = () => {
           )}
           {staffCanExportSaft && schoolId && (
             <TabsContent value="saft" className="space-y-4">
+              <AgtFeV2SetupCard schoolId={schoolId} />
               <SaftExportCard schoolId={schoolId} />
             </TabsContent>
           )}

@@ -51,6 +51,7 @@ describe("Módulo de Validação de Pagamento e Emissão Fiscal AGT", () => {
         totalLiquido: 35000,
         totalIva: 0,
         totalDocumento: 35000,
+        format: "structured",
       });
 
       expect(payload).toBe(
@@ -77,6 +78,7 @@ describe("Módulo de Validação de Pagamento e Emissão Fiscal AGT", () => {
         totalLiquido: 50000,
         totalIva: 7000,
         totalDocumento: 57000,
+        format: "structured",
       });
 
       expect(payload).toContain("*B:999999999*");
