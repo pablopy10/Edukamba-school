@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/select";
 import { Loader2 } from "lucide-react";
 import { generateSaftXml, downloadSaftXmlInBrowser, type SaftInvoiceRow } from "@/lib/fiscal/generateSaftXml";
+import { ensureInvoicesSignedForSaft } from "@/lib/fiscal/ensureInvoicesSigned";
 
 type Props = { schoolId: string };
 
@@ -39,6 +40,12 @@ export function SaftExportCard({ schoolId }: Props) {
     setBusy(true);
     try {
       const fn = `SAFT_${schoolId.slice(0, 8)}_${year}-${String(month).padStart(2, "0")}.xml`;
+
+      // Faturas antigas (RPC sem RSA) ficam sem document_hash — re-assina antes do export
+      const signed = await ensureInvoicesSignedForSaft(schoolId);
+      if (signed.errors.length > 0 && signed.resigned === 0) {
+        throw new Error(signed.errors[0] || "Falha ao assinar faturas para o SAF-T.");
+      }
 
       const { data: school, error: sErr } = await supabase
         .from("schools")
@@ -95,7 +102,10 @@ export function SaftExportCard({ schoolId }: Props) {
       downloadSaftXmlInBrowser(fn, xml);
       toast({
         title: t("toast_generated_title"),
-        description: t("toast_generated_desc", { filename: fn }),
+        description:
+          signed.resigned > 0
+            ? `${t("toast_generated_desc", { filename: fn })} (${signed.resigned} fatura(s) reassinada(s) para Hash AGT).`
+            : t("toast_generated_desc", { filename: fn }),
       });
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
