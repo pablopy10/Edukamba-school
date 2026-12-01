@@ -489,6 +489,7 @@
     "auditoria": "Audit",
     "escola": "School",
     "faturacao": "Billing",
+    "faturacao_eletronica": "E-invoicing",
     "marca": "Brand",
     "notificacoes": "Notifications",
     "permissoes": "Permissions",

@@ -112,7 +112,13 @@ function staffRoutes(role: Exclude<UserRole, null>): readonly string[] | null {
 }
 
 /** Separadores exclusivos Administrador/Super-admin (Nome/marca, plano SaaS, etc.). */
-export const DEFINICOES_TAB_SETTINGS_ONLY = ["escola", "marca", "academico", "faturacao"] as const;
+export const DEFINICOES_TAB_SETTINGS_ONLY = [
+  "escola",
+  "marca",
+  "academico",
+  "faturacao",
+  "faturacao_eletronica",
+] as const;
 export type DefinicoesRestrictedTabId = (typeof DEFINICOES_TAB_SETTINGS_ONLY)[number];
 
 /** Director gere equipa/permissões; não toca nos blocos estratégicos da escola. */
@@ -122,7 +128,10 @@ const DIRECTOR_DEFINICOES_TABS = new Set<string>([
   "notificacoes",
   "auditoria",
   "faturacao",
+  "faturacao_eletronica",
 ]);
+
+const TREASURER_DEFINICOES_TABS = new Set<string>(["faturacao", "faturacao_eletronica"]);
 
 export function canOpenDefinicoesPage(role: UserRole | null): boolean {
   if (role == null) return false;
@@ -141,7 +150,7 @@ export function canOpenModulosPage(role: UserRole | null): boolean {
 export function isDefinicoesTabAllowed(role: UserRole | null, tabId: string): boolean {
   if (role === "ADMIN" || role === "SUPER_ADMIN") return true;
   if (role === "DIRECTOR") return DIRECTOR_DEFINICOES_TABS.has(tabId);
-  if (role === "TREASURER" || role === "SECRETARY") return tabId === "faturacao";
+  if (role === "TREASURER" || role === "SECRETARY") return TREASURER_DEFINICOES_TABS.has(tabId);
   return false;
 }
 

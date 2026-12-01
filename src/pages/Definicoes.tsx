@@ -40,6 +40,7 @@ import { NewAcademicYearWizard } from "@/components/definicoes/NewAcademicYearWi
 import { BillingEncargadosDiscountsPanel } from "@/components/definicoes/BillingEncargadosDiscountsPanel";
 import { AuditLogsPanel } from "@/components/definicoes/AuditLogsPanel";
 import { InviteStaffUserDialog } from "@/components/definicoes/InviteStaffUserDialog";
+import { AgtFeV2SetupCard } from "@/components/fiscal/AgtFeV2SetupCard";
 import { isSchoolSettingsAdmin } from "@/lib/schoolStaffRoles";
 import { isDefinicoesTabAllowed } from "@/lib/staffNavAccess";
 import { invokeAdminUpdateUserEmail } from "@/lib/admin/invokeAdminUpdateUserEmail";
@@ -64,6 +65,7 @@ type Tab =
   | "permissoes"
   | "notificacoes"
   | "faturacao"
+  | "faturacao_eletronica"
   | "auditoria";
 
 type Role = Database["public"]["Enums"]["user_role"];
@@ -76,6 +78,7 @@ const TAB_DEFS: { id: Tab; icon: typeof Building2 }[] = [
   { id: "permissoes", icon: Shield },
   { id: "notificacoes", icon: Bell },
   { id: "faturacao", icon: CreditCard },
+  { id: "faturacao_eletronica", icon: FileText },
   { id: "auditoria", icon: History },
 ];
 
@@ -2055,6 +2058,13 @@ const Definicoes = () => {
             </div>
             <SaveBar onClick={saveNotifPrefs} saving={saving} canSave={operationsAdmin} />
           </SectionCard>
+        )}
+
+        {/* FATURAÇÃO ELECTRÓNICA AGT v2 */}
+        {activeTab === "faturacao_eletronica" && schoolId && (
+          <div className="flex flex-col gap-6">
+            <AgtFeV2SetupCard schoolId={schoolId} />
+          </div>
         )}
 
         {/* FATURAÇÃO */}
