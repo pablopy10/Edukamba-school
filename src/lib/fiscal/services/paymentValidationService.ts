@@ -223,7 +223,12 @@ export async function validateAndInvoicePayment(
 
   let qrCodeDataUrl = "";
   try {
-    qrCodeDataUrl = await generateAgtQrDataUrl(qrPayload, { width: 512, margin: 4 });
+    qrCodeDataUrl = await generateAgtQrDataUrl(qrPayload, {
+      width: 350,
+      margin: 2,
+      version: 4,
+      withAgtLogo: true,
+    });
   } catch {
     /* QR code opcional se ambiente não suportar canvas */
   }

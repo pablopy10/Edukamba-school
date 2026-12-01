@@ -86,7 +86,12 @@ export default function FaturaPublica() {
         }
 
         const viewUrl = buildInvoicePublicViewUrl(row.id);
-        const qr = await generateAgtQrDataUrl(viewUrl, { width: 512, margin: 4 });
+        const qr = await generateAgtQrDataUrl(viewUrl, {
+          width: 350,
+          margin: 2,
+          version: 4,
+          withAgtLogo: true,
+        });
         if (!cancelled) setQrDataUrl(qr);
       } catch (e: unknown) {
         if (!cancelled) {

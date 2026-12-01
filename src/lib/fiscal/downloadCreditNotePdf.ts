@@ -268,7 +268,12 @@ export async function prepareCreditNotePdfInput(creditNoteId: string): Promise<C
       totalIva: Number(ncRecord.tax_payable ?? 0) || 0,
       totalDocumento: Number(ncRecord.gross_total) || 0,
     });
-    qrCodeDataUrl = await generateAgtQrDataUrl(qrPayload, { width: 512, margin: 4 });
+    qrCodeDataUrl = await generateAgtQrDataUrl(qrPayload, {
+      width: 350,
+      margin: 2,
+      version: 4,
+      withAgtLogo: true,
+    });
   } catch (qrErr) {
     console.warn("Erro ao gerar QR Code da Nota de Crédito:", qrErr);
   }

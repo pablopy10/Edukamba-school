@@ -149,10 +149,11 @@ describe("Módulo de Faturação Certificada AGT Angola (EduKamba)", () => {
     expect(document.customerNif).toBe(GENERIC_CONSUMER_NIF);
     expect(document.customerName).toBe(GENERIC_CONSUMER_NAME);
 
-    // QR Code deve conter o NIF 999999999 no campo B
+    // FE v2: QR é URL Quiosque; consumidor final fica nos dados do documento
+    expect(document.customerNif).toBe("999999999");
     const qrData = parseAgtQrPayload(document.qrCodePayload);
-    expect(qrData.nifCliente).toBe("999999999");
     expect(qrData.numDoc).toBe("FR 2026/1");
+    expect(document.qrCodePayload).toContain("consultar-fe");
   });
 
   // ─── CENÁRIO 3: Fatura com Descontos (Linha e Global) ────────────────────

@@ -495,7 +495,12 @@ export async function resolveFiscalInvoicePdfInput(
         totalIva: Number((invoice as { tax_payable?: number | null }).tax_payable ?? 0) || 0,
         totalDocumento: Number(invoice.gross_total) || 0,
       });
-    qrCodeDataUrlFinal = await generateAgtQrDataUrl(qrCodePayloadFinal, { width: 512, margin: 4 });
+    qrCodeDataUrlFinal = await generateAgtQrDataUrl(qrCodePayloadFinal, {
+      width: 350,
+      margin: 2,
+      version: 4,
+      withAgtLogo: true,
+    });
   } catch (qrErr) {
     console.warn("Erro ao gerar QR Code AGT para PDF:", qrErr);
   }

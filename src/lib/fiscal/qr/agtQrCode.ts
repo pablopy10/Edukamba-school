@@ -1,5 +1,6 @@
 import QRCode from "qrcode";
 import { formatMoneyDecimal } from "../crypto/agtCrypto";
+import { overlayAgtLogoOnQrDataUrl } from "./overlayAgtLogoOnQr";
 
 export interface AgtQrParams {
   /** NIF da entidade emissora (Escola) */
@@ -142,8 +143,8 @@ export function parseAgtQrPayload(payload: string): Partial<AgtQrParams> {
 }
 
 /**
- * Gera o DataURL em base64 da imagem PNG do QR Code para exibição em PDF ou HTML.
- * Por padrão usa resolução nítida de 512px e margem de 4 módulos (quiet zone oficial ISO/IEC 18004).
+ * Gera o DataURL em base64 da imagem PNG do QR Code para PDF/HTML.
+ * FE v2.0: 350×350, Version 4, ECC M/H, com logótipo AGT no centro (<20% área).
  */
 export async function generateAgtQrDataUrl(
   payload: string,
@@ -153,17 +154,32 @@ export async function generateAgtQrDataUrl(
     errorCorrectionLevel?: "L" | "M" | "Q" | "H";
     /** FE v2.0: Version 4 (33×33). Omitir para auto. */
     version?: number;
+    /** Incluir logótipo oficial AGT no centro (default: true). */
+    withAgtLogo?: boolean;
   },
 ): Promise<string> {
-  return QRCode.toDataURL(payload, {
-    errorCorrectionLevel: options?.errorCorrectionLevel ?? "M",
-    // FE v2.0: 350×350, ECC M (15%) — espaço para logo AGT <20%
-    width: options?.width ?? 350,
+  const width = options?.width ?? 350;
+  const withLogo = options?.withAgtLogo !== false;
+  // Com logo: H (30%) melhora leitura; sem logo: M conforme spec base
+  const ecc = options?.errorCorrectionLevel ?? (withLogo ? "H" : "M");
+
+  // FE v2 URL cabe em Version 4; payloads estruturados A:*…* usam versão automática.
+  const isFeV2Url =
+    payload.includes("quiosqueagt.minfin.gov.ao") || /^https?:\/\//i.test(payload);
+  const version =
+    options?.version != null ? options.version : isFeV2Url ? 4 : undefined;
+
+  const qrDataUrl = await QRCode.toDataURL(payload, {
+    errorCorrectionLevel: ecc,
+    width,
     margin: options?.margin ?? 2,
-    ...(options?.version ? { version: options.version } : { version: 4 }),
+    ...(version != null ? { version } : {}),
     color: {
       dark: "#000000",
       light: "#ffffff",
     },
   });
+
+  if (!withLogo) return qrDataUrl;
+  return overlayAgtLogoOnQrDataUrl(qrDataUrl, { width, logoAreaRatio: 0.16 });
 }

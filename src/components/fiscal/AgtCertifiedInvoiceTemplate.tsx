@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
-import QRCode from "qrcode";
 import { Printer, Download, Copy, CheckCircle2, ShieldCheck, AlertTriangle } from "lucide-react";
-import { buildAgtQrPayload } from "@/lib/fiscal/qr/agtQrCode";
+import { buildAgtQrPayload, generateAgtQrDataUrl } from "@/lib/fiscal/qr/agtQrCode";
 import { getHashControl } from "@/lib/fiscal/crypto/agtCrypto";
 
 export interface AgtCertifiedInvoiceLine {
@@ -163,19 +162,14 @@ export const AgtCertifiedInvoiceTemplate: React.FC<AgtCertifiedInvoiceTemplatePr
       totalDocumento: data.totals.totalGross,
     });
 
-  // Gerar QR Code DataURL caso ainda não esteja disponível
+  // Gerar QR Code DataURL com logótipo AGT no centro
   useEffect(() => {
     let isMounted = true;
     if (data.qrCodeDataUrl) {
       setQrDataUrl(data.qrCodeDataUrl);
       return;
     }
-    QRCode.toDataURL(qrPayload, {
-      errorCorrectionLevel: "M",
-      width: 512,
-      margin: 4,
-      color: { dark: "#000000", light: "#ffffff" },
-    })
+    void generateAgtQrDataUrl(qrPayload, { width: 350, withAgtLogo: true, version: 4 })
       .then((url) => {
         if (isMounted) setQrDataUrl(url);
       })
