@@ -85,6 +85,7 @@ export function SaftExportCard({ schoolId }: Props) {
       }));
 
       const prodTax = import.meta.env.VITE_SAFT_PRODUCT_COMPANY_TAX_ID?.trim();
+      const softVal = import.meta.env.VITE_SAFT_SOFTWARE_VALIDATION_NUMBER?.trim();
 
       const xml = generateSaftXml({
         year,
@@ -96,6 +97,8 @@ export function SaftExportCard({ schoolId }: Props) {
           address: school?.address ?? null,
         },
         productCompanyTaxId: prodTax?.length ? prodTax : undefined,
+        // Sem certificação AGT: "0". Com certificação: "NNN/AGT/AAAA" (ex. 031/AGT/2026)
+        softwareValidationNumber: softVal?.length ? softVal : "0",
         invoices: inv,
       });
 

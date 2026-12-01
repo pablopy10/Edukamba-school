@@ -53,7 +53,8 @@ export class SaftGenerator {
       companyName: params.software?.companyName || "Edukamba Lda",
       productName: params.software?.productName || "Edukamba",
       productVersion: params.software?.productVersion || "1.0.0",
-      certificationNumber: params.software?.certificationNumber || "0/AGT/2026",
+      // XSD SAFAOtextValidationNumber: \d+/AGT/\d{4}|[0]
+      certificationNumber: params.software?.certificationNumber || "0",
     };
 
     const created = dateCreated || new Date().toISOString().slice(0, 10);
