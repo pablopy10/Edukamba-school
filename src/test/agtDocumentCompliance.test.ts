@@ -127,8 +127,8 @@ describe("Conformidade AGT — documentos fiscais Edukamba (sem Vendus)", () => 
     assertAgtSignedDocument(document, "FR");
     expect(document.customerNif).toBe("999999999");
     expect(document.customerName).toBe("Consumidor Final");
-    expect(document.qrCodePayload).toContain("consultar-fe");
-    expect(document.qrCodePayload).toContain("FR%20EDK%2F1");
+    expect(document.qrCodePayload.startsWith("A:")).toBe(true);
+    expect(document.qrCodePayload).toContain("G:FR EDK/1");
   });
 
   it("NC: referencia documento de origem, assinatura própria e QR D:NC", async () => {
@@ -190,8 +190,8 @@ describe("Conformidade AGT — documentos fiscais Edukamba (sem Vendus)", () => 
     assertAgtSignedDocument(document, "NC");
     expect(document.referencedDocumentNumber).toBe("FT EDK/1");
     expect(document.rectificationReason).toContain("Anulação");
-    expect(document.qrCodePayload).toContain("consultar-fe");
-    expect(document.qrCodePayload).toContain("NC");
+    expect(document.qrCodePayload.startsWith("A:")).toBe(true);
+    expect(document.qrCodePayload).toContain("D:NC");
   });
 
   it("PF: pró-forma não encadeia hash comercial e declara que não serve de fatura", async () => {

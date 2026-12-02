@@ -215,21 +215,31 @@ export async function validateAndInvoicePayment(
     estado: "N",
     data: invoiceDateStr,
     numDoc: documentNumber,
-    hash4Chars: hashControl,
+    hash4Chars: (hashControl || "0000").slice(0, 4),
     totalLiquido: row.net_total,
     totalIva: row.tax_payable,
     totalDocumento: row.gross_total,
+    format: "structured",
   });
 
   let qrCodeDataUrl = "";
   try {
     qrCodeDataUrl = await generateAgtQrDataUrl(qrPayload, {
-      width: 350,
+      width: 512,
       margin: 2,
       withAgtLogo: true,
     });
   } catch {
-    /* QR code opcional se ambiente não suportar canvas */
+    try {
+      qrCodeDataUrl = await generateAgtQrDataUrl(qrPayload, {
+        width: 512,
+        margin: 2,
+        withAgtLogo: false,
+        errorCorrectionLevel: "M",
+      });
+    } catch {
+      /* QR code opcional se ambiente nao soportar canvas */
+    }
   }
 
   const footerText = buildCertificationFooter(hashControl, certNumber, softVersion);

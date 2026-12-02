@@ -263,18 +263,43 @@ export async function prepareCreditNotePdfInput(creditNoteId: string): Promise<C
       estado: "N",
       data: ((ncRecord.invoice_date as string)?.slice(0, 10)) || new Date().toISOString().slice(0, 10),
       numDoc: docNum,
-      hash4Chars: hashCtrl,
+      hash4Chars: (hashCtrl || "0000").slice(0, 4),
       totalLiquido: Number(ncRecord.net_total ?? ncRecord.gross_total) || 0,
       totalIva: Number(ncRecord.tax_payable ?? 0) || 0,
       totalDocumento: Number(ncRecord.gross_total) || 0,
+      format: "structured",
     });
     qrCodeDataUrl = await generateAgtQrDataUrl(qrPayload, {
-      width: 350,
+      width: 512,
       margin: 2,
       withAgtLogo: true,
     });
   } catch (qrErr) {
     console.warn("Erro ao gerar QR Code da Nota de Crédito:", qrErr);
+    try {
+      const fallbackPayload = buildAgtQrPayload({
+        nifEmissor: schoolNif,
+        nifCliente: (ncRecord.cliente_nif as string) || "999999999",
+        pais: "AO",
+        tipoDoc: "NC",
+        estado: "N",
+        data: ((ncRecord.invoice_date as string)?.slice(0, 10)) || new Date().toISOString().slice(0, 10),
+        numDoc: docNum,
+        hash4Chars: (hashCtrl || "0000").slice(0, 4),
+        totalLiquido: Number(ncRecord.net_total ?? ncRecord.gross_total) || 0,
+        totalIva: Number(ncRecord.tax_payable ?? 0) || 0,
+        totalDocumento: Number(ncRecord.gross_total) || 0,
+        format: "structured",
+      });
+      qrCodeDataUrl = await generateAgtQrDataUrl(fallbackPayload, {
+        width: 512,
+        margin: 2,
+        withAgtLogo: false,
+        errorCorrectionLevel: "M",
+      });
+    } catch (qrErr2) {
+      console.warn("Fallback QR NC sem logo também falhou:", qrErr2);
+    }
   }
 
   return {

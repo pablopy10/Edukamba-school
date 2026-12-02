@@ -41,6 +41,7 @@ describe("AGT FE v2.0", () => {
       totalLiquido: 1,
       totalIva: 0,
       totalDocumento: 1,
+      format: "url",
     })).toBe(url);
   });
 

@@ -156,10 +156,11 @@ export const AgtCertifiedInvoiceTemplate: React.FC<AgtCertifiedInvoiceTemplatePr
       estado: data.isCancelled ? "A" : "N",
       data: data.invoiceDate,
       numDoc: data.documentNumber,
-      hash4Chars: hashControl,
+      hash4Chars: (hashControl || "0000").slice(0, 4),
       totalLiquido: data.totals.totalNet,
       totalIva: data.totals.totalTax,
       totalDocumento: data.totals.totalGross,
+      format: "structured",
     });
 
   // Gerar QR Code DataURL com logótipo AGT no centro
@@ -169,12 +170,19 @@ export const AgtCertifiedInvoiceTemplate: React.FC<AgtCertifiedInvoiceTemplatePr
       setQrDataUrl(data.qrCodeDataUrl);
       return;
     }
-    void generateAgtQrDataUrl(qrPayload, { width: 350, withAgtLogo: true })
+    void generateAgtQrDataUrl(qrPayload, { width: 512, withAgtLogo: true })
       .then((url) => {
         if (isMounted) setQrDataUrl(url);
       })
       .catch((err) => {
         console.error("Erro ao gerar QR code AGT:", err);
+        void generateAgtQrDataUrl(qrPayload, {
+          width: 512,
+          withAgtLogo: false,
+          errorCorrectionLevel: "M",
+        }).then((url) => {
+          if (isMounted) setQrDataUrl(url);
+        });
       });
     return () => {
       isMounted = false;

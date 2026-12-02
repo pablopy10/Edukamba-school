@@ -154,18 +154,31 @@ export class FiscalEmissionService {
       estado: "N",
       data: invoiceDateStr,
       numDoc: documentNumberFull,
-      hash4Chars: hashControl,
+      hash4Chars: (hashControl || "0000").slice(0, 4),
       totalLiquido: calculation.totalNet,
       totalIva: calculation.totalTax,
       totalDocumento: calculation.totalGross,
+      format: "structured",
     });
 
     let qrCodeDataUrl: string | undefined;
     if (options.generateQrDataUrl) {
       try {
-        qrCodeDataUrl = await generateAgtQrDataUrl(qrCodePayload);
+        qrCodeDataUrl = await generateAgtQrDataUrl(qrCodePayload, {
+          width: 512,
+          withAgtLogo: true,
+        });
       } catch (e) {
         console.warn("Aviso: falha ao gerar imagem do QR Code:", e);
+        try {
+          qrCodeDataUrl = await generateAgtQrDataUrl(qrCodePayload, {
+            width: 512,
+            withAgtLogo: false,
+            errorCorrectionLevel: "M",
+          });
+        } catch (e2) {
+          console.warn("Fallback QR sem logo também falhou:", e2);
+        }
       }
     }
 

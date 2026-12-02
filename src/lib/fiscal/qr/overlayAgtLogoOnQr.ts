@@ -1,35 +1,41 @@
 import { AGT_LOGO_QR_DATA_URL } from "./agtLogoDataUrl";
 
-function loadImage(src: string): Promise<HTMLImageElement> {
+function loadHtmlImage(src: string, timeoutMs = 2000): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error(`Falha ao carregar imagem: ${src.slice(0, 48)}…`));
+    const timer = window.setTimeout(() => {
+      reject(new Error("timeout a carregar imagem QR/logo"));
+    }, timeoutMs);
+    img.onload = () => {
+      window.clearTimeout(timer);
+      resolve(img);
+    };
+    img.onerror = () => {
+      window.clearTimeout(timer);
+      reject(new Error("erro a carregar imagem QR/logo"));
+    };
     img.src = src;
   });
 }
 
 /**
- * Sobreposição do logótipo oficial AGT no centro do QR.
- * Área do logo ~16% (<20% exigido FE v2.0). Requer ECC M ou superior.
+ * Sobreposição do logótipo oficial AGT no centro do QR (~16% área).
+ * Em qualquer falha devolve o QR original intacto.
  */
 export async function overlayAgtLogoOnQrDataUrl(
   qrDataUrl: string,
   options?: { width?: number; logoAreaRatio?: number },
 ): Promise<string> {
-  if (typeof document === "undefined") {
-    // Ambiente sem DOM (Node puro): devolve QR sem overlay
+  if (typeof document === "undefined" || typeof window === "undefined") {
     return qrDataUrl;
   }
-  // jsdom sem canvas nativo — evita ruído "Not implemented: getContext"
   if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent || "")) {
     return qrDataUrl;
   }
 
-  const width = options?.width ?? 350;
-  // lado ≈ sqrt(0.16) * width ≈ 0.4 * width → área ~16%
+  const width = options?.width ?? 512;
   const logoAreaRatio = options?.logoAreaRatio ?? 0.16;
-  const logoSide = Math.max(48, Math.floor(width * Math.sqrt(logoAreaRatio)));
+  const logoSide = Math.max(56, Math.floor(width * Math.sqrt(logoAreaRatio)));
 
   try {
     const canvas = document.createElement("canvas");
@@ -38,30 +44,35 @@ export async function overlayAgtLogoOnQrDataUrl(
     const ctx = canvas.getContext("2d");
     if (!ctx) return qrDataUrl;
 
-    const qrImg = await loadImage(qrDataUrl);
+    const qrImg = await loadHtmlImage(qrDataUrl);
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, width, width);
     ctx.drawImage(qrImg, 0, 0, width, width);
 
-    const logoImg = await loadImage(AGT_LOGO_QR_DATA_URL);
-    const aspect = logoImg.naturalWidth / Math.max(1, logoImg.naturalHeight);
+    const logoImg = await loadHtmlImage(AGT_LOGO_QR_DATA_URL);
+    const aspect = (logoImg.naturalWidth || 320) / Math.max(1, logoImg.naturalHeight || 160);
     let drawW = logoSide;
     let drawH = Math.round(logoSide / aspect);
-    if (drawH > logoSide) {
-      drawH = logoSide;
-      drawW = Math.round(logoSide * aspect);
+    if (drawH > logoSide * 0.55) {
+      // logo AGT é largo: limitar altura e recalcular largura
+      drawH = Math.round(logoSide * 0.5);
+      drawW = Math.round(drawH * aspect);
+      if (drawW > width * 0.42) {
+        drawW = Math.round(width * 0.42);
+        drawH = Math.round(drawW / aspect);
+      }
     }
-    // Pad branco sob o logo (ilha central)
-    const pad = Math.max(4, Math.round(width * 0.012));
+
+    const pad = Math.max(6, Math.round(width * 0.014));
     const x = Math.floor((width - drawW) / 2);
     const y = Math.floor((width - drawH) / 2);
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(x - pad, y - pad, drawW + pad * 2, drawH + pad * 2);
     ctx.drawImage(logoImg, x, y, drawW, drawH);
 
-    return canvas.toDataURL("image/png");
+    const out = canvas.toDataURL("image/png");
+    return out?.startsWith("data:image/png") ? out : qrDataUrl;
   } catch {
-    // jsdom / ambientes sem canvas real: devolve QR sem overlay
     return qrDataUrl;
   }
 }

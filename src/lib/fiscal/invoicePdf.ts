@@ -468,26 +468,22 @@ export async function resolveFiscalInvoicePdfInput(
   // Extração dos 4 caracteres de controlo do Hash (posições 1, 11, 21, 31 da assinatura Base64)
   const rawHash = (invoice.digital_signature_sha1_b64 || invoice.document_hash || "").trim();
   const storedHashControl = String((invoice as { hash_control?: string | null }).hash_control || "").trim();
-  const hashControl =
-    storedHashControl ||
+  const hashControlRaw =
+    (storedHashControl.length >= 4 ? storedHashControl : "") ||
     extractHashControl(rawHash) ||
     getHashControl(rawHash) ||
     (rawHash.length >= 4 ? rawHash.slice(0, 4) : "0000");
+  const hashControl = (hashControlRaw || "0000").slice(0, 4).padEnd(4, "0");
 
-  // QR Code oficial AGT (payload estruturado A:*B:*…*H:{hash_control}*I1:*I2:*I3:)
+  // QR Code AGT — payload estruturado (como antes) + logo AGT no centro
   let qrCodeDataUrlFinal: string | null = null;
   let qrCodePayloadFinal: string | null = null;
   try {
     const schoolNif = school?.nif?.trim() || "5000000000";
     const storedQr = String((invoice as { qr_code_payload?: string | null }).qr_code_payload || "").trim();
-    // Aceita payload estruturado A:*…* ou URL oficial Quiosque (FE v2)
-    const storedOk =
-      storedQr.includes("*H:") ||
-      storedQr.startsWith("A:") ||
-      storedQr.includes("consultar-fe") ||
-      /^https?:\/\//i.test(storedQr);
+    const storedStructured = storedQr.includes("*H:") || storedQr.startsWith("A:");
     qrCodePayloadFinal =
-      (storedOk ? storedQr : "") ||
+      (storedStructured ? storedQr : "") ||
       buildAgtQrPayload({
         nifEmissor: schoolNif,
         nifCliente: clienteNifFinal,
@@ -496,19 +492,32 @@ export async function resolveFiscalInvoicePdfInput(
         estado: String((invoice as { invoice_status?: string }).invoice_status || "N").toUpperCase() === "A" ? "A" : "N",
         data: invoice.invoice_date.slice(0, 10),
         numDoc: invoice.document_number.trim(),
-        hash4Chars: hashControl,
+        hash4Chars: hashControl.length >= 4 ? hashControl.slice(0, 4) : "0000",
         totalLiquido: Number((invoice as { net_total?: number | null }).net_total ?? invoice.gross_total) || 0,
         totalIva: Number((invoice as { tax_payable?: number | null }).tax_payable ?? 0) || 0,
         totalDocumento: Number(invoice.gross_total) || 0,
+        format: "structured",
       });
-    // Sem version forçada: URL Quiosque não cabe em Version 4 + ECC H
     qrCodeDataUrlFinal = await generateAgtQrDataUrl(qrCodePayloadFinal, {
-      width: 350,
+      width: 512,
       margin: 2,
       withAgtLogo: true,
     });
   } catch (qrErr) {
     console.warn("Erro ao gerar QR Code AGT para PDF:", qrErr);
+    // Último recurso: QR sem logo
+    try {
+      if (qrCodePayloadFinal) {
+        qrCodeDataUrlFinal = await generateAgtQrDataUrl(qrCodePayloadFinal, {
+          width: 512,
+          margin: 2,
+          withAgtLogo: false,
+          errorCorrectionLevel: "M",
+        });
+      }
+    } catch (qrErr2) {
+      console.warn("Fallback QR sem logo também falhou:", qrErr2);
+    }
   }
 
   // Parse e classificação de linhas com regras tributárias educacionais
@@ -1083,9 +1092,10 @@ export function buildInvoicePdf(opts: FiscalInvoicePdfInput): jsPDF {
     try {
       doc.setFillColor(255, 255, 255);
       doc.rect(margin, qrY, qrSize, qrSize, "F");
-      doc.addImage(opts.qrCodeDataUrl, "PNG", margin, qrY, qrSize, qrSize);
-    } catch {
-      /* ignora erro de renderização do QR */
+      const fmt = opts.qrCodeDataUrl.startsWith("data:image/jpeg") ? "JPEG" : "PNG";
+      doc.addImage(opts.qrCodeDataUrl, fmt, margin, qrY, qrSize, qrSize, undefined, "FAST");
+    } catch (addImgErr) {
+      console.warn("jsPDF addImage QR falhou:", addImgErr);
     }
   }
 
