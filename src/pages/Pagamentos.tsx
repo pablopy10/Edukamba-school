@@ -55,6 +55,7 @@ import { emitFiscalInvoiceDirect } from "@/lib/fiscal/emitFiscalInvoiceDirect";
 import { invokeIssueFiscalDocumentForPayment } from "@/lib/fiscal/invokeIssueFiscalDocument";
 import { invokeEmitPaymentReceipt } from "@/lib/fiscal/invokeEmitPaymentReceipt";
 import { sendNotificationWithPush } from "@/lib/notifications/sendNotificationWithPush";
+import { chargePortalAbsoluteUrl } from "@/lib/chargePortalLinks";
 import { downloadFiscalInvoicePdfById, openFiscalInvoicePdfInNewTab } from "@/lib/fiscal/downloadFiscalInvoicePdf";
 import { invokeCancelFiscalInvoice } from "@/lib/fiscal/invokeCancelFiscalInvoice";
 import { invokeCreditNote } from "@/lib/fiscal/invokeCreditNote";
@@ -1004,7 +1005,19 @@ export function PagamentosFinanceHub({
     if (parentId) {
       let title = "Pagamento registado";
       let description = "";
-      let link = "https://www.edukamba.com/pagamentos";
+      let link = chargePortalAbsoluteUrl(
+        kind === "fee"
+          ? "fee"
+          : kind === "activity"
+            ? "activity"
+            : kind === "transport"
+              ? "transport"
+              : kind === "meal"
+                ? "meal"
+                : kind === "event"
+                  ? "event"
+                  : "enrollment",
+      );
 
       if (kind === "fee") {
         const f = fee as FeeListRow;
@@ -1029,7 +1042,6 @@ export function PagamentosFinanceHub({
         const f = fee as EventFeeRow;
         title = `Pagamento de evento registado`;
         description = `A escola registou o pagamento do evento «${f.event?.title ?? "evento"}» de ${f.student?.full_name ?? "o aluno"} (${fmtAOA(amount)}).`;
-        link = "https://www.edukamba.com/eventos?tab=pagamentos";
       } else {
         const f = fee as EnrollmentFeeRow;
         const label = f.fee_type === "RENEWAL" ? "renovação de matrícula" : "matrícula";
@@ -2244,7 +2256,7 @@ export function PagamentosFinanceHub({
         title: `Pagamento validado — ${monthLabel}`.trim(),
         description: `O pagamento da propina de ${fee.student.full_name} (${fmtAOA(Number(payment.amount_paid))}) foi validado pela escola. Obrigado!`,
         category: "pagamento",
-        link: "https://www.edukamba.com/pagamentos",
+        link: "https://www.edukamba.com/propinas",
       });
     }
     return null;
@@ -2266,7 +2278,7 @@ export function PagamentosFinanceHub({
         title: `Pagamento validado — ${fee.activity?.name ?? "atividade"}`,
         description: `O pagamento da atividade ${fee.activity?.name ?? ""} de ${fee.student.full_name} (${fmtAOA(Number(payment.amount_paid))}) foi validado pela escola. Obrigado!`,
         category: "pagamento",
-        link: "https://www.edukamba.com/pagamentos",
+        link: "https://www.edukamba.com/propinas",
       });
     }
     return null;
@@ -2288,7 +2300,7 @@ export function PagamentosFinanceHub({
         title: `Pagamento de transporte validado`,
         description: `O pagamento do transporte (${fee.route?.name ?? "rota"}) de ${fee.student.full_name} (${fmtAOA(Number(payment.amount_paid))}) foi validado pela escola. Obrigado!`,
         category: "pagamento",
-        link: "https://www.edukamba.com/pagamentos",
+        link: "https://www.edukamba.com/propinas",
       });
     }
     return null;
@@ -2310,7 +2322,7 @@ export function PagamentosFinanceHub({
         title: `Pagamento de refeições validado`,
         description: `O pagamento do plano ${fee.meal_program?.name ?? "refeições"} de ${fee.student.full_name} (${fmtAOA(Number(payment.amount_paid))}) foi validado pela escola. Obrigado!`,
         category: "pagamento",
-        link: "https://www.edukamba.com/pagamentos",
+        link: "https://www.edukamba.com/propinas",
       });
     }
     return null;
@@ -2332,7 +2344,7 @@ export function PagamentosFinanceHub({
         title: `Pagamento de evento validado`,
         description: `O pagamento do evento «${fee.event?.title ?? "evento"}» (${fee.student?.full_name ?? "aluno"}, ${fmtAOA(Number(payment.amount_paid))}) foi validado pela escola. Obrigado!`,
         category: "pagamento",
-        link: "https://www.edukamba.com/eventos?tab=pagamentos",
+        link: "https://www.edukamba.com/eventos?tab=cobrancas",
       });
     }
     return null;
@@ -2355,7 +2367,7 @@ export function PagamentosFinanceHub({
         title: `Pagamento de ${label} validado`,
         description: `O pagamento da ${label} de ${fee.student.full_name} (${fmtAOA(Number(payment.amount_paid))}) foi validado pela escola. Obrigado!`,
         category: "pagamento",
-        link: "https://www.edukamba.com/pagamentos",
+        link: "https://www.edukamba.com/propinas",
       });
     }
     return null;
@@ -2518,7 +2530,7 @@ export function PagamentosFinanceHub({
         title: `Pagamento rejeitado — ${monthLabel}`.trim(),
         description: `O comprovativo de pagamento de ${fee.student.full_name} foi rejeitado. ${rejectReason ? `Motivo: ${rejectReason}. ` : ""}${followUp}`,
         category: "pagamento",
-        link: "https://www.edukamba.com/pagamentos",
+        link: "https://www.edukamba.com/propinas",
       });
     }
     if (actFee?.student?.parent_id) {
@@ -2529,7 +2541,7 @@ export function PagamentosFinanceHub({
         title: `Pagamento rejeitado — ${actFee.activity?.name ?? "atividade"}`,
         description: `O comprovativo de pagamento da atividade ${actFee.activity?.name ?? ""} de ${actFee.student.full_name} foi rejeitado. ${rejectReason ? `Motivo: ${rejectReason}. ` : ""}${followUp}`,
         category: "pagamento",
-        link: "https://www.edukamba.com/pagamentos",
+        link: "https://www.edukamba.com/propinas",
       });
     }
     if (trFee?.student?.parent_id) {
@@ -2540,7 +2552,7 @@ export function PagamentosFinanceHub({
         title: `Pagamento de transporte rejeitado`,
         description: `O comprovativo de pagamento do transporte (${trFee.route?.name ?? "rota"}) de ${trFee.student.full_name} foi rejeitado. ${rejectReason ? `Motivo: ${rejectReason}. ` : ""}${followUp}`,
         category: "pagamento",
-        link: "https://www.edukamba.com/pagamentos",
+        link: "https://www.edukamba.com/propinas",
       });
     }
     if (meFee?.student?.parent_id) {
@@ -2551,7 +2563,7 @@ export function PagamentosFinanceHub({
         title: `Pagamento de refeições rejeitado`,
         description: `O comprovativo de pagamento do plano ${meFee.meal_program?.name ?? "refeições"} de ${meFee.student.full_name} foi rejeitado. ${rejectReason ? `Motivo: ${rejectReason}. ` : ""}${followUp}`,
         category: "pagamento",
-        link: "https://www.edukamba.com/pagamentos",
+        link: "https://www.edukamba.com/propinas",
       });
     }
     if (evFee?.student?.parent_id) {
@@ -2562,7 +2574,7 @@ export function PagamentosFinanceHub({
         title: `Pagamento de evento rejeitado`,
         description: `O comprovativo do evento «${evFee.event?.title ?? "evento"}» de ${evFee.student.full_name} foi rejeitado. ${rejectReason ? `Motivo: ${rejectReason}. ` : ""}${followUp}`,
         category: "pagamento",
-        link: "https://www.edukamba.com/eventos?tab=pagamentos",
+        link: "https://www.edukamba.com/eventos?tab=cobrancas",
       });
     }
     if (enFee?.student?.parent_id) {
@@ -2574,7 +2586,7 @@ export function PagamentosFinanceHub({
         title: `Pagamento de ${lbl} rejeitado`,
         description: `O comprovativo do pagamento da ${lbl} de ${enFee.student.full_name} foi rejeitado. ${rejectReason ? `Motivo: ${rejectReason}. ` : ""}${followUp}`,
         category: "pagamento",
-        link: "https://www.edukamba.com/pagamentos",
+        link: "https://www.edukamba.com/propinas",
       });
     }
     setValidatingId(null);
@@ -2601,11 +2613,11 @@ export function PagamentosFinanceHub({
       title,
       description,
       category: "pagamento",
-      link: "https://www.edukamba.com/pagamentos",
+      link: "https://www.edukamba.com/propinas",
     });
     if (!error && (fee.student_id ?? fee.student?.id)) {
       void supabase.functions.invoke("send-cobrar-email", {
-        body: { student_id: fee.student_id ?? fee.student?.id, title, description, link: `https://www.edukamba.com/pagamentos` },
+        body: { student_id: fee.student_id ?? fee.student?.id, title, description, link: `https://www.edukamba.com/propinas` },
       });
     }
     setRemindingFeeId(null);
@@ -2625,7 +2637,7 @@ export function PagamentosFinanceHub({
       title: `Lembrete de propina ${f.month_index ? monthNamesLong[f.month_index - 1] : ""}`.trim(),
       description: `A propina de ${f.student?.full_name ?? "o aluno"} no valor de ${fmtAOA(Number(f.amount_due))} venceu em ${new Date(f.due_date).toLocaleDateString(dateLocaleTag)}. Por favor regularize o pagamento.`,
       category: "pagamento",
-      link: "https://www.edukamba.com/pagamentos",
+      link: "https://www.edukamba.com/propinas",
     }));
     const { error } = await supabase.from("notifications").insert(rows);
     if (error) toast({ title: "Erro a enviar lembretes", description: error.message, variant: "destructive" });
@@ -2657,7 +2669,7 @@ export function PagamentosFinanceHub({
         title,
         description,
         category: "pagamento",
-        link: "https://www.edukamba.com/pagamentos",
+        link: "https://www.edukamba.com/propinas",
       };
     });
     const { error } = await supabase.from("notifications").insert(rows);
@@ -2670,7 +2682,7 @@ export function PagamentosFinanceHub({
               student_id: studentId,
               title: rows[i].title,
               description: rows[i].description,
-              link: "https://www.edukamba.com/pagamentos",
+              link: "https://www.edukamba.com/propinas",
             },
           });
         }
@@ -2804,11 +2816,11 @@ export function PagamentosFinanceHub({
       title,
       description,
       category: "pagamento",
-      link: "https://www.edukamba.com/pagamentos",
+      link: "https://www.edukamba.com/propinas",
     });
     if (!error) {
       void supabase.functions.invoke("send-cobrar-email", {
-        body: { student_id: fee.student_id, title, description, link: `https://www.edukamba.com/pagamentos` },
+        body: { student_id: fee.student_id, title, description, link: `https://www.edukamba.com/propinas` },
       });
     }
     setRemindingActFeeId(null);
@@ -2828,7 +2840,7 @@ export function PagamentosFinanceHub({
       title: `Lembrete — ${f.activity?.name ?? "Atividade"}`,
       description: `A cobrança da atividade ${f.activity?.name ?? ""} de ${f.student?.full_name ?? "o aluno"} no valor de ${fmtAOA(Number(f.amount_due))} venceu em ${new Date(f.due_date).toLocaleDateString(dateLocaleTag)}. Por favor regularize o pagamento.`,
       category: "pagamento",
-      link: "https://www.edukamba.com/pagamentos",
+      link: "https://www.edukamba.com/propinas",
     }));
     const { error } = await supabase.from("notifications").insert(rows);
     if (error) toast({ title: "Erro a enviar lembretes", description: error.message, variant: "destructive" });
@@ -2958,11 +2970,11 @@ export function PagamentosFinanceHub({
       title,
       description,
       category: "pagamento",
-      link: "https://www.edukamba.com/pagamentos",
+      link: "https://www.edukamba.com/propinas",
     });
     if (!error) {
       void supabase.functions.invoke("send-cobrar-email", {
-        body: { student_id: fee.student_id, title, description, link: `https://www.edukamba.com/pagamentos` },
+        body: { student_id: fee.student_id, title, description, link: `https://www.edukamba.com/propinas` },
       });
     }
     setRemindingTrFeeId(null);
@@ -2982,7 +2994,7 @@ export function PagamentosFinanceHub({
       title: `Lembrete — Transporte (${f.route?.name ?? "rota"})`,
       description: `A cobrança do transporte de ${f.student?.full_name ?? "o aluno"} no valor de ${fmtAOA(Number(f.amount_due))} venceu em ${new Date(f.due_date).toLocaleDateString(dateLocaleTag)}. Por favor regularize o pagamento.`,
       category: "pagamento",
-      link: "https://www.edukamba.com/pagamentos",
+      link: "https://www.edukamba.com/propinas",
     }));
     const { error } = await supabase.from("notifications").insert(rows);
     if (error) toast({ title: "Erro a enviar lembretes", description: error.message, variant: "destructive" });
@@ -3117,11 +3129,11 @@ export function PagamentosFinanceHub({
       title,
       description,
       category: "pagamento",
-      link: "https://www.edukamba.com/pagamentos",
+      link: "https://www.edukamba.com/propinas",
     });
     if (!error) {
       void supabase.functions.invoke("send-cobrar-email", {
-        body: { student_id: fee.student_id, title, description, link: `https://www.edukamba.com/pagamentos` },
+        body: { student_id: fee.student_id, title, description, link: `https://www.edukamba.com/propinas` },
       });
     }
     setRemindingMeFeeId(null);
@@ -3141,7 +3153,7 @@ export function PagamentosFinanceHub({
       title: `Lembrete — Refeições (${f.meal_program?.name ?? "plano"})`,
       description: `A cobrança de refeições de ${f.student?.full_name ?? "o aluno"} no valor de ${fmtAOA(Number(f.amount_due))} venceu em ${new Date(f.due_date).toLocaleDateString(dateLocaleTag)}. Por favor regularize o pagamento.`,
       category: "pagamento",
-      link: "https://www.edukamba.com/pagamentos",
+      link: "https://www.edukamba.com/propinas",
     }));
     const { error } = await supabase.from("notifications").insert(rows);
     if (error) toast({ title: "Erro a enviar lembretes", description: error.message, variant: "destructive" });
@@ -3276,11 +3288,11 @@ export function PagamentosFinanceHub({
       title,
       description,
       category: "pagamento",
-      link: "https://www.edukamba.com/eventos?tab=pagamentos",
+      link: "https://www.edukamba.com/eventos?tab=cobrancas",
     });
     if (!error) {
       void supabase.functions.invoke("send-cobrar-email", {
-        body: { student_id: fee.student_id, title, description, link: `https://www.edukamba.com/eventos?tab=pagamentos` },
+        body: { student_id: fee.student_id, title, description, link: `https://www.edukamba.com/eventos?tab=cobrancas` },
       });
     }
     setRemindingEvFeeId(null);
@@ -3300,7 +3312,7 @@ export function PagamentosFinanceHub({
       title: `Lembrete — Evento (${f.event?.title ?? "evento"})`,
       description: `A cobrança do evento «${f.event?.title ?? "evento"}» de ${f.student?.full_name ?? "o aluno"} no valor de ${fmtAOA(Number(f.amount_due))} venceu em ${new Date(f.due_date).toLocaleDateString(dateLocaleTag)}. Por favor regularize o pagamento.`,
       category: "pagamento",
-      link: "https://www.edukamba.com/eventos?tab=pagamentos",
+      link: "https://www.edukamba.com/eventos?tab=cobrancas",
     }));
     const { error } = await supabase.from("notifications").insert(rows);
     if (error) toast({ title: "Erro a enviar lembretes", description: error.message, variant: "destructive" });
@@ -3489,11 +3501,11 @@ export function PagamentosFinanceHub({
       title,
       description,
       category: "pagamento",
-      link: "https://www.edukamba.com/pagamentos",
+      link: "https://www.edukamba.com/propinas",
     });
     if (!error) {
       void supabase.functions.invoke("send-cobrar-email", {
-        body: { student_id: fee.student_id, title, description, link: `https://www.edukamba.com/pagamentos` },
+        body: { student_id: fee.student_id, title, description, link: `https://www.edukamba.com/propinas` },
       });
     }
     setRemindingEnFeeId(null);
@@ -3813,23 +3825,6 @@ export function PagamentosFinanceHub({
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                      className="gap-2 text-destructive focus:text-destructive cursor-pointer"
-                      disabled={isCancelled || isFullCredit}
-                  onClick={() => {
-                        if (isCancelled || isFullCredit) return;
-                    setCancelReasonCode("data_error_nif");
-                    setCancelReasonOther("");
-                    setCancelInvoiceDialog({
-                      invoiceId: inv.invoiceId,
-                      documentNumber: inv.documentNumber,
-                      paymentId: pay.id,
-                    });
-                  }}
-                >
-                  <Ban className="h-4 w-4" />
-                  {fiscalT("action_cancel_invoice")}
-                </DropdownMenuItem>
-                <DropdownMenuItem
                       className="gap-2 text-amber-700 dark:text-amber-400 focus:text-amber-700 cursor-pointer"
                       disabled={isCancelled || isFullCredit}
                   onClick={() => {
@@ -3843,7 +3838,24 @@ export function PagamentosFinanceHub({
                   }}
                 >
                   <Receipt className="h-4 w-4" />
-                      Emitir Nota de Crédito / Anular
+                      Emitir nota de crédito
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                      className="gap-2 text-muted-foreground focus:text-destructive cursor-pointer"
+                      disabled={isCancelled || isFullCredit}
+                  onClick={() => {
+                        if (isCancelled || isFullCredit) return;
+                    setCancelReasonCode("data_error_nif");
+                    setCancelReasonOther("");
+                    setCancelInvoiceDialog({
+                      invoiceId: inv.invoiceId,
+                      documentNumber: inv.documentNumber,
+                      paymentId: pay.id,
+                    });
+                  }}
+                >
+                  <Ban className="h-4 w-4" />
+                  Anulação formal (avançado)
                 </DropdownMenuItem>
               </>
             )}

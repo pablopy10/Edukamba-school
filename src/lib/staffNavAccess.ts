@@ -199,6 +199,7 @@ const PARENT_NAV_PREFIXES = [
   "/avaliacoes",
   "/notas",
   "/horario",
+  "/disciplinas",
   "/matriculas",
   "/eventos",
   "/propinas",
@@ -209,6 +210,8 @@ const PARENT_NAV_PREFIXES = [
   "/transportes",
   "/refeicoes",
   "/documentos",
+  "/chat",
+  "/notificacoes",
 ] as const;
 
 /** Aluno — alinhado à Sidebar. */
@@ -218,8 +221,11 @@ const STUDENT_NAV_PREFIXES = [
   "/horario",
   "/avaliacoes",
   "/notas",
+  "/disciplinas",
   "/eventos",
   "/material",
+  "/chat",
+  "/notificacoes",
 ] as const;
 
 export function isNavPathAllowedForRole(role: UserRole | null, rawPath: string): boolean {

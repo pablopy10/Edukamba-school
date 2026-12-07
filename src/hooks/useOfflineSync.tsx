@@ -14,7 +14,12 @@ import { Capacitor } from "@capacitor/core";
 import { Network } from "@capacitor/network";
 import { supabase } from "@/integrations/supabase/client";
 import { queryClient } from "@/lib/queryClient";
-import { loadPendingSync, savePendingSync, type PendingSyncEntry } from "@/lib/pendingSyncStorage";
+import {
+  loadPendingSync,
+  loadPendingSyncAsync,
+  savePendingSync,
+  type PendingSyncEntry,
+} from "@/lib/pendingSyncStorage";
 
 const OFFLINE_SYNC_MODE_KEY = "edukamba_offline_sync_mode";
 
@@ -218,8 +223,18 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
   /** Última vez que um flush automático iniciou — evita tempestades em visibility + rede. */
   const lastFlushStartRef = useRef(0);
 
+  useEffect(() => {
+    let cancelled = false;
+    void loadPendingSyncAsync().then((entries) => {
+      if (!cancelled) setPending(entries);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const refreshPendingFromStorage = useCallback(() => {
-    setPending(loadPendingSync());
+    void loadPendingSyncAsync().then(setPending);
   }, []);
 
   /** Estado explícito (Capacitor) OU `navigator.onLine` do WebView (Android pode divergir do plugin). */

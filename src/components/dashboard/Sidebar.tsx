@@ -1,5 +1,5 @@
 import type { ElementType } from "react";
-import { GraduationCap, Home, Users, ClipboardList, BookOpen, Presentation, Contact, PersonStanding, UsersRound, CalendarDays, BookMarked, Table2, CalendarCheck, Smartphone, BookOpenCheck, BarChart3, Clock, UserCircle, Settings, Package, LogOut, ChevronRight, Sparkles, TrendingUp, Bus, FolderOpen, Landmark, Utensils, Shield, FileText, Wallet, ScrollText } from "lucide-react";
+import { GraduationCap, Home, Users, ClipboardList, BookOpen, Presentation, Contact, PersonStanding, UsersRound, CalendarDays, BookMarked, Table2, CalendarCheck, Smartphone, BookOpenCheck, BarChart3, Clock, UserCircle, Settings, Package, LogOut, ChevronRight, Sparkles, TrendingUp, Bus, FolderOpen, Landmark, Utensils, Shield, FileText, Wallet, ScrollText, MessageCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useModules, ModuleKey } from "@/context/ModulesContext";
@@ -34,6 +34,7 @@ const menu: NavItem[] = [
   { icon: BookMarked, labelKey: "nav.assessments", to: "/avaliacoes", moduleKey: "avaliacoes" },
   { icon: Table2, labelKey: "nav.grades", to: "/notas", moduleKey: "notas" },
   { icon: CalendarCheck, labelKey: "nav.events", to: "/eventos", moduleKey: "eventos" },
+  { icon: MessageCircle, labelKey: "nav.chat", to: "/chat" },
   { icon: Landmark, labelKey: "nav.tuition", to: "/propinas", moduleKey: "propinas" },
   { icon: Sparkles, labelKey: "nav.extracurricular", to: "/extracurriculares", moduleKey: "extracurriculares" },
   { icon: Bus, labelKey: "nav.transport", to: "/transportes", moduleKey: "transportes" },

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { writeTabSearchParam } from "@/lib/syncTabSearchParam";
 import {
   Plus,
   Search,
@@ -136,7 +137,7 @@ const makeRsvpKey = (eventId: string, studentId: string) => `${eventId}::${stude
 const Eventos = () => {
   const { t, formatDateLong, monthLabelsShort, weekdayLabelsMon, typeMeta } = useSchoolEventStrings();
   const native = isNativeMobileApp();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { selectedYearId } = useAcademicYear();
   const [schoolId, setSchoolId] = useState<string | null>(null);
   const [role, setRole] = useState<string | null>(null);
@@ -158,7 +159,7 @@ const Eventos = () => {
 
   const [audienceRoomNames, setAudienceRoomNames] = useState<Record<string, string>>({});
 
-  const [hubTab, setHubTab] = useState<"eventos" | "pagamentos" | "autorizacoes" | "regras">("eventos");
+  const [hubTab, setHubTab] = useState<"eventos" | "cobrancas" | "autorizacoes" | "regras">("eventos");
   const [rsvpMap, setRsvpMap] = useState<Record<string, RsvpResponse>>({});
   const [rsvpSavingKey, setRsvpSavingKey] = useState<string | null>(null);
   const [rosterStudentsForSchool, setRosterStudentsForSchool] = useState<StaffRosterStudent[]>([]);
@@ -221,9 +222,17 @@ const Eventos = () => {
   }, [schoolId]);
 
   useEffect(() => {
-    if (searchParams.get("tab") === "autorizacoes") setHubTab("autorizacoes");
-    if (searchParams.get("tab") === "pagamentos") setHubTab("pagamentos");
+    const tab = (searchParams.get("tab") || "").toLowerCase();
+    if (tab === "autorizacoes") setHubTab("autorizacoes");
+    else if (tab === "cobrancas" || tab === "pagamentos") setHubTab("cobrancas");
+    else if (tab === "regras") setHubTab("regras");
+    else if (tab === "eventos") setHubTab("eventos");
   }, [searchParams]);
+
+  const changeEventHubTab = (v: "eventos" | "cobrancas" | "autorizacoes" | "regras") => {
+    setHubTab(v);
+    writeTabSearchParam(setSearchParams, v);
+  };
 
   useEffect(() => {
     if (!schoolId || !selectedYearId) {
@@ -726,7 +735,7 @@ const Eventos = () => {
       <Tabs
         value={hubTab}
         onValueChange={(v) =>
-          setHubTab(v as "eventos" | "pagamentos" | "autorizacoes" | "regras")
+          changeEventHubTab(v as "eventos" | "cobrancas" | "autorizacoes" | "regras")
         }
         className="flex flex-col gap-6"
       >
@@ -739,7 +748,7 @@ const Eventos = () => {
               {t("tab_charge_rules")}
             </TabsTrigger>
           )}
-          <TabsTrigger value="pagamentos" className="rounded-full px-5">
+          <TabsTrigger value="cobrancas" className="rounded-full px-5">
             <Wallet className="mr-2 hidden h-4 w-4 sm:inline" strokeWidth={1.75} />
             {t("tab_payments")}
           </TabsTrigger>
@@ -756,7 +765,7 @@ const Eventos = () => {
             <DomainChargeRulesPanel variant="event" schoolId={schoolId} role={role} />
           </TabsContent>
         )}
-        <TabsContent value="pagamentos" className="mt-0 space-y-0 focus-visible:outline-none">
+        <TabsContent value="cobrancas" className="mt-0 space-y-0 focus-visible:outline-none">
           {canOpenFinanceiroPage(role as UserRole) && (
             <FinanceiroModuleChargesBanner financePage="eventCharges" />
           )}

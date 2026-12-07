@@ -1,5 +1,16 @@
 import type { ElementType } from "react";
-import { Home, UsersRound, CalendarDays, BookMarked, BookOpenCheck, Smartphone } from "lucide-react";
+import {
+  Home,
+  UsersRound,
+  CalendarDays,
+  BookMarked,
+  BookOpenCheck,
+  Smartphone,
+  Landmark,
+  Table2,
+  MessageCircle,
+  CalendarCheck,
+} from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { useModules, ModuleKey } from "@/context/ModulesContext";
@@ -16,13 +27,29 @@ type NavItem = {
   moduleKey?: ModuleKey;
 };
 
-const bottomNavItems: NavItem[] = [
+const staffBottomNavItems: NavItem[] = [
   { icon: Home, labelKey: "nav.dashboard_short", to: "/dashboard" },
   { icon: UsersRound, labelKey: "nav.attendance", to: "/presencas", moduleKey: "presencas" },
   { icon: CalendarDays, labelKey: "nav.timetable", to: "/horario", moduleKey: "horario" },
   { icon: BookMarked, labelKey: "nav.assessments", to: "/avaliacoes", moduleKey: "avaliacoes" },
   { icon: BookOpenCheck, labelKey: "nav.materials", to: "/material", moduleKey: "material" },
   { icon: Smartphone, labelKey: "nav.requests", to: "/pedidos", moduleKey: "pedidos" },
+];
+
+const parentBottomNavItems: NavItem[] = [
+  { icon: Home, labelKey: "nav.dashboard_short", to: "/dashboard" },
+  { icon: Landmark, labelKey: "nav.tuition", to: "/propinas", moduleKey: "propinas" },
+  { icon: Table2, labelKey: "nav.grades", to: "/notas", moduleKey: "notas" },
+  { icon: CalendarCheck, labelKey: "nav.events", to: "/eventos", moduleKey: "eventos" },
+  { icon: MessageCircle, labelKey: "nav.chat", to: "/chat" },
+];
+
+const studentBottomNavItems: NavItem[] = [
+  { icon: Home, labelKey: "nav.dashboard_short", to: "/dashboard" },
+  { icon: UsersRound, labelKey: "nav.attendance", to: "/presencas", moduleKey: "presencas" },
+  { icon: CalendarDays, labelKey: "nav.timetable", to: "/horario", moduleKey: "horario" },
+  { icon: Table2, labelKey: "nav.grades", to: "/notas", moduleKey: "notas" },
+  { icon: CalendarCheck, labelKey: "nav.events", to: "/eventos", moduleKey: "eventos" },
 ];
 
 function routeActive(pathname: string, itemPath: string): boolean {
@@ -47,7 +74,7 @@ export const MobileBottomNav = () => {
         style={{ paddingBottom: "max(0.4rem, var(--sab-r))" }}
       >
         <div className="flex justify-around px-1 pb-2 pt-3">
-          {Array.from({ length: 6 }).map((_, i) => (
+          {Array.from({ length: 5 }).map((_, i) => (
             <div key={i} className="flex flex-col items-center gap-1">
               <div className="h-9 w-9 animate-pulse rounded-xl bg-muted" />
               <div className="h-2 w-10 animate-pulse rounded bg-muted" />
@@ -58,7 +85,10 @@ export const MobileBottomNav = () => {
     );
   }
 
-  const visible = bottomNavItems.filter((item) => {
+  const source =
+    role === "PARENT" ? parentBottomNavItems : role === "STUDENT" ? studentBottomNavItems : staffBottomNavItems;
+
+  const visible = source.filter((item) => {
     if (item.moduleKey && !modules[item.moduleKey]) return false;
     if (!isNavPathAllowedForRole(role, item.to)) return false;
     if (item.moduleKey && !canReadModule(item.moduleKey as PermissionModuleKey)) return false;

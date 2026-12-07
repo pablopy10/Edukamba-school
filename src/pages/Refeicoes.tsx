@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
+import { writeTabSearchParam } from "@/lib/syncTabSearchParam";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -76,7 +77,7 @@ type MealEnrollmentRow = {
 const Refeicoes = () => {
   const { t, i18n } = useTranslation("pages", { keyPrefix: "refeicoes" });
   const locale = i18n.language?.startsWith("fr") ? "fr-FR" : i18n.language?.startsWith("en") ? "en-GB" : "pt-PT";
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const native = isNativeMobileApp();
   const [schoolId, setSchoolId] = useState<string | null>(null);
   const [role, setRole] = useState<string | null>(null);
@@ -153,6 +154,11 @@ const Refeicoes = () => {
     if (tab === "regras" && !canManageChargeRules) setTab("inscricoes");
     if (tab === "planos" && !canManageMealFinance) setTab("inscricoes");
   }, [tab, canManageChargeRules, canManageMealFinance]);
+
+  const changeMealTab = (v: MealTab) => {
+    setTab(v);
+    writeTabSearchParam(setSearchParams, v);
+  };
 
   const loadAll = async () => {
     if (!schoolId) return;
@@ -366,7 +372,7 @@ const Refeicoes = () => {
           )}
         </div>
 
-        <Tabs value={tab} onValueChange={(v) => setTab(v as MealTab)} className="w-full">
+        <Tabs value={tab} onValueChange={(v) => changeMealTab(v as MealTab)} className="w-full">
           <TabsList className="flex h-auto w-full flex-wrap gap-1">
             {canManageMealFinance && <TabsTrigger value="planos">{t("tab_plans")}</TabsTrigger>}
             <TabsTrigger value="inscricoes">
@@ -521,7 +527,7 @@ const Refeicoes = () => {
                               </Badge>
                             </TableCell>
                             <TableCell className="text-right">
-                              <Button size="sm" variant="ghost" onClick={() => setTab("cobrancas")} title={t("view_charges")}>
+                              <Button size="sm" variant="ghost" onClick={() => changeMealTab("cobrancas")} title={t("view_charges")}>
                                 <Wallet className="h-4 w-4" />
                               </Button>
                               {(canManageMealFinance || role === "TEACHER") && (

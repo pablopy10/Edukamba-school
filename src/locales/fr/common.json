@@ -36,6 +36,7 @@
     "profile": "Profil",
     "settings": "Paramètres",
     "modules": "Modules",
+    "chat": "Messages",
     "super_dashboard": "Administration plateforme"
   },
   "auth": {

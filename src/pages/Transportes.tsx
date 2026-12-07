@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
+import { writeTabSearchParam } from "@/lib/syncTabSearchParam";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -52,7 +53,7 @@ type Enrollment = TransportEnrollment & {
 
 const Transportes = () => {
   const { t } = useTranslation("pages", { keyPrefix: "transportes" });
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const native = isNativeMobileApp();
   const [schoolId, setSchoolId] = useState<string | null>(null);
   const [role, setRole] = useState<string | null>(null);
@@ -123,6 +124,11 @@ const Transportes = () => {
   useEffect(() => {
     if (transportTab === "regras" && !canManageChargeRules) setTransportTab("rotas");
   }, [transportTab, canManageChargeRules]);
+
+  const changeTransportTab = (v: TransportTab) => {
+    setTransportTab(v);
+    writeTabSearchParam(setSearchParams, v);
+  };
 
   const loadAll = async () => {
     if (!schoolId) return;
@@ -293,7 +299,7 @@ const Transportes = () => {
 
         <Tabs
           value={transportTab}
-          onValueChange={(v) => setTransportTab(v as TransportTab)}
+          onValueChange={(v) => changeTransportTab(v as TransportTab)}
           className="w-full"
         >
           <TabsList className="flex h-auto w-full flex-wrap gap-1">
@@ -495,7 +501,7 @@ const Transportes = () => {
                           <div className="col-span-2"><span className="text-muted-foreground">{t("label_dropoff")}</span> {e.dropoff_stop?.name ?? t("em_dash")}</div>
                         </div>
                         <div className="mt-1 flex flex-wrap justify-end gap-2 border-t border-border pt-3">
-                          <Button size="sm" variant="outline" className="gap-1" onClick={() => setTransportTab("cobrancas")}>
+                          <Button size="sm" variant="outline" className="gap-1" onClick={() => changeTransportTab("cobrancas")}>
                             <Wallet className="h-4 w-4" />
                             {t("view_charges")}
                           </Button>
@@ -576,7 +582,7 @@ const Transportes = () => {
                               </Badge>
                             </TableCell>
                             <TableCell className="text-right">
-                              <Button size="sm" variant="ghost" onClick={() => setTransportTab("cobrancas")} title={t("view_charges")}>
+                              <Button size="sm" variant="ghost" onClick={() => changeTransportTab("cobrancas")} title={t("view_charges")}>
                                 <Wallet className="h-4 w-4" />
                               </Button>
                               {isAdmin && (

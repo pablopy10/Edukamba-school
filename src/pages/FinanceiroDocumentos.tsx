@@ -205,7 +205,7 @@ export default function FinanceiroDocumentos() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Documentos fiscais</h1>
           <p className="text-sm text-muted-foreground">
-            FT, FR, RC e NC certificados pela AGT. Anular um documento implica emitir Nota de Crédito (ou anulação formal).
+            FT, FR, RC e NC certificados pela AGT. Para rectificar valores use Nota de Crédito; a anulação formal é rara e irreversível.
           </p>
         </div>
         <FinanceiroSubnav />
@@ -382,8 +382,9 @@ export default function FinanceiroDocumentos() {
                                         <Receipt className="h-4 w-4" />
                                         Emitir nota de crédito
                                       </DropdownMenuItem>
+                                      <DropdownMenuSeparator />
                                       <DropdownMenuItem
-                                        className="cursor-pointer gap-2 text-destructive focus:text-destructive"
+                                        className="cursor-pointer gap-2 text-muted-foreground focus:text-destructive"
                                         disabled={blockFiscalActions}
                                         onClick={() => {
                                           if (blockFiscalActions) return;
@@ -396,7 +397,7 @@ export default function FinanceiroDocumentos() {
                                         }}
                                       >
                                         <Ban className="h-4 w-4" />
-                                        Anular documento
+                                        Anulação formal (avançado)
                                       </DropdownMenuItem>
                                     </>
                                   )}
@@ -446,11 +447,11 @@ export default function FinanceiroDocumentos() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Anular documento fiscal</DialogTitle>
+            <DialogTitle>Anulação formal (avançado)</DialogTitle>
             <DialogDescription>
               {cancelDialog?.documentNumber
-                ? `Anular ${cancelDialog.documentNumber}. Esta acção é irreversível e fica registada para a AGT.`
-                : "Anular o documento seleccionado. Esta acção é irreversível."}
+                ? `Anulação formal de ${cancelDialog.documentNumber}. Preferir Nota de Crédito para rectificações. Esta acção é irreversível e fica registada para a AGT.`
+                : "Anulação formal do documento. Preferir Nota de Crédito para rectificações. Esta acção é irreversível."}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-2">

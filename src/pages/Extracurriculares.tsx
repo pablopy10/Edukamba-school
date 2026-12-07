@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { writeTabSearchParam } from "@/lib/syncTabSearchParam";
 import {
   Search,
   Plus,
@@ -164,7 +165,7 @@ const Extracurriculares = () => {
     formatMonthHeading,
     formatIsoDateLocalized,
   } = useExtracurricularCopy();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const native = isNativeMobileApp();
   const { selectedYearId: globalYearId, schoolId: aySchoolId } = useAcademicYear();
   const [schoolId, setSchoolId] = useState<string | null>(null);
@@ -305,6 +306,11 @@ const Extracurriculares = () => {
   useEffect(() => {
     if (hubTab === "regras" && !canManageChargeRules) setHubTab("atividades");
   }, [hubTab, canManageChargeRules]);
+
+  const changeHubTab = (v: HubTab) => {
+    setHubTab(v);
+    writeTabSearchParam(setSearchParams, v);
+  };
 
   const loadActivities = async () => {
     if (!schoolId) return;
@@ -447,7 +453,7 @@ const Extracurriculares = () => {
           )}
         </div>
 
-        <Tabs value={hubTab} onValueChange={(v) => setHubTab(v as HubTab)} className="w-full">
+        <Tabs value={hubTab} onValueChange={(v) => changeHubTab(v as HubTab)} className="w-full">
           <TabsList className="flex h-auto w-full flex-wrap gap-1 py-2">
             <TabsTrigger value="atividades">{t("tab_activities")}</TabsTrigger>
             <TabsTrigger value="inscricoes">{t("tab_enrollments")}</TabsTrigger>
@@ -886,7 +892,7 @@ const Extracurriculares = () => {
                               {t("open_enrollments")}
                             </Button>
                           )}
-                          <Button size="sm" variant="outline" className="gap-1" onClick={() => setHubTab("cobrancas")}>
+                          <Button size="sm" variant="outline" className="gap-1" onClick={() => changeHubTab("cobrancas")}>
                             <Wallet className="h-3.5 w-3.5" />
                             {t("view_charges")}
                           </Button>
@@ -982,7 +988,7 @@ const Extracurriculares = () => {
                                     {t("open_enrollments")}
                                   </Button>
                                 )}
-                                <Button size="sm" variant="outline" className="gap-1" onClick={() => setHubTab("cobrancas")}>
+                                <Button size="sm" variant="outline" className="gap-1" onClick={() => changeHubTab("cobrancas")}>
                                   <Wallet className="h-3.5 w-3.5" />
                                   {t("view_charges")}
                                 </Button>
@@ -1067,7 +1073,7 @@ const Extracurriculares = () => {
         hasChargeRule={!!enrollActivity && activitiesWithRules.has(enrollActivity.id)}
         onViewCharges={() => {
           setEnrollOpen(false);
-          setHubTab("cobrancas");
+          changeHubTab("cobrancas");
         }}
       />
 

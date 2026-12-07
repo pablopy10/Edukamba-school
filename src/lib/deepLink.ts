@@ -2,28 +2,30 @@
  * Deep link handler para Capacitor iOS/Android.
  *
  * Suporta dois formatos:
- *  - Universal Links / App Links: https://www.edukamba.com/pagamentos
- *  - Custom URL scheme:          edukamba://pagamentos
+ *  - Universal Links / App Links: https://www.edukamba.com/propinas
+ *  - Custom URL scheme:          edukamba://propinas
  *
+ * Paths legados `/pagamentos` são reescritos para `/propinas`.
  * Chame `initDeepLinkHandler(navigate)` uma única vez após o app estar montado.
  */
 import { Capacitor } from "@capacitor/core";
+import { rewriteLegacyPagamentosPath } from "@/lib/chargePortalLinks";
 
 type NavigateFn = (path: string) => void;
 
 function parsePath(url: string): string | null {
   try {
     const u = new URL(url);
-    // Custom scheme: edukamba://pagamentos → /pagamentos
+    let path: string | null = null;
+    // Custom scheme: edukamba://propinas → /propinas
     if (u.protocol === "edukamba:") {
-      const path = "/" + (u.host + u.pathname).replace(/^\/+/, "");
-      return path || "/dashboard";
+      path = "/" + (u.host + u.pathname).replace(/^\/+/, "");
+      if (u.search) path += u.search;
+    } else if (u.hostname.includes("edukamba")) {
+      path = (u.pathname || "/dashboard") + (u.search || "");
     }
-    // Universal Link / App Link: https://www.edukamba.com/pagamentos → /pagamentos
-    if (u.hostname.includes("edukamba")) {
-      return u.pathname || "/dashboard";
-    }
-    return null;
+    if (!path) return null;
+    return rewriteLegacyPagamentosPath(path) || "/dashboard";
   } catch {
     return null;
   }

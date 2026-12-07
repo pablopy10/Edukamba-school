@@ -2,7 +2,7 @@
  * Página de redirect inteligente: tenta abrir a app nativa (iOS/Android)
  * via custom URL scheme. Se a app não estiver instalada, redireciona para a web.
  *
- * Usado em todos os links de email: https://www.edukamba.com/app-open?path=/pagamentos
+ * Usado em todos os links de email: https://www.edukamba.com/app-open?path=/propinas
  */
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";

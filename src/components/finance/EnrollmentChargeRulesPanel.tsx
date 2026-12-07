@@ -278,7 +278,7 @@ export function EnrollmentChargeRulesPanel({ schoolId, role }: Props) {
             title: "Nova cobrança de matrícula",
             description: `Foi gerada uma cobrança de matrícula para ${student.full_name ?? "o aluno"} no valor de ${amount.toLocaleString("pt-AO")} Kz (vencimento: ${new Date(dueDateStr).toLocaleDateString("pt-PT")}).`,
             category: "pagamento",
-            link: "https://www.edukamba.com/pagamentos",
+            link: "https://www.edukamba.com/matriculas?tab=cobrancas",
           });
         }
       }

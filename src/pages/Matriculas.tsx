@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
+import { writeTabSearchParam } from "@/lib/syncTabSearchParam";
 import { Search, Plus, Pencil, Trash2, Loader2, CheckCircle2, FileSignature, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
@@ -57,7 +58,7 @@ const Matriculas = () => {
   const { t: tCommon } = useTranslation("common");
   const localeTag = intlLocaleTagFromLng(i18n.language);
   const native = isNativeMobileApp();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { selectedYearId, schoolId: aySchoolId } = useAcademicYear();
   const { user } = useAuth();
   const { role, loading: roleLoading } = useUserRole();
@@ -124,6 +125,11 @@ const Matriculas = () => {
     else if (tab === "cobrancas" || tab === "pagamentos") setMatriculasTab("cobrancas");
     else if (tab === "lista") setMatriculasTab("lista");
   }, [searchParams]);
+
+  const changeMatriculasTab = (v: MatriculasTab) => {
+    setMatriculasTab(v);
+    writeTabSearchParam(setSearchParams, v);
+  };
 
   const load = async () => {
     if (!schoolId && !isParent) {
@@ -269,7 +275,7 @@ const Matriculas = () => {
       return (
         <button
           type="button"
-          onClick={() => setMatriculasTab("cobrancas")}
+          onClick={() => changeMatriculasTab("cobrancas")}
           className="inline-flex items-center rounded-full bg-pastel-yellow/70 px-2.5 py-1 text-xs font-medium text-pastel-yellow-foreground hover:opacity-90"
           title={t("matriculas.fee_goto_charges")}
         >
@@ -397,7 +403,7 @@ const Matriculas = () => {
           </div>
         </div>
 
-        <Tabs value={matriculasTab} onValueChange={(v) => setMatriculasTab(v as MatriculasTab)} className="w-full">
+        <Tabs value={matriculasTab} onValueChange={(v) => changeMatriculasTab(v as MatriculasTab)} className="w-full">
           <TabsList className="flex h-auto w-full flex-wrap gap-1">
             <TabsTrigger value="lista">{t("matriculas.tab_list")}</TabsTrigger>
             {canManageChargeRules && (
@@ -750,7 +756,7 @@ const Matriculas = () => {
         years={years}
         enrollment={editing}
         onSaved={() => void load()}
-        onViewCharges={() => setMatriculasTab("cobrancas")}
+        onViewCharges={() => changeMatriculasTab("cobrancas")}
         schoolId={schoolId}
       />
 

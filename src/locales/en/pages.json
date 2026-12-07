@@ -369,7 +369,7 @@
     "more_count": "+{{count}} more",
     "tab_events": "Events",
     "tab_charge_rules": "Billing rules",
-    "tab_payments": "Payments",
+    "tab_payments": "Charges",
     "tab_authorizations": "Permissions",
     "fab_new_event_aria": "New event",
     "delete_dialog_title": "Remove event?",

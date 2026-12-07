@@ -194,6 +194,7 @@ const App = () => (
                         <Route path="/notas" element={<Notas />} />
                         <Route path="/eventos" element={<Eventos />} />
                         <Route path="/propinas" element={<GatedPropinasRoute />} />
+                        <Route path="/pagamentos" element={<Navigate to="/propinas" replace />} />
                         <Route path="/extracurriculares" element={<Extracurriculares />} />
                         <Route path="/pedidos" element={<Pedidos />} />
                         <Route path="/material" element={<Material />} />

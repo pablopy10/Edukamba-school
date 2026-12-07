@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
@@ -128,6 +128,7 @@ export const isModuleAllowedForPlan = (key: ModuleKey, plan: PlanType): boolean 
   planRank[plan] >= planRank[modulePlan[key]];
 
 const STORAGE_KEY = "edukamba.modules";
+const SETTINGS_VISIBILITY_KEY = "module_visibility";
 
 const moduleKeysAll = Object.keys(moduleMeta) as ModuleKey[];
 
@@ -151,6 +152,33 @@ function buildEffectivePrefs(
   return next;
 }
 
+function readLegacyLocalPrefs(): Record<ModuleKey, boolean> {
+  if (typeof window === "undefined") return { ...defaults };
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return { ...defaults };
+    const parsed = JSON.parse(raw) as Partial<Record<ModuleKey, boolean>> & { pagamentos?: boolean };
+    const { pagamentos: _removedPagamentos, ...rest } = parsed;
+    return { ...defaults, ...rest };
+  } catch {
+    return { ...defaults };
+  }
+}
+
+function parseVisibility(raw: unknown): Partial<Record<ModuleKey, boolean>> | null {
+  if (!raw || typeof raw !== "object") return null;
+  const out: Partial<Record<ModuleKey, boolean>> = {};
+  let any = false;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const mk = coerceModuleKey(k);
+    if (mk && typeof v === "boolean") {
+      out[mk] = v;
+      any = true;
+    }
+  }
+  return any ? out : null;
+}
+
 /** Preferências guardadas pelo utilizador × plano SaaS × bloqueios da plataforma (Edukamba). */
 type Ctx = {
   modules: Record<ModuleKey, boolean>;
@@ -168,28 +196,11 @@ export const ModulesProvider = ({ children }: { children: ReactNode }) => {
   const { user } = useAuth();
   const [plan, setPlan] = useState<PlanType>("Enterprise");
   const [tenantEpoch, setTenantEpoch] = useState(0);
+  const [schoolId, setSchoolId] = useState<string | null>(null);
+  const [prefsReady, setPrefsReady] = useState(false);
   const [platformForcedOff, setPlatformForcedOff] = useState<Partial<Record<ModuleKey, boolean>>>({});
-
-  const [prefs, setPrefs] = useState<Record<ModuleKey, boolean>>(() => {
-    if (typeof window === "undefined") return defaults;
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (!raw) return defaults;
-      const parsed = JSON.parse(raw) as Partial<Record<ModuleKey, boolean>> & { pagamentos?: boolean };
-      const { pagamentos: _removedPagamentos, ...rest } = parsed;
-      return { ...defaults, ...rest };
-    } catch {
-      return defaults;
-    }
-  });
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
-    } catch {
-      /* ignore */
-    }
-  }, [prefs]);
+  const [prefs, setPrefs] = useState<Record<ModuleKey, boolean>>(() => readLegacyLocalPrefs());
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const onTenant = () => setTenantEpoch((e) => e + 1);
@@ -197,10 +208,11 @@ export const ModulesProvider = ({ children }: { children: ReactNode }) => {
     return () => window.removeEventListener(TENANT_CHANGED_EVENT, onTenant);
   }, []);
 
-  // Plano SaaS + bloqueios da plataforma (por escola efectiva — inclui modo suporte SUPER_ADMIN).
+  // Plano SaaS + bloqueios + visibilidade por escola (schools.settings.module_visibility).
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
+    setPrefsReady(false);
     (async () => {
       const { data: profile } = await supabase
         .from("profiles")
@@ -210,22 +222,44 @@ export const ModulesProvider = ({ children }: { children: ReactNode }) => {
       if (cancelled || !profile) return;
       const sid = profile.support_context_school_id ?? profile.school_id;
       if (!sid) {
+        setSchoolId(null);
         setPlatformForcedOff({});
+        setPrefsReady(true);
         return;
       }
-      const { data: sub } = await supabase.from("saas_subscriptions").select("plan_type").eq("school_id", sid).maybeSingle();
-      if (cancelled) return;
-      const p = (sub?.plan_type as PlanType) ?? "Enterprise";
-      if (p === "Essencial" || p === "Pro" || p === "Enterprise") setPlan(p);
 
-      const { data: locks } = await supabase.from("saas_platform_module_locks").select("module_key").eq("school_id", sid);
+      const [{ data: sub }, { data: locks }, { data: school }] = await Promise.all([
+        supabase.from("saas_subscriptions").select("plan_type").eq("school_id", sid).maybeSingle(),
+        supabase.from("saas_platform_module_locks").select("module_key").eq("school_id", sid),
+        supabase.from("schools").select("settings").eq("id", sid).maybeSingle(),
+      ]);
       if (cancelled) return;
+
+      const p = (sub?.plan_type as PlanType) ?? "Enterprise";
+      const nextPlan = p === "Essencial" || p === "Pro" || p === "Enterprise" ? p : "Enterprise";
+      setPlan(nextPlan);
+
       const off: Partial<Record<ModuleKey, boolean>> = {};
       (locks ?? []).forEach((row) => {
         const mk = coerceModuleKey(row.module_key);
         if (mk) off[mk] = true;
       });
       setPlatformForcedOff(off);
+
+      const settings = (school?.settings ?? {}) as Record<string, unknown>;
+      const fromDb = parseVisibility(settings[SETTINGS_VISIBILITY_KEY]);
+      const legacy = readLegacyLocalPrefs();
+      const merged = buildEffectivePrefs({ ...defaults, ...(fromDb ?? legacy) }, nextPlan);
+      setPrefs(merged);
+      setSchoolId(sid);
+
+      if (!fromDb) {
+        const nextSettings = { ...settings, [SETTINGS_VISIBILITY_KEY]: merged };
+        await supabase.from("schools").update({ settings: nextSettings }).eq("id", sid);
+      }
+
+      if (cancelled) return;
+      setPrefsReady(true);
     })();
     return () => {
       cancelled = true;
@@ -235,6 +269,29 @@ export const ModulesProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     setPrefs((prev) => buildEffectivePrefs(prev, plan));
   }, [plan]);
+
+  // Cache local + persistência na escola (debounce).
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+    } catch {
+      /* ignore */
+    }
+    if (!prefsReady || !schoolId) return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => {
+      void (async () => {
+        const { data: current } = await supabase.from("schools").select("settings").eq("id", schoolId).maybeSingle();
+        const settings = (current?.settings ?? {}) as Record<string, unknown>;
+        const nextSettings = { ...settings, [SETTINGS_VISIBILITY_KEY]: prefs };
+        const { error } = await supabase.from("schools").update({ settings: nextSettings }).eq("id", schoolId);
+        if (error) console.warn("[modules] failed to persist school visibility", error.message);
+      })();
+    }, 400);
+    return () => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+    };
+  }, [prefs, schoolId, prefsReady]);
 
   const modules = useMemo(() => {
     const out = { ...defaults };
