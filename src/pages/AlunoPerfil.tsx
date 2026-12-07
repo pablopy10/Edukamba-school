@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, Mail, Phone, MapPin, Calendar, GraduationCap, BookOpen, Clock, CheckCircle2, XCircle, AlertCircle, Users, FileText, Pencil, Loader2, TrendingUp, Wallet, Bell, Upload, Paperclip, History, ArrowRightLeft, ArrowUpRight } from "lucide-react";
+import { ArrowLeft, Mail, Phone, MapPin, Calendar, GraduationCap, BookOpen, Clock, CheckCircle2, XCircle, AlertCircle, Users, FileText, Pencil, Loader2, TrendingUp, Wallet, Bell, Upload, Paperclip, History, ArrowRightLeft, ArrowUpRight, ClipboardList } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -558,6 +558,13 @@ const AlunoPerfil = () => {
     return subjectsAvg.length;
   }, [schedule, subjectsAvg]);
 
+  const enrolledAtDisplay = useMemo(() => {
+    const active = enrollmentHistory.find((h) => h.year?.is_active && h.enrolled_at);
+    if (active?.enrolled_at) return active.enrolled_at;
+    const withDate = enrollmentHistory.find((h) => h.enrolled_at);
+    return withDate?.enrolled_at ?? null;
+  }, [enrollmentHistory]);
+
   const feesSummary = useMemo(() => {
     const paid = fees.filter((f) => f.is_paid).reduce((s, f) => s + Number(f.amount_due), 0);
     const pending = fees.filter((f) => !f.is_paid).reduce((s, f) => s + Number(f.amount_due), 0);
@@ -772,7 +779,7 @@ const AlunoPerfil = () => {
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Matriculado em</p>
-                <p className="text-sm font-medium text-foreground">{formatDate(student.created_at)}</p>
+                <p className="text-sm font-medium text-foreground">{formatDate(enrolledAtDisplay)}</p>
               </div>
             </div>
           </div>
@@ -788,12 +795,22 @@ const AlunoPerfil = () => {
 
         {/* Histórico de matrículas */}
         <div className="rounded-2xl bg-card shadow-card">
-          <div className="flex items-center justify-between border-b border-border p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-5">
             <div className="flex items-center gap-2">
               <History className="h-5 w-5 text-pastel-blue-foreground" strokeWidth={1.75} />
               <h2 className="text-lg font-bold text-foreground">Histórico de Matrículas</h2>
             </div>
-            <span className="text-xs text-muted-foreground">{enrollmentHistory.length} ano(s) lectivo(s)</span>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-muted-foreground">{enrollmentHistory.length} ano(s) lectivo(s)</span>
+              {!isTeacher && (
+                <Button asChild size="sm" variant="outline" className="gap-2">
+                  <Link to="/matriculas">
+                    <ClipboardList className="h-4 w-4" />
+                    Ver / renovar em Matrículas
+                  </Link>
+                </Button>
+              )}
+            </div>
           </div>
           {enrollmentHistory.length === 0 ? (
             <p className="py-8 text-center text-sm text-muted-foreground">Sem histórico de matrículas.</p>

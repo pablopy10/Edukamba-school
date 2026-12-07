@@ -1,5 +1,5 @@
 import type { ElementType } from "react";
-import { GraduationCap, Home, Users, Receipt, BookOpen, Presentation, Contact, PersonStanding, UsersRound, CalendarDays, BookMarked, Table2, CalendarCheck, Smartphone, BookOpenCheck, BarChart3, Clock, UserCircle, Settings, Package, LogOut, ChevronRight, Sparkles, TrendingUp, Bus, FolderOpen, Landmark, Utensils, Shield, FileText } from "lucide-react";
+import { GraduationCap, Home, Users, ClipboardList, BookOpen, Presentation, Contact, PersonStanding, UsersRound, CalendarDays, BookMarked, Table2, CalendarCheck, Smartphone, BookOpenCheck, BarChart3, Clock, UserCircle, Settings, Package, LogOut, ChevronRight, Sparkles, TrendingUp, Bus, FolderOpen, Landmark, Utensils, Shield, FileText, Wallet, ScrollText } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useModules, ModuleKey } from "@/context/ModulesContext";
@@ -24,7 +24,7 @@ const menu: NavItem[] = [
   { icon: Home, labelKey: "nav.dashboard", to: "/dashboard" },
   { icon: GraduationCap, labelKey: "nav.teachers", to: "/professores", moduleKey: "professores" },
   { icon: Users, labelKey: "nav.students", to: "/alunos", moduleKey: "alunos" },
-  { icon: Receipt, labelKey: "nav.enrollments", to: "/matriculas", moduleKey: "matriculas" },
+  { icon: ClipboardList, labelKey: "nav.enrollments", to: "/matriculas", moduleKey: "matriculas" },
   { icon: BookOpen, labelKey: "nav.courses", to: "/cursos", moduleKey: "cursos" },
   { icon: Presentation, labelKey: "nav.classes", to: "/turmas", moduleKey: "turmas" },
   { icon: Contact, labelKey: "nav.subjects", to: "/disciplinas", moduleKey: "disciplinas" },
@@ -41,8 +41,10 @@ const menu: NavItem[] = [
   { icon: Smartphone, labelKey: "nav.requests", to: "/pedidos", moduleKey: "pedidos" },
   { icon: BookOpenCheck, labelKey: "nav.materials", to: "/material", moduleKey: "material" },
   { icon: FolderOpen, labelKey: "nav.documents", to: "/documentos", moduleKey: "documentos" },
+  { icon: Wallet, labelKey: "nav.charges", to: "/financeiro/cobrancas", moduleKey: "cobrancas" },
+  { icon: ScrollText, labelKey: "nav.fiscal_documents", to: "/financeiro/documentos", moduleKey: "documentos_fiscais" },
   { icon: TrendingUp, labelKey: "nav.finance", to: "/financas", moduleKey: "financas" },
-  { icon: FileText, labelKey: "nav.quotes", to: "/orcamentos", moduleKey: "financas" },
+  { icon: FileText, labelKey: "nav.quotes", to: "/orcamentos", moduleKey: "orcamentos" },
   { icon: BarChart3, labelKey: "nav.reports", to: "/relatorios", moduleKey: "relatorios" },
   { icon: Clock, labelKey: "nav.timesheet", to: "/timesheet", moduleKey: "timesheet" },
 ];

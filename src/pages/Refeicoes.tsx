@@ -28,7 +28,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Utensils, Plus, Pencil, Trash2, Users, FileSignature } from "lucide-react";
+import { Utensils, Plus, Pencil, Trash2, Users, FileSignature, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
@@ -37,12 +37,18 @@ import { cn } from "@/lib/utils";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { canValidateSchoolPaymentProofs, isSchoolManagementRole } from "@/lib/schoolStaffRoles";
 import { useParentChildren } from "@/hooks/useParentChildren";
+import { FinanceiroModuleChargesBanner } from "@/components/finance/FinanceiroModuleChargesBanner";
 import { PagamentosFinanceHub } from "@/pages/Pagamentos";
 import { DomainChargeRulesPanel } from "@/components/finance/DomainChargeRulesPanel";
+import { canOpenFinanceiroPage } from "@/lib/staffNavAccess";
+import type { UserRole } from "@/hooks/useUserRole";
 import { useHomeroomStudentIds } from "@/hooks/useHomeroomStudentIds";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { ModuleAuthorizationsPanel } from "@/components/authorizations/ModuleAuthorizationsPanel";
+
+type MealTab = "planos" | "inscricoes" | "regras" | "cobrancas" | "autorizacoes";
+type EnrollmentFeeStatus = "paid" | "pending" | "none";
 
 type MealProgramRow = {
   id: string;
@@ -80,7 +86,9 @@ const Refeicoes = () => {
   const [enrollments, setEnrollments] = useState<MealEnrollmentRow[]>([]);
   const [students, setStudents] = useState<Array<{ id: string; full_name: string }>>([]);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<"regras" | "inscricoes" | "pagamentos" | "autorizacoes">("inscricoes");
+  const [tab, setTab] = useState<MealTab>("inscricoes");
+  const [programsWithRules, setProgramsWithRules] = useState<Set<string>>(() => new Set());
+  const [enrollmentFeeStatus, setEnrollmentFeeStatus] = useState<Record<string, EnrollmentFeeStatus>>({});
 
   const [progOpen, setProgOpen] = useState(false);
   const [editProg, setEditProg] = useState<MealProgramRow | null>(null);
@@ -121,16 +129,35 @@ const Refeicoes = () => {
     void init();
   }, []);
 
+  const isParent = role === "PARENT";
+  const canManageMealFinance = canValidateSchoolPaymentProofs(role);
+  const canManageChargeRules = !isParent && canManageMealFinance;
+  const canManageAuthorizations = isSchoolManagementRole(role);
+  const canDeleteEnrollment = role === "ADMIN" || role === "SUPER_ADMIN";
+  /** Inserção na BD: ADMIN, SUPER_ADMIN, TEACHER, PARENT (política própria). */
+  const canEnroll =
+    role === "TEACHER" || isParent || role === "ADMIN" || role === "SUPER_ADMIN";
+  const { childIds } = useParentChildren();
+  const { ids: homeroomStudentIds } = useHomeroomStudentIds(schoolId, role, userId);
+
   useEffect(() => {
-    if (searchParams.get("tab") === "autorizacoes") {
-      setTab("autorizacoes");
-    }
-  }, [searchParams]);
+    const q = (searchParams.get("tab") || "").toLowerCase();
+    if (q === "autorizacoes") setTab("autorizacoes");
+    else if (q === "planos" && canManageMealFinance) setTab("planos");
+    else if (q === "regras" && canManageChargeRules) setTab("regras");
+    else if (q === "inscricoes") setTab("inscricoes");
+    else if (q === "cobrancas" || q === "pagamentos") setTab("cobrancas");
+  }, [searchParams, canManageMealFinance, canManageChargeRules]);
+
+  useEffect(() => {
+    if (tab === "regras" && !canManageChargeRules) setTab("inscricoes");
+    if (tab === "planos" && !canManageMealFinance) setTab("inscricoes");
+  }, [tab, canManageChargeRules, canManageMealFinance]);
 
   const loadAll = async () => {
     if (!schoolId) return;
     setLoading(true);
-    const [yRes, pRes, eRes, sRes] = await Promise.all([
+    const [yRes, pRes, eRes, sRes, rulesRes] = await Promise.all([
       supabase.from("academic_years").select("id, label, is_active").eq("school_id", schoolId).order("start_date", { ascending: true }),
       supabase.from("meal_programs").select("*").eq("school_id", schoolId).order("name"),
       supabase
@@ -139,11 +166,32 @@ const Refeicoes = () => {
         .eq("school_id", schoolId)
         .order("created_at", { ascending: false }),
       supabase.from("students").select("id, full_name").eq("school_id", schoolId).order("full_name"),
+      supabase.from("meal_charge_rules").select("meal_program_id").eq("school_id", schoolId),
     ]);
+    const enrollRows = (eRes.data ?? []) as MealEnrollmentRow[];
     setYears((yRes.data ?? []) as typeof years);
     setPrograms((pRes.data ?? []) as MealProgramRow[]);
-    setEnrollments((eRes.data ?? []) as MealEnrollmentRow[]);
+    setEnrollments(enrollRows);
     setStudents((sRes.data ?? []) as Array<{ id: string; full_name: string }>);
+    setProgramsWithRules(new Set((rulesRes.data ?? []).map((r) => r.meal_program_id).filter(Boolean)));
+
+    if (enrollRows.length > 0) {
+      const enrollIds = enrollRows.map((row) => row.id);
+      const { data: fees } = await supabase
+        .from("meal_fees")
+        .select("enrollment_id, is_paid")
+        .in("enrollment_id", enrollIds);
+      const statusMap: Record<string, EnrollmentFeeStatus> = {};
+      for (const row of enrollRows) {
+        const matches = (fees ?? []).filter((f) => f.enrollment_id === row.id);
+        if (matches.length === 0) statusMap[row.id] = "none";
+        else if (matches.every((f) => f.is_paid)) statusMap[row.id] = "paid";
+        else statusMap[row.id] = "pending";
+      }
+      setEnrollmentFeeStatus(statusMap);
+    } else {
+      setEnrollmentFeeStatus({});
+    }
     setLoading(false);
   };
 
@@ -151,16 +199,6 @@ const Refeicoes = () => {
     if (schoolId) void loadAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [schoolId]);
-
-  const canManageMealFinance = canValidateSchoolPaymentProofs(role);
-  const canManageAuthorizations = isSchoolManagementRole(role);
-  const canDeleteEnrollment = role === "ADMIN" || role === "SUPER_ADMIN";
-  const isParent = role === "PARENT";
-  /** Inserção na BD: ADMIN, SUPER_ADMIN, TEACHER, PARENT (política própria). */
-  const canEnroll =
-    role === "TEACHER" || isParent || role === "ADMIN" || role === "SUPER_ADMIN";
-  const { childIds } = useParentChildren();
-  const { ids: homeroomStudentIds } = useHomeroomStudentIds(schoolId, role, userId);
 
   const visibleEnrollments = useMemo(() => {
     let list = enrollments;
@@ -296,7 +334,7 @@ const Refeicoes = () => {
     loadAll();
   };
 
-  const enrollmentColSpan = canManageMealFinance || role === "TEACHER" ? 5 : 4;
+  const enrollmentColSpan = 6;
 
   return (
     <>
@@ -316,6 +354,11 @@ const Refeicoes = () => {
               {t("subtitle")}
             </p>
           </div>
+          {canManageMealFinance && !native && tab === "planos" && (
+            <Button onClick={openNewProgram}>
+              <Plus className="mr-2 h-4 w-4" /> {t("new_program")}
+            </Button>
+          )}
           {canEnroll && !native && tab === "inscricoes" && (
             <Button onClick={openNewEnroll} disabled={programs.length === 0}>
               <Plus className="mr-2 h-4 w-4" /> {t("enroll_student")}
@@ -323,72 +366,103 @@ const Refeicoes = () => {
           )}
         </div>
 
-        <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)} className="w-full">
+        <Tabs value={tab} onValueChange={(v) => setTab(v as MealTab)} className="w-full">
           <TabsList className="flex h-auto w-full flex-wrap gap-1">
-            {!isParent && <TabsTrigger value="regras">{t("tab_rules")}</TabsTrigger>}
+            {canManageMealFinance && <TabsTrigger value="planos">{t("tab_plans")}</TabsTrigger>}
             <TabsTrigger value="inscricoes">
               <Users className="mr-2 h-4 w-4" />
               {t("tab_enrollments")}
             </TabsTrigger>
-            <TabsTrigger value="pagamentos">{t("tab_payments")}</TabsTrigger>
+            {canManageChargeRules && <TabsTrigger value="regras">{t("tab_rules")}</TabsTrigger>}
+            <TabsTrigger value="cobrancas">
+              <Wallet className="mr-2 h-4 w-4" />
+              {t("tab_payments")}
+            </TabsTrigger>
             <TabsTrigger value="autorizacoes">
               <FileSignature className="mr-2 h-4 w-4" />
               {t("tab_authorizations")}
             </TabsTrigger>
           </TabsList>
 
-          {!isParent && (
-            <TabsContent value="regras" className="mt-4 space-y-6">
-              {canManageMealFinance && (
-                <Card className="p-4">
-                  <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                    <div>
-                      <h2 className="text-lg font-semibold">{t("programs_title")}</h2>
-                      <p className="text-sm text-muted-foreground">{t("programs_hint")}</p>
-                    </div>
+          {canManageMealFinance && (
+            <TabsContent value="planos" className="mt-4">
+              <Card className="p-4">
+                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                  <div>
+                    <h2 className="text-lg font-semibold">{t("programs_title")}</h2>
+                    <p className="text-sm text-muted-foreground">{t("programs_hint")}</p>
+                  </div>
+                  {!native && (
                     <Button type="button" onClick={openNewProgram}>
                       <Plus className="mr-2 h-4 w-4" /> {t("new_program")}
                     </Button>
-                  </div>
-                  {loading ? (
-                    <p className="mt-4 text-sm text-muted-foreground">{t("loading")}</p>
-                  ) : programs.length === 0 ? (
-                    <p className="mt-4 text-sm text-muted-foreground">{t("no_programs")}</p>
-                  ) : (
-                    <Table className="mt-4">
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>{t("col_name")}</TableHead>
-                          <TableHead>{t("col_base_fee")}</TableHead>
-                          <TableHead>{t("col_status")}</TableHead>
-                          {canManageMealFinance ? <TableHead className="text-right">{t("col_actions")}</TableHead> : null}
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {programs.map((p) => (
+                  )}
+                </div>
+                {loading ? (
+                  <p className="mt-4 text-sm text-muted-foreground">{t("loading")}</p>
+                ) : programs.length === 0 ? (
+                  <p className="mt-4 text-sm text-muted-foreground">{t("no_programs")}</p>
+                ) : (
+                  <Table className="mt-4">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>{t("col_name")}</TableHead>
+                        <TableHead>{t("col_base_fee")}</TableHead>
+                        <TableHead>{t("col_status")}</TableHead>
+                        <TableHead>{t("col_fee")}</TableHead>
+                        <TableHead className="text-right">{t("col_actions")}</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {programs.map((p) => {
+                        const hasSimple = Number(p.default_monthly_fee) > 0;
+                        const hasRule = programsWithRules.has(p.id);
+                        return (
                           <TableRow key={p.id}>
                             <TableCell className="font-medium">{p.name}</TableCell>
                             <TableCell>{Number(p.default_monthly_fee ?? 0).toLocaleString(locale)}</TableCell>
                             <TableCell>
                               <Badge variant={p.is_active ? "default" : "secondary"}>{p.is_active ? t("status_active") : t("status_inactive")}</Badge>
                             </TableCell>
-                            {canManageMealFinance ? (
-                              <TableCell className="text-right">
-                                <Button size="sm" variant="ghost" onClick={() => openEditProgram(p)}>
-                                  <Pencil className="h-4 w-4" />
-                                </Button>
-                                <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setDeleteProgId(p.id)}>
-                                  <Trash2 className="h-4 w-4" />
-                                </Button>
-                              </TableCell>
-                            ) : null}
+                            <TableCell>
+                              <div className="flex flex-col gap-1">
+                                <div className="flex flex-wrap gap-1">
+                                  {hasSimple && (
+                                    <span className="inline-flex rounded-md bg-secondary px-2 py-0.5 text-[10px] font-semibold">
+                                      {t("billing_mode_simple")}
+                                    </span>
+                                  )}
+                                  {hasRule && (
+                                    <span className="inline-flex rounded-md bg-pastel-blue/40 px-2 py-0.5 text-[10px] font-semibold text-pastel-blue-foreground">
+                                      {t("billing_mode_rules")}
+                                    </span>
+                                  )}
+                                </div>
+                                {hasSimple && hasRule && (
+                                  <p className="text-[10px] text-amber-700 dark:text-amber-400">{t("billing_mode_both_warn")}</p>
+                                )}
+                              </div>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Button size="sm" variant="ghost" onClick={() => openEditProgram(p)}>
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                              <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setDeleteProgId(p.id)}>
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </TableCell>
                           </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  )}
-                </Card>
-              )}
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                )}
+              </Card>
+            </TabsContent>
+          )}
+
+          {canManageChargeRules && (
+            <TabsContent value="regras" className="mt-4">
               <DomainChargeRulesPanel variant="meal" schoolId={schoolId} role={role} />
             </TabsContent>
           )}
@@ -413,9 +487,8 @@ const Refeicoes = () => {
                       <TableHead>{t("col_plan")}</TableHead>
                       <TableHead>{t("col_start")}</TableHead>
                       <TableHead>{t("col_status")}</TableHead>
-                      {(canManageMealFinance || role === "TEACHER") && (
-                        <TableHead className="text-right">{t("col_actions")}</TableHead>
-                      )}
+                      <TableHead>{t("col_fee")}</TableHead>
+                      <TableHead className="text-right">{t("col_actions")}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -426,28 +499,45 @@ const Refeicoes = () => {
                         </TableCell>
                       </TableRow>
                     ) : (
-                      enrollPage.paged.map((e) => (
-                        <TableRow key={e.id}>
-                          <TableCell className="font-medium">{e.student?.full_name ?? t("em_dash")}</TableCell>
-                          <TableCell>{e.meal_program?.name ?? t("em_dash")}</TableCell>
-                          <TableCell>{e.start_date}</TableCell>
-                          <TableCell>
-                            <Badge variant={e.status === "ACTIVE" ? "default" : "secondary"}>{e.status === "ACTIVE" ? t("status_active") : e.status}</Badge>
-                          </TableCell>
-                          {(canManageMealFinance || role === "TEACHER") && (
+                      enrollPage.paged.map((e) => {
+                        const feeSt = enrollmentFeeStatus[e.id] ?? "none";
+                        return (
+                          <TableRow key={e.id}>
+                            <TableCell className="font-medium">{e.student?.full_name ?? t("em_dash")}</TableCell>
+                            <TableCell>{e.meal_program?.name ?? t("em_dash")}</TableCell>
+                            <TableCell>{e.start_date}</TableCell>
+                            <TableCell>
+                              <Badge variant={e.status === "ACTIVE" ? "default" : "secondary"}>{e.status === "ACTIVE" ? t("status_active") : e.status}</Badge>
+                            </TableCell>
+                            <TableCell>
+                              <Badge
+                                variant="outline"
+                                className={cn(
+                                  feeSt === "paid" && "border-pastel-green text-pastel-green-foreground",
+                                  feeSt === "pending" && "border-pastel-yellow text-pastel-yellow-foreground",
+                                )}
+                              >
+                                {feeSt === "paid" ? t("fee_paid") : feeSt === "pending" ? t("fee_pending") : t("fee_none")}
+                              </Badge>
+                            </TableCell>
                             <TableCell className="text-right">
-                              <Button size="sm" variant="outline" onClick={() => openEditEnroll(e)}>
-                                <Pencil className="h-4 w-4" />
+                              <Button size="sm" variant="ghost" onClick={() => setTab("cobrancas")} title={t("view_charges")}>
+                                <Wallet className="h-4 w-4" />
                               </Button>
+                              {(canManageMealFinance || role === "TEACHER") && (
+                                <Button size="sm" variant="outline" className="ml-1" onClick={() => openEditEnroll(e)}>
+                                  <Pencil className="h-4 w-4" />
+                                </Button>
+                              )}
                               {canDeleteEnrollment && (
                                 <Button size="sm" variant="outline" className="ml-1 text-destructive" onClick={() => setDeleteEnrollId(e.id)}>
                                   <Trash2 className="h-4 w-4" />
                                 </Button>
                               )}
                             </TableCell>
-                          )}
-                        </TableRow>
-                      ))
+                          </TableRow>
+                        );
+                      })
                     )}
                   </TableBody>
                 </Table>
@@ -462,8 +552,11 @@ const Refeicoes = () => {
             )}
           </TabsContent>
 
-          <TabsContent value="pagamentos" className="mt-4">
-            <PagamentosFinanceHub financePage="mealCharges" />
+          <TabsContent value="cobrancas" className="mt-4">
+            {canOpenFinanceiroPage(role as UserRole) && (
+              <FinanceiroModuleChargesBanner financePage="mealCharges" />
+            )}
+            <PagamentosFinanceHub financePage="mealCharges" hidePageChrome />
           </TabsContent>
 
           <TabsContent value="autorizacoes" className="mt-4">

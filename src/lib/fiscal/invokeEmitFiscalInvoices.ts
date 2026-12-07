@@ -51,7 +51,8 @@ export function formatEmitFiscalInvoicesFailureDescription(
 
 /**
  * Emite FT assinada (RSA-SHA1) para cada pagamento.
- * Ordem: issue-fiscal-document → validate_and_invoice_payment → emitFiscalInvoiceDirect.
+ * Ordem: issue-fiscal-document → emitFiscalInvoiceDirect.
+ * Não usa validate_and_invoice_payment (hash fictício + descrição genérica "Propina").
  */
 export async function invokeEmitFiscalInvoices(paymentIds: string[]): Promise<{
   ok: boolean;
@@ -62,8 +63,6 @@ export async function invokeEmitFiscalInvoices(paymentIds: string[]): Promise<{
   if (ids.length === 0) return { ok: true, results: [] };
 
   const finalResults: EmitFiscalInvoicesResult[] = [];
-  const { data: userRes } = await supabase.auth.getUser();
-  const userId = userRes.user?.id ?? null;
 
   for (const pid of ids) {
     try {
@@ -83,32 +82,7 @@ export async function invokeEmitFiscalInvoices(paymentIds: string[]): Promise<{
         console.warn("[invokeEmitFiscalInvoices] issue-fiscal-document:", signed.error);
       }
 
-      // 2. RPC transacional legado
-      const { data: rpcRows, error: rpcErr } = await supabase.rpc("validate_and_invoice_payment", {
-        _payment_id: pid,
-        _admin_user_id: userId,
-        _doc_type: "FT",
-        _channels: ["EMAIL"],
-      });
-
-      if (!rpcErr && rpcRows) {
-        const inv = Array.isArray(rpcRows) ? rpcRows[0] : rpcRows;
-        if (inv?.invoice_id) {
-          finalResults.push({
-            payment_id: pid,
-            status: "emitted",
-            invoice_id: inv.invoice_id,
-            document_number: inv.document_number,
-          });
-          continue;
-        }
-      }
-
-      if (rpcErr) {
-        console.warn("[invokeEmitFiscalInvoices] RPC validate_and_invoice_payment avisou:", rpcErr.message);
-      }
-
-      // 3. Fallback: emissão direta no cliente
+      // 2. Fallback: emissão directa no cliente (assinatura RSA-SHA1)
       const directRes = await emitFiscalInvoiceDirect(pid);
       if (directRes.ok && directRes.invoice_id) {
         finalResults.push({
@@ -124,7 +98,6 @@ export async function invokeEmitFiscalInvoices(paymentIds: string[]): Promise<{
           detail:
             signed.error ||
             directRes.message ||
-            rpcErr?.message ||
             "Falha na emissão da fatura fiscal.",
         });
       }

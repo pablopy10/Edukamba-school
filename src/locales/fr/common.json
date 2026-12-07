@@ -27,6 +27,8 @@
     "requests": "Demandes",
     "materials": "Ressources",
     "documents": "Documents",
+    "charges": "Encaissements",
+    "fiscal_documents": "Documents fiscaux",
     "finance": "Finances",
     "quotes": "Devis",
     "reports": "Rapports",

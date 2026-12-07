@@ -28,6 +28,9 @@ type Props = {
   childIds?: string[];
   /** Quando definido (ex.: diretor de turma), restringe alunos a esta lista. */
   restrictStudentIds?: string[];
+  /** Existe regra avançada (activity_charge_rules) — geração preferida pelo RPC. */
+  hasChargeRule?: boolean;
+  onViewCharges?: () => void;
 };
 
 export function EnrollmentManagerDialog({
@@ -39,6 +42,8 @@ export function EnrollmentManagerDialog({
   isParent,
   childIds,
   restrictStudentIds,
+  hasChargeRule = false,
+  onViewCharges,
 }: Props) {
   const { t, i18n } = useTranslation("pages", { keyPrefix: "extracurriculares" });
   const localeTag = intlLocaleForI18nLang(i18n.language ?? "pt");
@@ -142,9 +147,12 @@ export function EnrollmentManagerDialog({
     setWorking(false);
   };
 
+  const canGenerateCharges =
+    hasChargeRule || (!!activity?.enrollment_fee && activity.enrollment_fee > 0);
+
   const generateAllFees = async () => {
     if (!activity) return;
-    if (!activity.enrollment_fee || activity.enrollment_fee <= 0) {
+    if (!canGenerateCharges) {
       toast.error(t("enrollment_dialog.toast_set_fee_first"));
       return;
     }
@@ -164,7 +172,7 @@ export function EnrollmentManagerDialog({
   };
 
   const generateForOne = async (enrollmentId: string) => {
-    if (!activity?.enrollment_fee || activity.enrollment_fee <= 0) {
+    if (!canGenerateCharges) {
       toast.error(t("enrollment_dialog.toast_set_fee_first"));
       return;
     }
@@ -209,8 +217,11 @@ export function EnrollmentManagerDialog({
                 <span className="text-xs">{t("enrollment_dialog.free_activity")}</span>
               </>
             )}
+            {hasChargeRule && (
+              <p className="mt-1 text-xs text-muted-foreground">{t("enrollment_dialog.rule_active_hint")}</p>
+            )}
           </div>
-          {canEdit && activity?.enrollment_fee && activity.enrollment_fee > 0 && (
+          {canEdit && canGenerateCharges && (
             <Button size="sm" onClick={() => void generateAllFees()} disabled={working}>
               <Sparkles className="h-4 w-4 mr-1" />
               {t("enrollment_dialog.generate_charges")}
@@ -251,7 +262,7 @@ export function EnrollmentManagerDialog({
                       {s.classroom?.name && <p className="text-xs text-muted-foreground">{s.classroom.name}</p>}
                     </div>
                     <div className="flex items-center gap-2">
-                      {isEnrolled && enrollment && canEdit && activity?.enrollment_fee && activity.enrollment_fee > 0 && (
+                      {isEnrolled && enrollment && canEdit && canGenerateCharges && (
                         <Button
                           size="sm"
                           variant="outline"
@@ -284,7 +295,12 @@ export function EnrollmentManagerDialog({
           )}
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="gap-2 sm:gap-2">
+          {onViewCharges && (
+            <Button variant="secondary" onClick={onViewCharges}>
+              {t("enrollment_dialog.view_charges")}
+            </Button>
+          )}
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t("enrollment_dialog.close")}
           </Button>

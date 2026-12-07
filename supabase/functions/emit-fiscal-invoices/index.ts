@@ -233,13 +233,17 @@ async function resolveFiscalContext(
   } else if (payment.enrollment_fee_id) {
     const { data: row, error } = await sb
       .from("enrollment_fees")
-      .select("student_id, fee_type")
+      .select("student_id, fee_type, academic_year:academic_years(label)")
       .eq("id", payment.enrollment_fee_id)
       .maybeSingle();
     if (error) throw new Error(error.message);
     studentId = row?.student_id ?? null;
     const ft = (row as { fee_type?: string } | null)?.fee_type;
-    lineDescription = ft === "RENEWAL" ? "Renovação de matrícula" : "Taxa de matrícula";
+    const yLabel =
+      (row as { academic_year?: { label: string | null } | null } | null)?.academic_year?.label?.trim() ||
+      null;
+    const base = ft === "RENEWAL" ? "Renovação de matrícula" : "Taxa de matrícula";
+    lineDescription = yLabel ? `${base} - ${yLabel}` : base;
   } else if (payment.meal_fee_id) {
     const { data: row, error } = await sb
       .from("meal_fees")

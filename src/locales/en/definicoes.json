@@ -316,8 +316,16 @@
       "desc": "Activities outside the core curriculum.",
       "label": "Extracurricular"
     },
+    "cobrancas": {
+      "desc": "Charges hub by origin (tuition, enrolments, transport, meals and more).",
+      "label": "Charges"
+    },
+    "documentos_fiscais": {
+      "desc": "Invoices, receipts and AGT fiscal documents.",
+      "label": "Fiscal documents"
+    },
     "financas": {
-      "desc": "Expenses, income, and profit insights.",
+      "desc": "Expenses, income and overall financial overview.",
       "label": "Finance"
     },
     "horario": {

@@ -50,7 +50,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { FinanceiroModuleChargesBanner } from "@/components/finance/FinanceiroModuleChargesBanner";
 import { PagamentosFinanceHub } from "@/pages/Pagamentos";
+import { canOpenFinanceiroPage } from "@/lib/staffNavAccess";
+import type { UserRole } from "@/hooks/useUserRole";
 import { DomainChargeRulesPanel } from "@/components/finance/DomainChargeRulesPanel";
 import { useHomeroomStudentIds } from "@/hooks/useHomeroomStudentIds";
 import { useClientPagination } from "@/hooks/useClientPagination";
@@ -58,6 +61,11 @@ import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { ModuleAuthorizationsPanel } from "@/components/authorizations/ModuleAuthorizationsPanel";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { useTranslation } from "react-i18next";
+import { useAcademicYear } from "@/context/AcademicYearContext";
+import { canValidateSchoolPaymentProofs } from "@/lib/schoolStaffRoles";
+
+type HubTab = "atividades" | "inscricoes" | "regras" | "cobrancas" | "autorizacoes";
+type EnrollmentFeeStatus = "paid" | "pending" | "none";
 
 type ActivityCategory = "musica" | "desporto" | "arte" | "tecnologia" | "academico" | "teatro";
 
@@ -158,21 +166,22 @@ const Extracurriculares = () => {
   } = useExtracurricularCopy();
   const [searchParams] = useSearchParams();
   const native = isNativeMobileApp();
+  const { selectedYearId: globalYearId, schoolId: aySchoolId } = useAcademicYear();
   const [schoolId, setSchoolId] = useState<string | null>(null);
   const [role, setRole] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [academicYear, setAcademicYear] = useState<{ id: string; start_date: string; end_date: string } | null>(
     null,
   );
-  const [hubTab, setHubTab] = useState<
-    "regras" | "atividades" | "inscricoes" | "pagamentos" | "autorizacoes"
-  >("atividades");
+  const [hubTab, setHubTab] = useState<HubTab>("atividades");
 
   const [activities, setActivities] = useState<ActivityRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [allEnrollmentRows, setAllEnrollmentRows] = useState<EnrollmentListRow[]>([]);
   const [enrollmentLoading, setEnrollmentLoading] = useState(false);
   const [billingStatus, setBillingStatus] = useState<Record<string, { enrolled: number; billed: number }>>({});
+  const [activitiesWithRules, setActivitiesWithRules] = useState<Set<string>>(() => new Set());
+  const [enrollmentFeeStatus, setEnrollmentFeeStatus] = useState<Record<string, EnrollmentFeeStatus>>({});
 
   const [view, setView] = useState<"lista" | "calendario">("lista");
   const [search, setSearch] = useState("");
@@ -189,6 +198,7 @@ const Extracurriculares = () => {
   const canDelete = isSchoolManagementRole(role);
   const canManageAuthorizations = isSchoolManagementRole(role);
   const isParent = role === "PARENT";
+  const canManageChargeRules = !isParent && canValidateSchoolPaymentProofs(role as UserRole);
   const canEnroll = canEdit || isParent;
   const { childIds } = useParentChildren();
   const { ids: homeroomStudentIds } = useHomeroomStudentIds(schoolId, role, userId);
@@ -204,8 +214,35 @@ const Extracurriculares = () => {
       .eq("school_id", schoolId)
       .order("enrolled_at", { ascending: false });
     setEnrollmentLoading(false);
-    if (error) toast.error(error.message);
-    else setAllEnrollmentRows((data ?? []) as EnrollmentListRow[]);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    const rows = (data ?? []) as EnrollmentListRow[];
+    setAllEnrollmentRows(rows);
+
+    if (rows.length === 0) {
+      setEnrollmentFeeStatus({});
+      return;
+    }
+    const activityIds = [...new Set(rows.map((r) => r.activity_id))];
+    const studentIds = [...new Set(rows.map((r) => r.student_id))];
+    const { data: fees } = await supabase
+      .from("activity_fees")
+      .select("activity_id, student_id, is_paid")
+      .in("activity_id", activityIds)
+      .in("student_id", studentIds);
+    const statusMap: Record<string, EnrollmentFeeStatus> = {};
+    for (const row of rows) {
+      const key = `${row.activity_id}:${row.student_id}`;
+      const matches = (fees ?? []).filter(
+        (f) => f.activity_id === row.activity_id && f.student_id === row.student_id,
+      );
+      if (matches.length === 0) statusMap[key] = "none";
+      else if (matches.every((f) => f.is_paid)) statusMap[key] = "paid";
+      else statusMap[key] = "pending";
+    }
+    setEnrollmentFeeStatus(statusMap);
   };
 
   useEffect(() => {
@@ -237,41 +274,52 @@ const Extracurriculares = () => {
         .select("school_id, support_context_school_id, role")
         .eq("id", user.id)
         .maybeSingle();
-      const sid = effectiveSchoolIdFromProfile(profile);
+      const sid = aySchoolId || effectiveSchoolIdFromProfile(profile);
       setSchoolId(sid);
       setRole(profile?.role ?? null);
       if (sid) {
-        const { data: yr } = await supabase
+        let yrQuery = supabase
           .from("academic_years")
           .select("id, start_date, end_date")
-          .eq("school_id", sid)
-          .eq("is_active", true)
-          .maybeSingle();
+          .eq("school_id", sid);
+        if (globalYearId) {
+          yrQuery = yrQuery.eq("id", globalYearId);
+        } else {
+          yrQuery = yrQuery.eq("is_active", true);
+        }
+        const { data: yr } = await yrQuery.maybeSingle();
         if (yr) setAcademicYear(yr);
       }
     })();
-  }, []);
+  }, [aySchoolId, globalYearId]);
 
   useEffect(() => {
-    if (searchParams.get("tab") === "autorizacoes") {
-      setHubTab("autorizacoes");
-    }
-  }, [searchParams]);
+    const tab = (searchParams.get("tab") || "").toLowerCase();
+    if (tab === "autorizacoes") setHubTab("autorizacoes");
+    else if (tab === "regras" && canManageChargeRules) setHubTab("regras");
+    else if (tab === "inscricoes") setHubTab("inscricoes");
+    else if (tab === "cobrancas" || tab === "pagamentos") setHubTab("cobrancas");
+    else if (tab === "atividades") setHubTab("atividades");
+  }, [searchParams, canManageChargeRules]);
+
+  useEffect(() => {
+    if (hubTab === "regras" && !canManageChargeRules) setHubTab("atividades");
+  }, [hubTab, canManageChargeRules]);
 
   const loadActivities = async () => {
     if (!schoolId) return;
     setLoading(true);
-    const { data, error } = await supabase
-      .from("extracurricular_activities")
-      .select("*")
-      .eq("school_id", schoolId)
-      .order("name");
+    const [{ data, error }, { data: ruleRows }] = await Promise.all([
+      supabase.from("extracurricular_activities").select("*").eq("school_id", schoolId).order("name"),
+      supabase.from("activity_charge_rules").select("activity_id").eq("school_id", schoolId),
+    ]);
     setLoading(false);
     if (error) {
       toast.error(`${t("toast_load_prefix")} ${error.message}`);
       return;
     }
     setActivities((data ?? []) as ActivityRow[]);
+    setActivitiesWithRules(new Set((ruleRows ?? []).map((r) => r.activity_id).filter(Boolean)));
     await loadBillingStatus((data ?? []) as ActivityRow[]);
   };
 
@@ -399,19 +447,22 @@ const Extracurriculares = () => {
           )}
         </div>
 
-        <Tabs value={hubTab} onValueChange={(v) => setHubTab(v as typeof hubTab)} className="w-full">
+        <Tabs value={hubTab} onValueChange={(v) => setHubTab(v as HubTab)} className="w-full">
           <TabsList className="flex h-auto w-full flex-wrap gap-1 py-2">
-            {!isParent && <TabsTrigger value="regras">{t("tab_rules")}</TabsTrigger>}
             <TabsTrigger value="atividades">{t("tab_activities")}</TabsTrigger>
             <TabsTrigger value="inscricoes">{t("tab_enrollments")}</TabsTrigger>
-            <TabsTrigger value="pagamentos">{t("tab_payments")}</TabsTrigger>
+            {canManageChargeRules && <TabsTrigger value="regras">{t("tab_rules")}</TabsTrigger>}
+            <TabsTrigger value="cobrancas">
+              <Wallet className="mr-2 h-4 w-4" />
+              {t("tab_payments")}
+            </TabsTrigger>
             <TabsTrigger value="autorizacoes">
               <FileSignature className="mr-2 h-4 w-4" />
               {t("tab_authorizations")}
             </TabsTrigger>
           </TabsList>
 
-          {!isParent && (
+          {canManageChargeRules && (
             <TabsContent value="regras" className="mt-4">
               <DomainChargeRulesPanel variant="activity" schoolId={schoolId} role={role} />
             </TabsContent>
@@ -621,26 +672,49 @@ const Extracurriculares = () => {
                         ) : null}
                       </div>
 
-                      {!isParent &&
-                      a.enrollment_fee &&
-                      a.enrollment_fee > 0 &&
-                      billingStatus[a.id] &&
-                      billingStatus[a.id].enrolled > 0
-                        ? billingStatus[a.id].billed >= billingStatus[a.id].enrolled ? (
-                          <div className="inline-flex items-center gap-1.5 rounded-lg bg-pastel-green px-2.5 py-1.5 text-[11px] font-semibold text-pastel-green-foreground w-fit">
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            {t("billing_all_enrolled")}
+                      {!isParent && (() => {
+                        const hasSimple = !!(a.enrollment_fee && a.enrollment_fee > 0);
+                        const hasRule = activitiesWithRules.has(a.id);
+                        const bs = billingStatus[a.id];
+                        return (
+                          <div className="flex flex-col gap-1.5">
+                            {(hasSimple || hasRule) && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {hasSimple && (
+                                  <span className="inline-flex rounded-md bg-secondary px-2 py-0.5 text-[10px] font-semibold text-foreground">
+                                    {t("billing_mode_simple")}
+                                  </span>
+                                )}
+                                {hasRule && (
+                                  <span className="inline-flex rounded-md bg-pastel-blue/40 px-2 py-0.5 text-[10px] font-semibold text-pastel-blue-foreground">
+                                    {t("billing_mode_rules")}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            {hasSimple && hasRule && (
+                              <p className="text-[10px] text-amber-700 dark:text-amber-400">{t("billing_mode_both_warn")}</p>
+                            )}
+                            {bs && bs.enrolled > 0 ? (
+                              bs.billed >= bs.enrolled ? (
+                                <div className="inline-flex items-center gap-1.5 rounded-lg bg-pastel-green px-2.5 py-1.5 text-[11px] font-semibold text-pastel-green-foreground w-fit">
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  {t("billing_all_enrolled")}
+                                </div>
+                              ) : bs.billed > 0 ? (
+                                <div className="inline-flex items-center gap-1.5 rounded-lg bg-pastel-yellow px-2.5 py-1.5 text-[11px] font-semibold text-pastel-yellow-foreground w-fit">
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  {t("billing_partial", { billed: bs.billed, enrolled: bs.enrolled })}
+                                </div>
+                              ) : (
+                                <div className="inline-flex items-center gap-1.5 rounded-lg bg-pastel-yellow px-2.5 py-1.5 text-[11px] font-semibold text-pastel-yellow-foreground w-fit">
+                                  {t("billing_none_yet", { enrolled: bs.enrolled })}
+                                </div>
+                              )
+                            ) : null}
                           </div>
-                        ) : billingStatus[a.id].billed > 0 ? (
-                          <div className="inline-flex items-center gap-1.5 rounded-lg bg-pastel-yellow px-2.5 py-1.5 text-[11px] font-semibold text-pastel-yellow-foreground w-fit">
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            {t("billing_partial", {
-                              billed: billingStatus[a.id].billed,
-                              enrolled: billingStatus[a.id].enrolled,
-                            })}
-                          </div>
-                        ) : null
-                      : null}
+                        );
+                      })()}
 
                       {canEnroll && (
                         <button
@@ -763,6 +837,7 @@ const Extracurriculares = () => {
                       categoryMeta[(row.activity?.category as ActivityCategory) ?? "academico"] ??
                       categoryMeta.academico;
                     const Icon = meta.icon;
+                    const feeSt = enrollmentFeeStatus[`${row.activity_id}:${row.student_id}`] ?? "none";
                     return (
                       <Card key={row.id} className="flex flex-col gap-2 p-4">
                         <div className="flex items-start justify-between gap-2">
@@ -775,15 +850,47 @@ const Extracurriculares = () => {
                               <span className="text-sm text-muted-foreground">{row.activity?.name ?? "—"}</span>
                             </div>
                           </div>
-                          <Badge variant={row.status === "ativa" ? "default" : "secondary"}>
-                            {row.status === "ativa" ? t("status_active") : row.status ?? "—"}
-                          </Badge>
+                          <div className="flex flex-col items-end gap-1">
+                            <Badge variant={row.status === "ativa" ? "default" : "secondary"}>
+                              {row.status === "ativa" ? t("status_active") : row.status ?? "—"}
+                            </Badge>
+                            <Badge
+                              variant="outline"
+                              className={cn(
+                                feeSt === "paid" && "border-pastel-green text-pastel-green-foreground",
+                                feeSt === "pending" && "border-pastel-yellow text-pastel-yellow-foreground",
+                              )}
+                            >
+                              {feeSt === "paid" ? t("fee_paid") : feeSt === "pending" ? t("fee_pending") : t("fee_none")}
+                            </Badge>
+                          </div>
                         </div>
                         {row.student?.classroom?.name && (
                           <p className="text-xs text-muted-foreground">
                             {t("class_short")} {row.student.classroom.name}
                           </p>
                         )}
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {canEnroll && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="gap-1"
+                              onClick={() => {
+                                const act = activities.find((x) => x.id === row.activity_id) ?? null;
+                                setEnrollActivity(act);
+                                setEnrollOpen(true);
+                              }}
+                            >
+                              <UserPlus className="h-3.5 w-3.5" />
+                              {t("open_enrollments")}
+                            </Button>
+                          )}
+                          <Button size="sm" variant="outline" className="gap-1" onClick={() => setHubTab("cobrancas")}>
+                            <Wallet className="h-3.5 w-3.5" />
+                            {t("view_charges")}
+                          </Button>
+                        </div>
                       </Card>
                     );
                   })
@@ -809,18 +916,20 @@ const Extracurriculares = () => {
                       <TableHead>{t("col_activity")}</TableHead>
                       <TableHead>{t("col_kind")}</TableHead>
                       <TableHead>{t("col_status")}</TableHead>
+                      <TableHead>{t("col_fee")}</TableHead>
+                      <TableHead className="text-right">{t("col_actions")}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {enrollmentLoading ? (
                       <TableRow>
-                        <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
+                        <TableCell colSpan={7} className="text-center text-muted-foreground py-8">
                           {t("enroll_loading")}
                         </TableCell>
                       </TableRow>
                     ) : visibleEnrollmentRows.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
+                        <TableCell colSpan={7} className="text-center text-muted-foreground py-8">
                           {t("no_enrollments")}
                         </TableCell>
                       </TableRow>
@@ -829,6 +938,7 @@ const Extracurriculares = () => {
                         const meta =
                           categoryMeta[(row.activity?.category as ActivityCategory) ?? "academico"] ??
                           categoryMeta.academico;
+                        const feeSt = enrollmentFeeStatus[`${row.activity_id}:${row.student_id}`] ?? "none";
                         return (
                           <TableRow key={row.id}>
                             <TableCell className="font-medium">{row.student?.full_name ?? "—"}</TableCell>
@@ -843,6 +953,40 @@ const Extracurriculares = () => {
                               <Badge variant={row.status === "ativa" ? "default" : "secondary"}>
                                 {row.status === "ativa" ? t("status_active") : row.status ?? "—"}
                               </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <Badge
+                                variant="outline"
+                                className={cn(
+                                  feeSt === "paid" && "border-pastel-green text-pastel-green-foreground",
+                                  feeSt === "pending" && "border-pastel-yellow text-pastel-yellow-foreground",
+                                )}
+                              >
+                                {feeSt === "paid" ? t("fee_paid") : feeSt === "pending" ? t("fee_pending") : t("fee_none")}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <div className="flex flex-wrap justify-end gap-2">
+                                {canEnroll && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="gap-1"
+                                    onClick={() => {
+                                      const act = activities.find((x) => x.id === row.activity_id) ?? null;
+                                      setEnrollActivity(act);
+                                      setEnrollOpen(true);
+                                    }}
+                                  >
+                                    <UserPlus className="h-3.5 w-3.5" />
+                                    {t("open_enrollments")}
+                                  </Button>
+                                )}
+                                <Button size="sm" variant="outline" className="gap-1" onClick={() => setHubTab("cobrancas")}>
+                                  <Wallet className="h-3.5 w-3.5" />
+                                  {t("view_charges")}
+                                </Button>
+                              </div>
                             </TableCell>
                           </TableRow>
                         );
@@ -861,8 +1005,11 @@ const Extracurriculares = () => {
             )}
           </TabsContent>
 
-          <TabsContent value="pagamentos" className="mt-4">
-            <PagamentosFinanceHub financePage="activityCharges" />
+          <TabsContent value="cobrancas" className="mt-4">
+            {canOpenFinanceiroPage(role as UserRole) && (
+              <FinanceiroModuleChargesBanner financePage="activityCharges" />
+            )}
+            <PagamentosFinanceHub financePage="activityCharges" hidePageChrome />
           </TabsContent>
 
           <TabsContent value="autorizacoes" className="mt-4">
@@ -917,6 +1064,11 @@ const Extracurriculares = () => {
         isParent={isParent}
         childIds={childIds}
         restrictStudentIds={role === "TEACHER" ? homeroomStudentIds : undefined}
+        hasChargeRule={!!enrollActivity && activitiesWithRules.has(enrollActivity.id)}
+        onViewCharges={() => {
+          setEnrollOpen(false);
+          setHubTab("cobrancas");
+        }}
       />
 
       <AlertDialog open={!!deleteId} onOpenChange={(o) => !o && setDeleteId(null)}>

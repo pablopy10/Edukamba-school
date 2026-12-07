@@ -21,6 +21,8 @@ export type ModuleKey =
   | "pedidos"
   | "material"
   | "propinas"
+  | "cobrancas"
+  | "documentos_fiscais"
   | "financas"
   | "orcamentos"
   | "relatorios"
@@ -46,7 +48,9 @@ export const moduleMeta: Record<ModuleKey, { label: string; description: string;
   pedidos: { label: "Pedidos", description: "Pedidos de ausência e aprovações.", path: "/pedidos" },
   material: { label: "Material", description: "Stock e pedidos de material escolar.", path: "/material" },
   propinas: { label: "Propinas", description: "Regras de cobrança, lista de propinas, validação e lembretes.", path: "/propinas" },
-  financas: { label: "Finanças", description: "Despesas, receitas e gráficos de lucro.", path: "/financas" },
+  cobrancas: { label: "Cobranças", description: "Hub de cobranças por origem (propinas, matrículas, transportes, refeições e mais).", path: "/financeiro/cobrancas" },
+  documentos_fiscais: { label: "Documentos fiscais", description: "Faturas, recibos e documentos fiscais AGT.", path: "/financeiro/documentos" },
+  financas: { label: "Finanças", description: "Despesas, receitas e visão financeira geral.", path: "/financas" },
   orcamentos: { label: "Orçamentos", description: "Criação e gestão de orçamentos e propostas comerciais.", path: "/orcamentos" },
   relatorios: { label: "Relatórios", description: "Exportações e análises da escola.", path: "/relatorios" },
   timesheet: { label: "Timesheet", description: "Controlo de horas dos funcionários.", path: "/timesheet" },
@@ -56,6 +60,39 @@ export const moduleMeta: Record<ModuleKey, { label: string; description: string;
 };
 
 export type PlanType = "Essencial" | "Pro" | "Enterprise";
+
+/** Agrupamento de UI na página Módulos (espelha clusters do menu). */
+export type ModuleDomain = "academico" | "operacoes" | "financeiro" | "servicos";
+
+export const moduleDomain: Record<ModuleKey, ModuleDomain> = {
+  professores: "academico",
+  alunos: "academico",
+  matriculas: "academico",
+  cursos: "academico",
+  turmas: "academico",
+  disciplinas: "academico",
+  educadores: "academico",
+  presencas: "academico",
+  horario: "academico",
+  avaliacoes: "academico",
+  notas: "academico",
+  eventos: "operacoes",
+  extracurriculares: "operacoes",
+  pedidos: "operacoes",
+  timesheet: "operacoes",
+  documentos: "operacoes",
+  propinas: "financeiro",
+  cobrancas: "financeiro",
+  documentos_fiscais: "financeiro",
+  financas: "financeiro",
+  orcamentos: "financeiro",
+  relatorios: "financeiro",
+  transportes: "servicos",
+  refeicoes: "servicos",
+  material: "servicos",
+};
+
+export const moduleDomainOrder: ModuleDomain[] = ["academico", "operacoes", "financeiro", "servicos"];
 
 export const modulePlan: Record<ModuleKey, PlanType> = {
   professores: "Essencial",
@@ -71,6 +108,8 @@ export const modulePlan: Record<ModuleKey, PlanType> = {
   notas: "Essencial",
   eventos: "Essencial",
   propinas: "Essencial",
+  cobrancas: "Essencial",
+  documentos_fiscais: "Essencial",
   financas: "Essencial",
   orcamentos: "Pro",
   relatorios: "Essencial",

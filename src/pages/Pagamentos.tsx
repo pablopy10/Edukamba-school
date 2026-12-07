@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,8 @@ import {
   Loader2, Plus, Pencil, Trash2, PlayCircle, Bell, Search, CheckCircle2, XCircle, Eye, FileText, Upload, Bus,
   GraduationCap, FileDown, Utensils, CalendarDays, MoreVertical, Ban, Receipt, ExternalLink,
 } from "lucide-react";
+import { FinanceiroModuleChargesBanner } from "@/components/finance/FinanceiroModuleChargesBanner";
+import { canOpenFinanceiroPage } from "@/lib/staffNavAccess";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -342,6 +344,7 @@ function chunkBySize<T>(items: readonly T[], size: number): T[][] {
 }
 
 export type PagamentosFinancePageMode =
+  | "all"
   | "tuition"
   | "activityCharges"
   | "transportCharges"
@@ -349,8 +352,15 @@ export type PagamentosFinancePageMode =
   | "eventCharges"
   | "enrollmentCharges";
 
-/** `tuition` = página Propinas. Demais modos: listas de cobrança embutidas em Matrículas, Extracurricular, Transporte, Refeições ou Eventos. */
-export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosFinancePageMode }) {
+/** `tuition` = página Propinas. `all` = hub Financeiro. Demais modos: listas embutidas nos módulos de produto. */
+export function PagamentosFinanceHub({
+  financePage,
+  hidePageChrome = false,
+}: {
+  financePage: PagamentosFinancePageMode;
+  /** Esconde título/subtítulo da página (hub Financeiro ou banner do módulo). */
+  hidePageChrome?: boolean;
+}) {
   const { t: tPages } = useTranslation("pages");
   const { t: tCommon, i18n } = useTranslation("common");
 
@@ -384,6 +394,7 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
     [tPages],
   );
 
+  const allChargesMode = financePage === "all";
   const tuitionOnly = financePage === "tuition";
   const activityChargesOnly = financePage === "activityCharges";
   const transportChargesOnly = financePage === "transportCharges";
@@ -396,6 +407,13 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
     mealChargesOnly ||
     eventChargesOnly ||
     enrollmentChargesOnly;
+  const showTuitionFees = tuitionOnly || allChargesMode;
+  const showActivityFees = activityChargesOnly || allChargesMode;
+  const showTransportFees = transportChargesOnly || allChargesMode;
+  const showMealFees = mealChargesOnly || allChargesMode;
+  const showEventFees = eventChargesOnly || allChargesMode;
+  const showEnrollmentFees = enrollmentChargesOnly || allChargesMode;
+  const showTuitionRules = tuitionOnly && !hidePageChrome;
 
   const embeddedVariantKey = activityChargesOnly
     ? "activity"
@@ -428,6 +446,8 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
   );
   const { isParent, childIds, classroomIds: parentClassroomIds, loading: parentLoading } = useParentChildren();
   const { selectedYearId: globalAcademicYearId } = useAcademicYear();
+  const [searchParams] = useSearchParams();
+  const [tuitionTab, setTuitionTab] = useState<"fees" | "rules">("fees");
   const [years, setYears] = useState<AcademicYear[]>([]);
   const [activeYearId, setActiveYearId] = useState<string | null>(null);
   const [rules, setRules] = useState<FeeRule[]>([]);
@@ -463,7 +483,7 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
 
   const [allFees, setAllFees] = useState<FeeListRow[]>([]);
   const [feeFilter, setFeeFilter] = useState<"all" | "paid" | "pending" | "overdue">("all");
-  const [feeYearFilter, setFeeYearFilter] = useState<string>("all");
+  const [feeYearFilter, setFeeYearFilter] = useState<string>(() => globalAcademicYearId || "all");
   const [feeClassroomFilter, setFeeClassroomFilter] = useState<string>("all");
   const [feeSearch, setFeeSearch] = useState("");
   const [remindingFeeId, setRemindingFeeId] = useState<string | null>(null);
@@ -1067,7 +1087,7 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
     setActiveYearId(active?.id ?? null);
     setGenerateYearId(active?.id ?? "");
 
-    if (tuitionOnly) {
+    if (showTuitionRules) {
       const rRes = await supabase
         .from("fee_rules")
         .select("*, fee_rule_classrooms(classroom_id), fee_rule_students(student_id)")
@@ -1075,8 +1095,6 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
         .order("created_at", { ascending: false });
       if (rRes.error) toast({ title: "Erro a carregar regras", description: rRes.error.message, variant: "destructive" });
       setRules((rRes.data ?? []) as FeeRule[]);
-    } else if (chargesEmbeddedOnly) {
-      setRules([]);
     } else {
       setRules([]);
     }
@@ -1112,9 +1130,97 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
     const restrictChargeQueriesToStudents =
       isParent || (role === "TEACHER" && chargesEmbeddedOnly);
 
-    /** Propinas (lista + comprovativos) vs outras cobranças são páginas distintas: evita cargas duplicadas. */
+    /** Propinas (lista + comprovativos) vs outras cobranças: no modo `all` carrega tudo; senão só o tipo da página. */
     if (scopedStudentIds.length > 0) {
-      if (tuitionOnly) {
+      if (allChargesMode) {
+        const actSelect =
+          "id, amount_due, due_date, is_paid, month_index, student_id, activity_id, enrollment_id, academic_year_id, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), activity:extracurricular_activities(id, name, category)";
+        const trSelect =
+          "id, amount_due, due_date, is_paid, month_index, student_id, route_id, enrollment_id, academic_year_id, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), route:transport_routes(id, name)";
+        const meSelect =
+          "id, amount_due, due_date, is_paid, month_index, student_id, meal_program_id, enrollment_id, academic_year_id, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), meal_program:meal_programs(id, name)";
+        const evSelect =
+          "id, amount_due, due_date, is_paid, month_index, student_id, event_id, academic_year_id, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), event:events(id, title, event_date)";
+        const enSelect =
+          "id, amount_due, due_date, is_paid, fee_type, student_id, enrollment_id, academic_year_id, invoice_id, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), academic_year:academic_years(id, label)";
+
+        const [
+          { data: feesData },
+          { data: actFees },
+          { data: actsList },
+          { data: trFees },
+          { data: rtsList },
+          { data: meFees },
+          { data: progs },
+          { data: evFees },
+          { data: evtsList },
+          { data: enFees },
+        ] = await Promise.all([
+          supabase
+            .from("student_fees")
+            .select("id, amount_due, due_date, is_paid, month_index, student_id, academic_year_id, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name))")
+            .in("student_id", scopedStudentIds)
+            .order("due_date", { ascending: true }),
+          supabase.from("activity_fees").select(actSelect).eq("school_id", sId).order("due_date", { ascending: true }),
+          supabase.from("extracurricular_activities").select("id, name").eq("school_id", sId).order("name"),
+          supabase.from("transport_fees").select(trSelect).eq("school_id", sId).order("due_date", { ascending: true }),
+          supabase.from("transport_routes").select("id, name").eq("school_id", sId).order("name"),
+          supabase.from("meal_fees").select(meSelect).eq("school_id", sId).order("due_date", { ascending: true }),
+          supabase.from("meal_programs").select("id, name").eq("school_id", sId).order("name"),
+          supabase.from("event_fees").select(evSelect).eq("school_id", sId).order("due_date", { ascending: true }),
+          supabase.from("events").select("id, title").eq("school_id", sId).order("event_date", { ascending: false }),
+          supabase.from("enrollment_fees").select(enSelect).eq("school_id", sId).order("due_date", { ascending: true }),
+        ]);
+
+        setAllFees((feesData ?? []) as unknown as FeeListRow[]);
+        setAllActivityFees((actFees ?? []) as unknown as ActivityFeeRow[]);
+        setActivitiesList((actsList ?? []) as Array<{ id: string; name: string }>);
+        setAllTransportFees((trFees ?? []) as unknown as TransportFeeRow[]);
+        setRoutesList((rtsList ?? []) as Array<{ id: string; name: string }>);
+        setAllMealFees((meFees ?? []) as unknown as MealFeeRow[]);
+        setMealProgramsList((progs ?? []) as Array<{ id: string; name: string }>);
+        setAllEventFees((evFees ?? []) as unknown as EventFeeRow[]);
+        setEventsList((evtsList ?? []) as Array<{ id: string; title: string }>);
+        setAllEnrollmentFees((enFees ?? []) as unknown as EnrollmentFeeRow[]);
+
+        const feeIds = (feesData ?? []).map((f) => f.id);
+        const actFeeIds = (actFees ?? []).map((f: { id: string }) => f.id);
+        const trFeeIds = (trFees ?? []).map((f: { id: string }) => f.id);
+        const meFeeIds = (meFees ?? []).map((f: { id: string }) => f.id);
+        const evFeeIds = (evFees ?? []).map((f: { id: string }) => f.id);
+        const enFeeIds = (enFees ?? []).map((f: { id: string }) => f.id);
+
+        const paySelect =
+          "id, student_fee_id, activity_fee_id, transport_fee_id, enrollment_fee_id, meal_fee_id, event_fee_id, amount_paid, method, status, proof_url, payment_date, notes, rejection_reason, submitted_by, invoice_id, has_credit_note, credit_note_id, credit_note_number, credited_amount, credited_at";
+
+        const [tuitionPays, actPays, trPays, mePays, evPays, enPays] = await Promise.all([
+          feeIds.length
+            ? supabase.from("payments").select(paySelect).in("student_fee_id", feeIds).order("payment_date", { ascending: false })
+            : Promise.resolve({ data: [] as PaymentListRow[] }),
+          actFeeIds.length
+            ? supabase.from("payments").select(paySelect).in("activity_fee_id", actFeeIds).order("payment_date", { ascending: false })
+            : Promise.resolve({ data: [] as PaymentListRow[] }),
+          trFeeIds.length
+            ? supabase.from("payments").select(paySelect).in("transport_fee_id", trFeeIds).order("payment_date", { ascending: false })
+            : Promise.resolve({ data: [] as PaymentListRow[] }),
+          meFeeIds.length
+            ? supabase.from("payments").select(paySelect).in("meal_fee_id", meFeeIds).order("payment_date", { ascending: false })
+            : Promise.resolve({ data: [] as PaymentListRow[] }),
+          evFeeIds.length
+            ? supabase.from("payments").select(paySelect).in("event_fee_id", evFeeIds).order("payment_date", { ascending: false })
+            : Promise.resolve({ data: [] as PaymentListRow[] }),
+          enFeeIds.length
+            ? supabase.from("payments").select(paySelect).in("enrollment_fee_id", enFeeIds).order("payment_date", { ascending: false })
+            : Promise.resolve({ data: [] as PaymentListRow[] }),
+        ]);
+
+        setPayments((tuitionPays.data ?? []) as PaymentListRow[]);
+        setActivityPayments((actPays.data ?? []) as PaymentListRow[]);
+        setTransportPayments((trPays.data ?? []) as PaymentListRow[]);
+        setMealPayments((mePays.data ?? []) as PaymentListRow[]);
+        setEventPayments((evPays.data ?? []) as PaymentListRow[]);
+        setEnrollmentPayments((enPays.data ?? []) as PaymentListRow[]);
+      } else if (tuitionOnly) {
         const { data: feesData } = await supabase
           .from("student_fees")
           .select("id, amount_due, due_date, is_paid, month_index, student_id, academic_year_id, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name))")
@@ -1398,6 +1504,14 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
   useEffect(() => {
     if (!globalAcademicYearId) return;
     setFeeYearFilter(globalAcademicYearId);
+    if (allChargesMode) {
+      setActYearFilter(globalAcademicYearId);
+      setTrYearFilter(globalAcademicYearId);
+      setMeYearFilter(globalAcademicYearId);
+      setEvYearFilter(globalAcademicYearId);
+      setEnYearFilter(globalAcademicYearId);
+      return;
+    }
     if (tuitionOnly) return;
     if (activityChargesOnly) {
       setActYearFilter(globalAcademicYearId);
@@ -1419,7 +1533,18 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
       setEnYearFilter(globalAcademicYearId);
       return;
     }
-  }, [globalAcademicYearId, tuitionOnly, activityChargesOnly, transportChargesOnly, mealChargesOnly, eventChargesOnly, enrollmentChargesOnly]);
+  }, [globalAcademicYearId, allChargesMode, tuitionOnly, activityChargesOnly, transportChargesOnly, mealChargesOnly, eventChargesOnly, enrollmentChargesOnly]);
+
+  useEffect(() => {
+    if (!tuitionOnly) return;
+    const tab = (searchParams.get("tab") || "").toLowerCase();
+    if ((tab === "rules" || tab === "regras") && showTuitionRules && !isParent) setTuitionTab("rules");
+    else if (tab === "fees" || tab === "propinas" || tab === "cobrancas" || tab === "pagamentos") setTuitionTab("fees");
+  }, [searchParams, tuitionOnly, showTuitionRules, isParent]);
+
+  useEffect(() => {
+    if (tuitionOnly && (isParent || !showTuitionRules) && tuitionTab === "rules") setTuitionTab("fees");
+  }, [tuitionOnly, isParent, showTuitionRules, tuitionTab]);
 
   // Lock classroom filter to parent's child classroom
   useEffect(() => {
@@ -3543,33 +3668,15 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
       let invId: string | null = null;
       let docNum: string | null = null;
 
-      // 1. Edge Function RSA-SHA1 + RPC atómica
+      // 1. Edge Function RSA-SHA1 + RPC atómica (assinatura AGT real)
       const signed = await invokeIssueFiscalDocumentForPayment(payId, { doc_type: "FT" });
       if (signed.ok && signed.invoice_id) {
         invId = signed.invoice_id;
         docNum = signed.document_number ?? "FT";
       }
 
-      // 2. Fallback: RPC transacional PostgreSQL validate_and_invoice_payment
-      let rpcErr: { message: string } | null = null;
-      if (!invId) {
-        const rpcRes = await supabase.rpc("validate_and_invoice_payment", {
-          _payment_id: payId,
-          _admin_user_id: userId,
-          _doc_type: "FT",
-          _channels: ["EMAIL"],
-        });
-        rpcErr = rpcRes.error;
-        if (!rpcRes.error && rpcRes.data) {
-          const row = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
-          if (row?.invoice_id) {
-            invId = row.invoice_id;
-            docNum = row.document_number;
-          }
-        }
-      }
-
-      // 3. Fallback: emissão directa no cliente
+      // 2. Fallback: emissão directa no cliente (também assina RSA-SHA1).
+      // Não usar validate_and_invoice_payment — gera hash falso e descrição "Propina" para matrículas.
       if (!invId) {
         const fallbackRes = await emitFiscalInvoiceDirect(payId);
         if (fallbackRes.ok && fallbackRes.invoice_id) {
@@ -3579,7 +3686,6 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
           throw new Error(
             signed.error ||
               fallbackRes.message ||
-              rpcErr?.message ||
               "Não foi possível emitir a fatura fiscal.",
           );
         }
@@ -3782,7 +3888,7 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
             ) : (
               <>
                 <FileText className="h-3 w-3 shrink-0" />
-                <span>Emitir FT</span>
+                <span>{tuitionT("emit_invoice_button")}</span>
               </>
             )}
           </Button>
@@ -3796,17 +3902,35 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
   if (parentLoading || (chargesEmbeddedOnly && role === "TEACHER" && homeroomStudentsLoading))
     return <PageLoadingSkeleton />;
 
+  const defaultChargesTab = allChargesMode || tuitionOnly
+    ? "fees"
+    : enrollmentChargesOnly
+      ? "enrollment-fees"
+      : activityChargesOnly
+        ? "activity-fees"
+        : transportChargesOnly
+          ? "transport-fees"
+          : eventChargesOnly
+            ? "event-fees"
+            : "meal-fees";
+
+  const generateYearLabel =
+    years.find((y) => y.id === (globalAcademicYearId || activeYearId || generateYearId))?.label?.trim() || null;
+
   return (
     <>
       <div className="flex flex-col gap-6">
+        {!hidePageChrome && (
         <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
           <div>
             <h1 className="text-2xl font-bold tracking-tight">
               {tuitionOnly
                 ? tuitionT("page_title")
-                : embeddedVariantKey
-                  ? embeddedT(`${embeddedVariantKey}_title`)
-                  : "Pagamentos"}
+                : allChargesMode
+                  ? "Cobranças"
+                  : embeddedVariantKey
+                    ? embeddedT(`${embeddedVariantKey}_title`)
+                    : "Pagamentos"}
             </h1>
             <p className="text-sm text-muted-foreground">
               {tuitionOnly
@@ -3815,17 +3939,22 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
                     ? tuitionT("subtitle_parent_attachment")
                     : tuitionT("subtitle_parent_in_person")
                   : tuitionT("subtitle_staff")
-                : embeddedVariantKey
-                  ? isParent
-                    ? embeddedT(`${embeddedVariantKey}_subtitle_parent`)
-                    : embeddedT(`${embeddedVariantKey}_subtitle_staff`)
-                  : ""}
+                : allChargesMode
+                  ? "Todas as cobranças da escola num só sítio."
+                  : embeddedVariantKey
+                    ? isParent
+                      ? embeddedT(`${embeddedVariantKey}_subtitle_parent`)
+                      : embeddedT(`${embeddedVariantKey}_subtitle_staff`)
+                    : ""}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {tuitionOnly && !isParent && (
+            {showTuitionRules && !isParent && (
               <Button onClick={() => setGenerateOpen(true)} className="gap-2">
-                <PlayCircle className="h-4 w-4" /> {tuitionT("generate_year_button")}
+                <PlayCircle className="h-4 w-4" />{" "}
+                {generateYearLabel
+                  ? tuitionT("generate_year_button_with_year", { year: generateYearLabel })
+                  : tuitionT("generate_year_button")}
               </Button>
             )}
             {isParent && (
@@ -3838,12 +3967,27 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
             )}
           </div>
         </div>
+        )}
 
-        <Tabs defaultValue={tuitionOnly ? "fees" : enrollmentChargesOnly ? "enrollment-fees" : activityChargesOnly ? "activity-fees" : transportChargesOnly ? "transport-fees" : eventChargesOnly ? "event-fees" : "meal-fees"} className="w-full">
-          <TabsList className={chargesEmbeddedOnly ? "sr-only" : undefined}>
-            {tuitionOnly ? (
+        <Tabs
+          value={tuitionOnly ? tuitionTab : undefined}
+          defaultValue={tuitionOnly ? undefined : defaultChargesTab}
+          onValueChange={tuitionOnly ? (v) => setTuitionTab(v as "fees" | "rules") : undefined}
+          className="w-full"
+        >
+          <TabsList className={chargesEmbeddedOnly && !allChargesMode ? "sr-only" : undefined}>
+            {allChargesMode ? (
               <>
-                {!isParent && <TabsTrigger value="rules">{tuitionT("tab_rules")}</TabsTrigger>}
+                <TabsTrigger value="fees">Propinas</TabsTrigger>
+                <TabsTrigger value="enrollment-fees">Matrículas</TabsTrigger>
+                <TabsTrigger value="activity-fees">Extracurriculares</TabsTrigger>
+                <TabsTrigger value="transport-fees">Transporte</TabsTrigger>
+                <TabsTrigger value="meal-fees">Refeições</TabsTrigger>
+                <TabsTrigger value="event-fees">Eventos</TabsTrigger>
+              </>
+            ) : tuitionOnly ? (
+              <>
+                {showTuitionRules && !isParent && <TabsTrigger value="rules">{tuitionT("tab_rules")}</TabsTrigger>}
                 <TabsTrigger value="fees">{tuitionT("tab_fees")}</TabsTrigger>
               </>
             ) : (
@@ -3857,10 +4001,13 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
             )}
           </TabsList>
 
-          {tuitionOnly && (
+          {showTuitionFees && (
           <>
           {/* FEES TAB */}
           <TabsContent value="fees" className="space-y-4">
+            {tuitionOnly && canOpenFinanceiroPage(role) && (
+              <FinanceiroModuleChargesBanner financePage="tuition" />
+            )}
             {!isParent && (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <Card>
@@ -4071,7 +4218,29 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
                 {loading ? (
                   <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
                 ) : filteredFees.length === 0 ? (
-                  <p className="text-center py-10 text-muted-foreground">{tuitionT("no_fees_to_show")}</p>
+                  <div className="flex flex-col items-center gap-3 py-10 text-center">
+                    <p className="text-muted-foreground">
+                      {tuitionOnly && !isParent
+                        ? rules.length === 0
+                          ? tuitionT("empty_fees_hint_no_rules")
+                          : tuitionT("empty_fees_hint_has_rules")
+                        : tuitionT("no_fees_to_show")}
+                    </p>
+                    {tuitionOnly && !isParent && showTuitionRules && (
+                      rules.length === 0 ? (
+                        <Button size="sm" className="gap-2" onClick={() => setTuitionTab("rules")}>
+                          <Plus className="h-4 w-4" /> {tuitionT("empty_fees_cta_create_rule")}
+                        </Button>
+                      ) : (
+                        <Button size="sm" className="gap-2" onClick={() => setGenerateOpen(true)}>
+                          <PlayCircle className="h-4 w-4" />{" "}
+                          {generateYearLabel
+                            ? tuitionT("generate_year_button_with_year", { year: generateYearLabel })
+                            : tuitionT("empty_fees_cta_generate")}
+                        </Button>
+                      )
+                    )}
+                  </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
@@ -4107,7 +4276,7 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
                           <th className="py-2 px-2">{tuitionT("col_due")}</th>
                           <th className="py-2 px-2">{tuitionT("col_value")}</th>
                           <th className="py-2 px-2">{tuitionT("col_status")}</th>
-                          <th className="py-2 px-2 text-center min-w-[100px]" title="FACTURA‑RECIBO AGT">
+                          <th className="py-2 px-2 text-center min-w-[100px]" title={tuitionT("col_ft_title")}>
                             {tuitionT("col_ft_abbr")}
                           </th>
                           <th className="py-2 px-2 text-right">{tuitionT("col_action_right")}</th>
@@ -4224,9 +4393,22 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
                                     <FileText className="h-3.5 w-3.5" /> {embeddedT("view_details")}
                                   </Button>
                                   {!isParent && (
-                                    <Button size="sm" variant="outline" className="gap-1" onClick={() => openStatusChangeForFee(f, pay)}>
-                                      <Pencil className="h-3.5 w-3.5" /> {embeddedT("change_status")}
-                                    </Button>
+                                    <DropdownMenu>
+                                      <DropdownMenuTrigger asChild>
+                                        <Button size="sm" variant="outline" className="h-8 w-8 p-0" aria-label={embeddedT("change_status")}>
+                                          <MoreVertical className="h-3.5 w-3.5" />
+                                        </Button>
+                                      </DropdownMenuTrigger>
+                                      <DropdownMenuContent align="end" className="w-48">
+                                        <DropdownMenuItem
+                                          className="gap-2 cursor-pointer"
+                                          onClick={() => openStatusChangeForFee(f, pay)}
+                                        >
+                                          <Pencil className="h-3.5 w-3.5" />
+                                          {embeddedT("change_status")}
+                                        </DropdownMenuItem>
+                                      </DropdownMenuContent>
+                                    </DropdownMenu>
                                   )}
                                 </div>
                               </td>
@@ -4248,7 +4430,7 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
           </>
           )}
 
-          {activityChargesOnly && (
+          {showActivityFees && (
           <>
           {/* ACTIVITY FEES TAB (extracurriculares) */}
           <TabsContent value="activity-fees" className="space-y-4">
@@ -4616,7 +4798,7 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
           </>
           )}
 
-          {transportChargesOnly && (
+          {showTransportFees && (
           <>
           {/* TRANSPORT FEES TAB */}
           <TabsContent value="transport-fees" className="space-y-4">
@@ -4984,7 +5166,7 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
           </>
           )}
 
-          {mealChargesOnly && (
+          {showMealFees && (
           <>
           {/* MEAL FEES TAB */}
           <TabsContent value="meal-fees" className="space-y-4">
@@ -5352,7 +5534,7 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
           </>
           )}
 
-          {eventChargesOnly && (
+          {showEventFees && (
           <>
           {/* EVENT FEES TAB */}
           <TabsContent value="event-fees" className="space-y-4">
@@ -5727,7 +5909,7 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
           </>
           )}
 
-          {enrollmentChargesOnly && (
+          {showEnrollmentFees && (
           <>
           {/* ENROLLMENT FEES TAB */}
           <TabsContent value="enrollment-fees" className="space-y-4">
@@ -6092,7 +6274,7 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
           )}
 
           {/* RULES TAB */}
-          {tuitionOnly && !isParent && (
+          {showTuitionRules && !isParent && (
           <TabsContent value="rules" className="space-y-4">
             <Card className="border-border/80 shadow-card">
               <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -6110,7 +6292,12 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
                 {loading ? (
                   <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
                 ) : rules.length === 0 ? (
-                  <p className="text-center py-10 text-muted-foreground">{tuitionT("no_rules")}</p>
+                  <div className="flex flex-col items-center gap-3 py-10 text-center">
+                    <p className="text-muted-foreground">{tuitionT("no_rules")}</p>
+                    <Button size="sm" className="gap-2" onClick={openNewRule}>
+                      <Plus className="h-4 w-4" /> {tuitionT("new_rule")}
+                    </Button>
+                  </div>
                 ) : (
                   <div className="overflow-x-auto rounded-xl border border-border bg-muted/20">
                     <table className="w-full text-sm">
@@ -6177,7 +6364,7 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
         </Tabs>
       </div>
 
-      {tuitionOnly && (
+      {showTuitionRules && (
       <>
       {/* RULE DIALOG */}
       <Dialog open={ruleDialog} onOpenChange={setRuleDialog}>
@@ -6534,7 +6721,7 @@ export function PagamentosFinanceHub({ financePage }: { financePage: PagamentosF
       </>
       )}
 
-      {tuitionOnly && (
+      {showTuitionRules && (
       <>
       {/* GENERATE DIALOG */}
       <Dialog open={generateOpen} onOpenChange={setGenerateOpen}>

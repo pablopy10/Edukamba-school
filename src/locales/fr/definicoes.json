@@ -316,8 +316,16 @@
       "desc": "Activités hors programme officiel.",
       "label": "L’extrascolaire"
     },
+    "cobrancas": {
+      "desc": "Hub des frais par origine (scolarité, inscriptions, transport, repas, etc.).",
+      "label": "Frais"
+    },
+    "documentos_fiscais": {
+      "desc": "Factures, reçus et documents fiscaux AGT.",
+      "label": "Documents fiscaux"
+    },
     "financas": {
-      "desc": "Dépenses, recettes et indicateurs de rentabilité.",
+      "desc": "Dépenses, recettes et vue financière générale.",
       "label": "Finances"
     },
     "horario": {

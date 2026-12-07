@@ -26,6 +26,8 @@ export const PERMISSION_ROUTE_ORDER: readonly AppRouteModuleKey[] = [
   "notas",
   "eventos",
   "propinas",
+  "cobrancas",
+  "documentos_fiscais",
   "extracurriculares",
   "transportes",
   "refeicoes",
@@ -93,6 +95,8 @@ export function getDefaultRoleModulePermission(
       mod === "modulos" ||
       mod === "definicoes" ||
       mod === "financas" ||
+      mod === "cobrancas" ||
+      mod === "documentos_fiscais" ||
       mod === "transportes" ||
       mod === "timesheet" ||
       mod === "educadores"
@@ -104,7 +108,16 @@ export function getDefaultRoleModulePermission(
   }
 
   if (role === "TREASURER") {
-    if (mod === "propinas" || mod === "financas" || mod === "transportes" || mod === "refeicoes") return RW();
+    if (
+      mod === "propinas" ||
+      mod === "financas" ||
+      mod === "cobrancas" ||
+      mod === "documentos_fiscais" ||
+      mod === "orcamentos" ||
+      mod === "transportes" ||
+      mod === "refeicoes"
+    )
+      return RW();
     if (mod === "alunos" || mod === "matriculas" || mod === "material") return R();
     if (mod === "notas" || mod === "avaliacoes") return N();
     return N();
@@ -113,7 +126,15 @@ export function getDefaultRoleModulePermission(
   if (role === "STOCK_MANAGER" || role === "LIBRARIAN") {
     if (mod === "material") return RW();
     if (mod === "alunos" || mod === "professores") return R();
-    if (mod === "financas" || mod === "notas" || mod === "turmas" || mod === "avaliacoes") return N();
+    if (
+      mod === "financas" ||
+      mod === "cobrancas" ||
+      mod === "documentos_fiscais" ||
+      mod === "notas" ||
+      mod === "turmas" ||
+      mod === "avaliacoes"
+    )
+      return N();
     return N();
   }
 
@@ -121,7 +142,15 @@ export function getDefaultRoleModulePermission(
     if (mod === "horario" || mod === "eventos" || mod === "professores") return R();
     if (mod === "alunos") return R();
     if (mod === "pedidos") return RW();
-    if (mod === "propinas" || mod === "financas" || mod === "matriculas" || mod === "notas" || mod === "avaliacoes")
+    if (
+      mod === "propinas" ||
+      mod === "financas" ||
+      mod === "cobrancas" ||
+      mod === "documentos_fiscais" ||
+      mod === "matriculas" ||
+      mod === "notas" ||
+      mod === "avaliacoes"
+    )
       return N();
     return N();
   }
@@ -133,7 +162,7 @@ export function getDefaultRoleModulePermission(
 
   if (role === "PARENT" || role === "STUDENT") {
     return {
-      can_read: ["alunos", "eventos", "avaliacoes", "propinas", "documentos"].includes(mod),
+      can_read: ["alunos", "eventos", "avaliacoes", "propinas", "documentos", "cobrancas", "documentos_fiscais"].includes(mod),
       can_write: false,
       can_delete: false,
     };

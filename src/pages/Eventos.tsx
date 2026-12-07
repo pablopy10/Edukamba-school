@@ -39,8 +39,11 @@ import { useParentChildren } from "@/hooks/useParentChildren";
 import { DomainChargeRulesPanel } from "@/components/finance/DomainChargeRulesPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
+import { FinanceiroModuleChargesBanner } from "@/components/finance/FinanceiroModuleChargesBanner";
 import { PagamentosFinanceHub } from "@/pages/Pagamentos";
 import { ModuleAuthorizationsPanel } from "@/components/authorizations/ModuleAuthorizationsPanel";
+import { canOpenFinanceiroPage } from "@/lib/staffNavAccess";
+import type { UserRole } from "@/hooks/useUserRole";
 import { EventStaffAttendanceRoster } from "@/components/eventos/EventStaffAttendanceRoster";
 import type { StaffRosterStudent } from "@/components/eventos/EventStaffAttendanceRoster";
 import { EventProfileAudienceRoster, type ProfileRsvpRow } from "@/components/eventos/EventProfileAudienceRoster";
@@ -754,7 +757,10 @@ const Eventos = () => {
           </TabsContent>
         )}
         <TabsContent value="pagamentos" className="mt-0 space-y-0 focus-visible:outline-none">
-          <PagamentosFinanceHub financePage="eventCharges" />
+          {canOpenFinanceiroPage(role as UserRole) && (
+            <FinanceiroModuleChargesBanner financePage="eventCharges" />
+          )}
+          <PagamentosFinanceHub financePage="eventCharges" hidePageChrome />
         </TabsContent>
         <TabsContent value="autorizacoes" className="mt-0 space-y-0 focus-visible:outline-none">
           <ModuleAuthorizationsPanel

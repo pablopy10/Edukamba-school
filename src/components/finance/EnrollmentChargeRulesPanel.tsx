@@ -345,10 +345,9 @@ export function EnrollmentChargeRulesPanel({ schoolId, role }: Props) {
           <div>
             <CardTitle>Regras de cobrança</CardTitle>
             <CardDescription>
-              Taxa única quando a matrícula fica <strong>Confirmada</strong>: valores para primeira matrícula e para
-              renovação, prazo em dias após activação da matrícula, e público-alvo por ano letivo. Se não existir regra
-              aplicável ao aluno, usam‑se os valores globais definidos nas definições da escola (&quot;Propinas /
-              valores de matrícula&quot;).
+              <strong>Definições → Académico</strong> define os valores por omissão da escola.
+              Aqui cria regras por ano letivo e alvo (todos, turmas ou alunos): primeira matrícula vs renovação
+              e prazo em dias após a matrícula ficar <strong>Confirmada</strong>. Sem regra aplicável, usam-se os defaults.
             </CardDescription>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">

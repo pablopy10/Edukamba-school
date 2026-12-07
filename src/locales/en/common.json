@@ -27,6 +27,8 @@
     "requests": "Requests",
     "materials": "Resources",
     "documents": "Documents",
+    "charges": "Charges",
+    "fiscal_documents": "Fiscal documents",
     "finance": "Finance",
     "quotes": "Quotes",
     "reports": "Reports",

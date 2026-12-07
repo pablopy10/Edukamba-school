@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { toast } from "@/hooks/use-toast";
+import { ToastAction } from "@/components/ui/toast";
 import { Loader2, Receipt } from "lucide-react";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { useParentChildren } from "@/hooks/useParentChildren";
@@ -43,6 +44,8 @@ interface Props {
   years: YearOpt[];
   enrollment?: EnrollmentRow | null;
   onSaved: () => void;
+  /** Após gerar cobrança/documento fiscal, atalho para a aba Cobranças. */
+  onViewCharges?: () => void;
   schoolId?: string | null;
 }
 
@@ -54,6 +57,7 @@ export const EnrollmentFormDialog = ({
   years,
   enrollment,
   onSaved,
+  onViewCharges,
   schoolId,
 }: Props) => {
   const { t } = useTranslation("pages");
@@ -485,15 +489,33 @@ export const EnrollmentFormDialog = ({
               title: "Matrícula criada com aviso fiscal",
               description: billingRes.result.message || "Erro ao emitir documento fiscal.",
               variant: "destructive",
+              action: onViewCharges ? (
+                <ToastAction altText={t("matriculas.toast_view_charge")} onClick={onViewCharges}>
+                  {t("matriculas.toast_view_charge")}
+                </ToastAction>
+              ) : undefined,
             });
           } else if (billingRes && billingRes.result.ok) {
             const docLabel = billingRes.type === "FR" ? "Fatura-Recibo" : "Fatura";
             toast({
               title: t("matriculas.form.toast_created_student_enrollment"),
               description: `${docLabel} ${billingRes.result.documentNumber} emitida e enviada por email.`,
+              action: onViewCharges ? (
+                <ToastAction altText={t("matriculas.toast_view_charge")} onClick={onViewCharges}>
+                  {t("matriculas.toast_view_charge")}
+                </ToastAction>
+              ) : undefined,
             });
           } else {
-            toast({ title: t("matriculas.form.toast_created_student_enrollment") });
+            toast({
+              title: t("matriculas.form.toast_created_student_enrollment"),
+              description: t("matriculas.toast_view_charge_desc"),
+              action: onViewCharges ? (
+                <ToastAction altText={t("matriculas.toast_view_charge")} onClick={onViewCharges}>
+                  {t("matriculas.toast_view_charge")}
+                </ToastAction>
+              ) : undefined,
+            });
           }
         } else {
           toast({ title: t("matriculas.form.toast_created_student_enrollment") });
@@ -596,15 +618,33 @@ export const EnrollmentFormDialog = ({
               title: "Renovação criada com aviso fiscal",
               description: billingRes.result.message || "Erro ao emitir documento fiscal.",
               variant: "destructive",
+              action: onViewCharges ? (
+                <ToastAction altText={t("matriculas.toast_view_charge")} onClick={onViewCharges}>
+                  {t("matriculas.toast_view_charge")}
+                </ToastAction>
+              ) : undefined,
             });
           } else if (billingRes && billingRes.result.ok) {
             const docLabel = billingRes.type === "FR" ? "Fatura-Recibo" : "Fatura";
             toast({
               title: t("matriculas.form.toast_renewed"),
               description: `${docLabel} ${billingRes.result.documentNumber} emitida e enviada por email.`,
+              action: onViewCharges ? (
+                <ToastAction altText={t("matriculas.toast_view_charge")} onClick={onViewCharges}>
+                  {t("matriculas.toast_view_charge")}
+                </ToastAction>
+              ) : undefined,
             });
           } else {
-            toast({ title: t("matriculas.form.toast_renewed") });
+            toast({
+              title: t("matriculas.form.toast_renewed"),
+              description: t("matriculas.toast_view_charge_desc"),
+              action: onViewCharges ? (
+                <ToastAction altText={t("matriculas.toast_view_charge")} onClick={onViewCharges}>
+                  {t("matriculas.toast_view_charge")}
+                </ToastAction>
+              ) : undefined,
+            });
           }
         } else {
           toast({ title: t("matriculas.form.toast_renewed") });

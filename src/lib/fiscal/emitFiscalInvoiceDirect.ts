@@ -14,6 +14,7 @@ import {
 } from "./crypto/agtCrypto";
 import { buildAgtQrPayload } from "./qr/agtQrCode";
 import { buildInvoicePdf, resolveFiscalInvoicePdfInput } from "./invoicePdf";
+import { resolveEnrollmentLineDescription } from "./enrollmentLineDescription";
 import { uploadBlobToR2 } from "@/lib/r2/uploadFileToR2";
 
 // Chave RSA privada padrão (PKCS#8 RSA-SHA1) registada para a certificação do EduCamba
@@ -52,11 +53,66 @@ export async function emitFiscalInvoiceDirect(paymentId: string): Promise<Direct
   // 1. Verificar se fatura já foi gerada anteriormente
   const { data: existingInv } = await supabase
     .from("invoices")
-    .select("id, document_number, invoice_status, pdf_url")
+    .select(
+      "id, document_number, invoice_status, pdf_url, digital_signature_sha1_b64, hash_control, document_hash, enrollment_fee_id, line_description, school_id",
+    )
     .eq("payment_id", pid)
     .maybeSingle();
 
   if (existingInv?.id) {
+    const sig = existingInv.digital_signature_sha1_b64?.trim() || "";
+    const hc = existingInv.hash_control?.trim() || "";
+    const needsResign = !sig || hc.length < 4;
+    const looksLikePropinaOnEnrollment =
+      !!existingInv.enrollment_fee_id &&
+      /propina/i.test(existingInv.line_description || "");
+
+    // Faturas criadas pelo RPC legado: sem assinatura real e/ou descrição errada em matrículas
+    if (needsResign || looksLikePropinaOnEnrollment) {
+      try {
+        const { ensureInvoicesSignedForSaft } = await import("./ensureInvoicesSigned");
+        await ensureInvoicesSignedForSaft(existingInv.school_id);
+
+        if (looksLikePropinaOnEnrollment && existingInv.enrollment_fee_id) {
+          const en = await resolveEnrollmentLineDescription(existingInv.enrollment_fee_id);
+          const amountMatch = /:(\d[\d\s.,]*)(?::|$)/.exec(existingInv.line_description || "");
+          const amountPart = amountMatch?.[1]?.trim();
+          const encoded = amountPart
+            ? `${en.description}:${amountPart}:0_M11`
+            : `${en.description}:0:0_M11`;
+          await supabase
+            .from("invoices")
+            .update({ line_description: encoded })
+            .eq("id", existingInv.id);
+        }
+
+        // Regenerar PDF com descrição/hash correctos
+        const { data: fullInv } = await supabase.from("invoices").select("*").eq("id", existingInv.id).single();
+        if (fullInv) {
+          const fmtAOA = (n: number) =>
+            new Intl.NumberFormat("pt-AO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n || 0) +
+            " Kz";
+          const pdfInput = await resolveFiscalInvoicePdfInput(fullInv as Tables<"invoices">, fmtAOA);
+          const pdfDoc = buildInvoicePdf(pdfInput);
+          const pdfBlob = pdfDoc.output("blob");
+          const safeDocNum = String(existingInv.document_number || "FT").replace(/[\/\s]/g, "_");
+          const pdfUrl = await uploadBlobToR2(pdfBlob, `${safeDocNum}.pdf`, { prefix: "documents" });
+          if (pdfUrl) {
+            await supabase.from("invoices").update({ pdf_url: pdfUrl }).eq("id", existingInv.id);
+            return {
+              ok: true,
+              payment_id: pid,
+              invoice_id: existingInv.id,
+              document_number: existingInv.document_number,
+              pdf_url: pdfUrl,
+            };
+          }
+        }
+      } catch (repairErr) {
+        console.warn("[emitFiscalInvoiceDirect] Reparação de fatura legada falhou:", repairErr);
+      }
+    }
+
     return {
       ok: true,
       payment_id: pid,
@@ -126,7 +182,8 @@ export async function emitFiscalInvoiceDirect(paymentId: string): Promise<Direct
       .maybeSingle();
     studentId = feeRow?.student_id ?? studentId;
     feeStudent = (feeRow?.student as { id?: string; full_name?: string | null; parent_id?: string | null } | null) ?? null;
-    lineDescription = feeRow?.fee_type === "RENEWAL" ? "Renovação de matrícula" : "Taxa de matrícula";
+    const en = await resolveEnrollmentLineDescription(pay.enrollment_fee_id);
+    lineDescription = en.description;
   } else if (pay.meal_fee_id) {
     const { data: feeRow } = await supabase
       .from("meal_fees")
@@ -242,6 +299,7 @@ export async function emitFiscalInvoiceDirect(paymentId: string): Promise<Direct
       payment_id: pay.id,
       student_id: studentId,
       parent_profile_id: parentProfileId,
+      enrollment_fee_id: pay.enrollment_fee_id ?? null,
       series,
       doc_number: seq,
       document_number: documentNumberFull,
@@ -312,7 +370,7 @@ export async function emitFiscalInvoiceDirect(paymentId: string): Promise<Direct
     /* não bloqueante */
   }
 
-  // Vincular pagamento à fatura gerada
+  // Vincular pagamento e taxa de matrícula à fatura gerada
   try {
     await supabase
       .from("payments")
@@ -323,6 +381,17 @@ export async function emitFiscalInvoiceDirect(paymentId: string): Promise<Direct
       .eq("id", pid);
   } catch (linkErr) {
     console.warn("[emitFiscalInvoiceDirect] Erro ao associar invoice_id ao pagamento:", linkErr);
+  }
+
+  if (pay.enrollment_fee_id) {
+    try {
+      await supabase
+        .from("enrollment_fees")
+        .update({ invoice_id: inserted.id, is_paid: true })
+        .eq("id", pay.enrollment_fee_id);
+    } catch (enLinkErr) {
+      console.warn("[emitFiscalInvoiceDirect] Erro ao associar invoice_id à matrícula:", enLinkErr);
+    }
   }
 
   // 8. Gerar PDF e enviar para o Cloudflare R2 em segundo plano

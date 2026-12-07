@@ -322,13 +322,25 @@ async function academicYearFromTransportFee(transportFeeId: string): Promise<str
   return (data as { academic_year?: { label: string | null } | null } | null)?.academic_year?.label?.trim() ?? null;
 }
 
-async function academicYearFromEnrollmentFee(enrollmentFeeId: string): Promise<string | null> {
+async function enrollmentDetailFromFee(enrollmentFeeId: string): Promise<{
+  serviceDescription: string;
+  academicYearLabel: string | null;
+}> {
   const { data } = await supabase
     .from("enrollment_fees")
-    .select("academic_year:academic_years(label)")
+    .select("fee_type, academic_year:academic_years(label)")
     .eq("id", enrollmentFeeId)
     .maybeSingle();
-  return (data as { academic_year?: { label: string | null } | null } | null)?.academic_year?.label?.trim() ?? null;
+  const row = data as {
+    fee_type: string | null;
+    academic_year: { label: string | null } | null;
+  } | null;
+  const yLabel = row?.academic_year?.label?.trim() ?? null;
+  const base = row?.fee_type === "RENEWAL" ? "Renovação de matrícula" : "Taxa de matrícula";
+  return {
+    serviceDescription: yLabel ? `${base} - ${yLabel}` : base,
+    academicYearLabel: yLabel,
+  };
 }
 
 /** Carrega texto da linha, ano letivo opcional e metadados a partir das cobranças ligadas ao pagamento. */
@@ -344,19 +356,19 @@ async function deriveLineAndYear(args: {
   let lineDescription = args.invoice.line_description?.trim() || "Serviços educativos";
 
   try {
-    if (args.studentFeeId) {
+    // Matrícula tem prioridade sobre propina se ambos existirem no pagamento (dados legados)
+    if (args.enrollmentFeeId) {
+      const e = await enrollmentDetailFromFee(args.enrollmentFeeId);
+      academicYearLabel = e.academicYearLabel;
+      lineDescription = e.serviceDescription;
+    } else if (args.studentFeeId) {
       const t = await tuitionDetailFromFee(args.studentFeeId);
       academicYearLabel = t.academicYearLabel;
       lineDescription = t.serviceDescription;
-    }
-    else if (args.activityFeeId) {
+    } else if (args.activityFeeId) {
       academicYearLabel = await academicYearFromActivityFee(args.activityFeeId);
-    }
-    else if (args.transportFeeId) {
+    } else if (args.transportFeeId) {
       academicYearLabel = await academicYearFromTransportFee(args.transportFeeId);
-    }
-    else if (args.enrollmentFeeId) {
-      academicYearLabel = await academicYearFromEnrollmentFee(args.enrollmentFeeId);
     }
   } catch {
     /* Fallback: já temos invoice.line_description */
@@ -410,7 +422,8 @@ export async function resolveFiscalInvoicePdfInput(
   let studentFeeId: string | null = null;
   let activityFeeId: string | null = null;
   let transportFeeId: string | null = null;
-  let enrollmentFeeId: string | null = null;
+  let enrollmentFeeId: string | null =
+    (invoice as { enrollment_fee_id?: string | null }).enrollment_fee_id ?? null;
 
   if (invoice.payment_id?.trim()) {
     const { data: payRow } = await supabase
@@ -422,7 +435,7 @@ export async function resolveFiscalInvoicePdfInput(
     studentFeeId = payRow?.student_fee_id ?? null;
     activityFeeId = payRow?.activity_fee_id ?? null;
     transportFeeId = payRow?.transport_fee_id ?? null;
-    enrollmentFeeId = payRow?.enrollment_fee_id ?? null;
+    enrollmentFeeId = payRow?.enrollment_fee_id ?? enrollmentFeeId;
   }
 
   const { lineDescription, academicYearLabel } = await deriveLineAndYear({

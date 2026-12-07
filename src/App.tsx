@@ -39,6 +39,8 @@ import Material from "./pages/Material.tsx";
 import Propinas from "./pages/Propinas.tsx";
 import HistoricoPagamentosEncarregado from "./pages/HistoricoPagamentosEncarregado.tsx";
 import Financas from "./pages/Financas.tsx";
+import FinanceiroCobrancas from "./pages/FinanceiroCobrancas.tsx";
+import FinanceiroDocumentos from "./pages/FinanceiroDocumentos.tsx";
 import Relatorios from "./pages/Relatorios.tsx";
 import Timesheet from "./pages/Timesheet.tsx";
 import Perfil from "./pages/Perfil.tsx";
@@ -63,7 +65,12 @@ import { ModulesProvider } from "./context/ModulesContext";
 import { AcademicYearProvider } from "./context/AcademicYearContext";
 import { UserRoleProvider, useUserRole } from "./hooks/useUserRole";
 import { useParentChildren } from "./hooks/useParentChildren";
-import { canOpenDefinicoesPage, canOpenModulosPage, canOpenPagamentosPage } from "@/lib/staffNavAccess";
+import {
+  canOpenDefinicoesPage,
+  canOpenFinanceiroPage,
+  canOpenModulosPage,
+  canOpenPagamentosPage,
+} from "@/lib/staffNavAccess";
 import { SelectedChildProvider } from "./context/SelectedChildContext";
 import { OfflineSyncProvider } from "@/hooks/useOfflineSync";
 import { queryClient } from "@/lib/queryClient";
@@ -108,8 +115,22 @@ function GatedHistoricoPagamentosRoute() {
   const { isParent, loading: parentLoading } = useParentChildren();
   if (loading || parentLoading) return <RouteSpinner />;
   if (!canOpenPagamentosPage(role, isParent)) return <Navigate to="/dashboard" replace />;
-  if (!isParent) return <Navigate to="/financas" replace />;
+  if (!isParent) return <Navigate to="/financeiro/documentos" replace />;
   return <HistoricoPagamentosEncarregado />;
+}
+
+function GatedFinanceiroCobrancasRoute() {
+  const { role, loading } = useUserRole();
+  if (loading) return <RouteSpinner />;
+  if (!canOpenFinanceiroPage(role)) return <Navigate to="/dashboard" replace />;
+  return <FinanceiroCobrancas />;
+}
+
+function GatedFinanceiroDocumentosRoute() {
+  const { role, loading } = useUserRole();
+  if (loading) return <RouteSpinner />;
+  if (!canOpenFinanceiroPage(role)) return <Navigate to="/dashboard" replace />;
+  return <FinanceiroDocumentos />;
 }
 
 const App = () => (
@@ -177,6 +198,8 @@ const App = () => (
                         <Route path="/pedidos" element={<Pedidos />} />
                         <Route path="/material" element={<Material />} />
                         <Route path="/propinas/historico" element={<GatedHistoricoPagamentosRoute />} />
+                        <Route path="/financeiro/cobrancas" element={<GatedFinanceiroCobrancasRoute />} />
+                        <Route path="/financeiro/documentos" element={<GatedFinanceiroDocumentosRoute />} />
                         <Route path="/financas" element={<Financas />} />
                         <Route path="/relatorios" element={<Relatorios />} />
                         <Route path="/timesheet" element={<Timesheet />} />

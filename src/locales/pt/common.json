@@ -27,6 +27,8 @@
     "requests": "Pedidos",
     "materials": "Material",
     "documents": "Documentos",
+    "charges": "Cobranças",
+    "fiscal_documents": "Documentos fiscais",
     "finance": "Finanças",
     "quotes": "Orçamentos",
     "reports": "Relatórios",

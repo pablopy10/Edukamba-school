@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { resolveEnrollmentLineDescription } from "@/lib/fiscal/enrollmentLineDescription";
 
 export type IssueFiscalDocType = "FT" | "FR" | "NC" | "ND" | "RC";
 
@@ -92,7 +93,7 @@ export async function invokeIssueFiscalDocumentForPayment(
     return { ok: false, error: payErr?.message || "Pagamento não encontrado." };
   }
 
-  // Resolver aluno / encarregado / descrição
+  // Resolver aluno / encarregado / descrição — prioridade pelo tipo de cobrança ligado ao pagamento
   let studentId: string | null = null;
   let parentProfileId: string | null = null;
   let clienteNome = "Consumidor Final";
@@ -100,25 +101,53 @@ export async function invokeIssueFiscalDocumentForPayment(
   let lineDescription = "Serviços escolares";
   let enrollmentFeeId: string | null = pay.enrollment_fee_id ?? null;
 
-  const tryFee = async (
+  const loadStudentFromFee = async (
     table: "student_fees" | "activity_fees" | "transport_fees" | "enrollment_fees" | "meal_fees" | "event_fees",
     id: string | null,
-    label: string,
   ) => {
-    if (!id || studentId) return;
+    if (!id) return null as string | null;
     const { data: row } = await supabase.from(table).select("student_id").eq("id", id).maybeSingle();
-    if (row?.student_id) {
-      studentId = row.student_id;
-      lineDescription = label;
-    }
+    return row?.student_id ?? null;
   };
 
-  await tryFee("student_fees", pay.student_fee_id, "Propina");
-  await tryFee("activity_fees", pay.activity_fee_id, "Extracurricular");
-  await tryFee("transport_fees", pay.transport_fee_id, "Transporte");
-  await tryFee("enrollment_fees", pay.enrollment_fee_id, "Matrícula");
-  await tryFee("meal_fees", pay.meal_fee_id, "Refeição");
-  await tryFee("event_fees", pay.event_fee_id, "Evento");
+  if (pay.enrollment_fee_id) {
+    enrollmentFeeId = pay.enrollment_fee_id;
+    studentId = await loadStudentFromFee("enrollment_fees", pay.enrollment_fee_id);
+    const en = await resolveEnrollmentLineDescription(pay.enrollment_fee_id);
+    lineDescription = en.description;
+  } else if (pay.student_fee_id) {
+    studentId = await loadStudentFromFee("student_fees", pay.student_fee_id);
+    const { data: feeRow } = await supabase
+      .from("student_fees")
+      .select("month_index, academic_year:academic_years(label)")
+      .eq("id", pay.student_fee_id)
+      .maybeSingle();
+    const months = [
+      "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+      "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
+    ];
+    const m = Number(feeRow?.month_index);
+    const month = Number.isFinite(m) && m >= 1 && m <= 12 ? months[m - 1] : null;
+    const yLabel =
+      (feeRow as { academic_year?: { label: string | null } | null } | null)?.academic_year?.label?.trim() ??
+      null;
+    if (month && yLabel) lineDescription = `Propina - ${month} (${yLabel})`;
+    else if (month) lineDescription = `Propina - ${month}`;
+    else if (yLabel) lineDescription = `Propina (${yLabel})`;
+    else lineDescription = "Propina";
+  } else if (pay.activity_fee_id) {
+    studentId = await loadStudentFromFee("activity_fees", pay.activity_fee_id);
+    lineDescription = "Extracurricular";
+  } else if (pay.transport_fee_id) {
+    studentId = await loadStudentFromFee("transport_fees", pay.transport_fee_id);
+    lineDescription = "Transporte";
+  } else if (pay.meal_fee_id) {
+    studentId = await loadStudentFromFee("meal_fees", pay.meal_fee_id);
+    lineDescription = "Refeição";
+  } else if (pay.event_fee_id) {
+    studentId = await loadStudentFromFee("event_fees", pay.event_fee_id);
+    lineDescription = "Evento";
+  }
 
   if (studentId) {
     const { data: stud } = await supabase

@@ -29,14 +29,20 @@ import { StopFormDialog, type StopRow } from "@/components/transportes/StopFormD
 import { TransportEnrollmentDialog, type TransportEnrollment } from "@/components/transportes/TransportEnrollmentDialog";
 import { cn } from "@/lib/utils";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
-import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
+import { canValidateSchoolPaymentProofs, isSchoolManagementRole } from "@/lib/schoolStaffRoles";
 import { useParentChildren } from "@/hooks/useParentChildren";
+import { FinanceiroModuleChargesBanner } from "@/components/finance/FinanceiroModuleChargesBanner";
 import { PagamentosFinanceHub } from "@/pages/Pagamentos";
 import { DomainChargeRulesPanel } from "@/components/finance/DomainChargeRulesPanel";
+import { canOpenFinanceiroPage } from "@/lib/staffNavAccess";
+import type { UserRole } from "@/hooks/useUserRole";
 import { useHomeroomStudentIds } from "@/hooks/useHomeroomStudentIds";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { ModuleAuthorizationsPanel } from "@/components/authorizations/ModuleAuthorizationsPanel";
+
+type TransportTab = "rotas" | "inscricoes" | "lista" | "regras" | "cobrancas" | "autorizacoes";
+type EnrollmentFeeStatus = "paid" | "pending" | "none";
 
 type Enrollment = TransportEnrollment & {
   student?: { full_name: string; classroom_id: string | null };
@@ -74,9 +80,9 @@ const Transportes = () => {
 
   // Passenger list
   const [listRouteId, setListRouteId] = useState<string>("");
-  const [transportTab, setTransportTab] = useState<
-    "regras" | "rotas" | "inscricoes" | "lista" | "pagamentos" | "autorizacoes"
-  >("rotas");
+  const [transportTab, setTransportTab] = useState<TransportTab>("rotas");
+  const [routesWithRules, setRoutesWithRules] = useState<Set<string>>(() => new Set());
+  const [enrollmentFeeStatus, setEnrollmentFeeStatus] = useState<Record<string, EnrollmentFeeStatus>>({});
 
   useEffect(() => {
     const init = async () => {
@@ -97,16 +103,31 @@ const Transportes = () => {
     init();
   }, []);
 
+  const isAdmin = isSchoolManagementRole(role);
+  const isParent = role === "PARENT";
+  const canManageChargeRules = !isParent && canValidateSchoolPaymentProofs(role as UserRole);
+  const canEnroll = isAdmin || isParent;
+  const { childIds } = useParentChildren();
+  const { ids: homeroomStudentIds } = useHomeroomStudentIds(schoolId, role, userId);
+
   useEffect(() => {
-    if (searchParams.get("tab") === "autorizacoes") {
-      setTransportTab("autorizacoes");
-    }
-  }, [searchParams]);
+    const tab = (searchParams.get("tab") || "").toLowerCase();
+    if (tab === "autorizacoes") setTransportTab("autorizacoes");
+    else if (tab === "regras" && canManageChargeRules) setTransportTab("regras");
+    else if (tab === "inscricoes") setTransportTab("inscricoes");
+    else if (tab === "lista") setTransportTab("lista");
+    else if (tab === "cobrancas" || tab === "pagamentos") setTransportTab("cobrancas");
+    else if (tab === "rotas") setTransportTab("rotas");
+  }, [searchParams, canManageChargeRules]);
+
+  useEffect(() => {
+    if (transportTab === "regras" && !canManageChargeRules) setTransportTab("rotas");
+  }, [transportTab, canManageChargeRules]);
 
   const loadAll = async () => {
     if (!schoolId) return;
     setLoading(true);
-    const [r, s, e] = await Promise.all([
+    const [r, s, e, rules] = await Promise.all([
       supabase.from("transport_routes").select("*").eq("school_id", schoolId).order("name"),
       supabase.from("transport_stops").select("*").eq("school_id", schoolId).order("position"),
       supabase
@@ -114,11 +135,32 @@ const Transportes = () => {
         .select("*, student:students(full_name, classroom_id), pickup_stop:transport_stops!transport_enrollments_pickup_stop_id_fkey(name), dropoff_stop:transport_stops!transport_enrollments_dropoff_stop_id_fkey(name)")
         .eq("school_id", schoolId)
         .order("created_at", { ascending: false }),
+      supabase.from("transport_charge_rules").select("route_id").eq("school_id", schoolId),
     ]);
+    const enrollRows = (e.data as Enrollment[]) ?? [];
     setRoutes((r.data as RouteRow[]) ?? []);
     setStops((s.data as StopRow[]) ?? []);
-    setEnrollments((e.data as Enrollment[]) ?? []);
+    setEnrollments(enrollRows);
+    setRoutesWithRules(new Set((rules.data ?? []).map((row) => row.route_id).filter(Boolean)));
     if (!listRouteId && r.data && r.data.length > 0) setListRouteId((r.data[0] as RouteRow).id);
+
+    if (enrollRows.length > 0) {
+      const enrollIds = enrollRows.map((row) => row.id);
+      const { data: fees } = await supabase
+        .from("transport_fees")
+        .select("enrollment_id, is_paid")
+        .in("enrollment_id", enrollIds);
+      const statusMap: Record<string, EnrollmentFeeStatus> = {};
+      for (const row of enrollRows) {
+        const matches = (fees ?? []).filter((f) => f.enrollment_id === row.id);
+        if (matches.length === 0) statusMap[row.id] = "none";
+        else if (matches.every((f) => f.is_paid)) statusMap[row.id] = "paid";
+        else statusMap[row.id] = "pending";
+      }
+      setEnrollmentFeeStatus(statusMap);
+    } else {
+      setEnrollmentFeeStatus({});
+    }
     setLoading(false);
   };
 
@@ -126,12 +168,6 @@ const Transportes = () => {
     if (schoolId) loadAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [schoolId]);
-
-  const isAdmin = isSchoolManagementRole(role);
-  const isParent = role === "PARENT";
-  const canEnroll = isAdmin || isParent;
-  const { childIds } = useParentChildren();
-  const { ids: homeroomStudentIds } = useHomeroomStudentIds(schoolId, role, userId);
 
   const filteredRoutes = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -232,7 +268,7 @@ const Transportes = () => {
           native &&
             isAdmin &&
             transportTab !== "lista" &&
-            transportTab !== "pagamentos" &&
+            transportTab !== "cobrancas" &&
             transportTab !== "regras" &&
             transportTab !== "autorizacoes" &&
             "relative pb-28",
@@ -248,7 +284,7 @@ const Transportes = () => {
               {t("subtitle")}
             </p>
           </div>
-          {isAdmin && !native && (
+          {isAdmin && !native && transportTab === "rotas" && (
             <Button onClick={() => { setEditRoute(null); setRouteOpen(true); }}>
               <Plus className="mr-2 h-4 w-4" /> {t("new_route")}
             </Button>
@@ -257,22 +293,25 @@ const Transportes = () => {
 
         <Tabs
           value={transportTab}
-          onValueChange={(v) => setTransportTab(v as typeof transportTab)}
+          onValueChange={(v) => setTransportTab(v as TransportTab)}
           className="w-full"
         >
           <TabsList className="flex h-auto w-full flex-wrap gap-1">
-            {!isParent && <TabsTrigger value="regras">{t("tab_rules")}</TabsTrigger>}
             <TabsTrigger value="rotas"><Bus className="mr-2 h-4 w-4" />{t("tab_routes")}</TabsTrigger>
             <TabsTrigger value="inscricoes"><Users className="mr-2 h-4 w-4" />{t("tab_enrollments")}</TabsTrigger>
             {!isParent && <TabsTrigger value="lista"><ListChecks className="mr-2 h-4 w-4" />{t("tab_passenger_list")}</TabsTrigger>}
-            <TabsTrigger value="pagamentos">{t("tab_payments")}</TabsTrigger>
+            {canManageChargeRules && <TabsTrigger value="regras">{t("tab_rules")}</TabsTrigger>}
+            <TabsTrigger value="cobrancas">
+              <Wallet className="mr-2 h-4 w-4" />
+              {t("tab_payments")}
+            </TabsTrigger>
             <TabsTrigger value="autorizacoes">
               <FileSignature className="mr-2 h-4 w-4" />
               {t("tab_authorizations")}
             </TabsTrigger>
           </TabsList>
 
-          {!isParent && (
+          {canManageChargeRules && (
           <TabsContent value="regras" className="mt-4">
             <DomainChargeRulesPanel variant="transport" schoolId={schoolId} role={role} />
           </TabsContent>
@@ -335,6 +374,31 @@ const Transportes = () => {
                           <div className="col-span-2"><span className="text-muted-foreground">{t("label_vehicle")}</span> {[r.vehicle_model, r.vehicle_plate].filter(Boolean).join(" · ")}</div>
                         )}
                       </div>
+
+                      {!isParent && (() => {
+                        const hasSimple = Number(r.monthly_fee) > 0;
+                        const hasRule = routesWithRules.has(r.id);
+                        if (!hasSimple && !hasRule) return null;
+                        return (
+                          <div className="flex flex-col gap-1">
+                            <div className="flex flex-wrap gap-1.5">
+                              {hasSimple && (
+                                <span className="inline-flex rounded-md bg-secondary px-2 py-0.5 text-[10px] font-semibold">
+                                  {t("billing_mode_simple")}
+                                </span>
+                              )}
+                              {hasRule && (
+                                <span className="inline-flex rounded-md bg-pastel-blue/40 px-2 py-0.5 text-[10px] font-semibold text-pastel-blue-foreground">
+                                  {t("billing_mode_rules")}
+                                </span>
+                              )}
+                            </div>
+                            {hasSimple && hasRule && (
+                              <p className="text-[10px] text-amber-700 dark:text-amber-400">{t("billing_mode_both_warn")}</p>
+                            )}
+                          </div>
+                        );
+                      })()}
 
                       <div className="border-t border-border pt-3">
                         <div className="mb-2 flex items-center justify-between">
@@ -401,6 +465,7 @@ const Transportes = () => {
                 ) : (
                   enrollPage.paged.map((e) => {
                     const route = routes.find((r) => r.id === e.route_id);
+                    const feeSt = enrollmentFeeStatus[e.id] ?? "none";
                     return (
                       <Card key={e.id} className="flex flex-col gap-3 p-4">
                         <div className="flex items-start justify-between">
@@ -408,9 +473,20 @@ const Transportes = () => {
                             <h3 className="text-lg font-semibold">{e.student?.full_name ?? t("em_dash")}</h3>
                             <p className="text-sm text-muted-foreground">{route?.name ?? t("em_dash")}</p>
                           </div>
-                          <Badge variant={e.status === "ACTIVE" ? "default" : "secondary"}>
-                            {t(`enrollment_status.${e.status}`)}
-                          </Badge>
+                          <div className="flex flex-col items-end gap-1">
+                            <Badge variant={e.status === "ACTIVE" ? "default" : "secondary"}>
+                              {t(`enrollment_status.${e.status}`)}
+                            </Badge>
+                            <Badge
+                              variant="outline"
+                              className={cn(
+                                feeSt === "paid" && "border-pastel-green text-pastel-green-foreground",
+                                feeSt === "pending" && "border-pastel-yellow text-pastel-yellow-foreground",
+                              )}
+                            >
+                              {feeSt === "paid" ? t("fee_paid") : feeSt === "pending" ? t("fee_pending") : t("fee_none")}
+                            </Badge>
+                          </div>
                         </div>
                         <div className="grid grid-cols-2 gap-2 text-sm">
                           <div><span className="text-muted-foreground">{t("label_direction")}</span> {t(`directions.${e.direction}`)}</div>
@@ -418,19 +494,25 @@ const Transportes = () => {
                           <div className="col-span-2"><span className="text-muted-foreground">{t("label_pickup")}</span> {e.pickup_stop?.name ?? t("em_dash")}</div>
                           <div className="col-span-2"><span className="text-muted-foreground">{t("label_dropoff")}</span> {e.dropoff_stop?.name ?? t("em_dash")}</div>
                         </div>
-                        {isAdmin && (
-                          <div className="mt-1 flex justify-end gap-2 border-t border-border pt-3">
-                            <Button size="sm" variant="outline" onClick={() => handleRegenerateFees(e.id)} title={t("generate_fees_title")}>
-                              <Wallet className="h-4 w-4" />
-                            </Button>
-                            <Button size="sm" variant="outline" onClick={() => { setEditEnroll(e); setEnrollOpen(true); }}>
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                            <Button size="sm" variant="outline" className="text-destructive" onClick={() => setDeleteEnrollId(e.id)}>
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        )}
+                        <div className="mt-1 flex flex-wrap justify-end gap-2 border-t border-border pt-3">
+                          <Button size="sm" variant="outline" className="gap-1" onClick={() => setTransportTab("cobrancas")}>
+                            <Wallet className="h-4 w-4" />
+                            {t("view_charges")}
+                          </Button>
+                          {isAdmin && (
+                            <>
+                              <Button size="sm" variant="outline" onClick={() => handleRegenerateFees(e.id)} title={t("generate_fees_title")}>
+                                <Wallet className="h-4 w-4" />
+                              </Button>
+                              <Button size="sm" variant="outline" onClick={() => { setEditEnroll(e); setEnrollOpen(true); }}>
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                              <Button size="sm" variant="outline" className="text-destructive" onClick={() => setDeleteEnrollId(e.id)}>
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </>
+                          )}
+                        </div>
                       </Card>
                     );
                   })
@@ -458,15 +540,17 @@ const Transportes = () => {
                       <TableHead>{t("col_dropoff_stop")}</TableHead>
                       <TableHead>{t("col_start")}</TableHead>
                       <TableHead>{t("col_status")}</TableHead>
-                      {isAdmin && <TableHead className="text-right">{t("col_actions")}</TableHead>}
+                      <TableHead>{t("col_fee")}</TableHead>
+                      <TableHead className="text-right">{t("col_actions")}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {visibleEnrollments.length === 0 ? (
-                      <TableRow><TableCell colSpan={isAdmin ? 8 : 7} className="text-center text-muted-foreground py-8">{t("no_enrollments")}</TableCell></TableRow>
+                      <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground py-8">{t("no_enrollments")}</TableCell></TableRow>
                     ) : (
                       enrollPage.paged.map((e) => {
                         const route = routes.find((r) => r.id === e.route_id);
+                        const feeSt = enrollmentFeeStatus[e.id] ?? "none";
                         return (
                           <TableRow key={e.id}>
                             <TableCell className="font-medium">{e.student?.full_name ?? t("em_dash")}</TableCell>
@@ -480,19 +564,35 @@ const Transportes = () => {
                                 {t(`enrollment_status.${e.status}`)}
                               </Badge>
                             </TableCell>
-                            {isAdmin && (
-                              <TableCell className="text-right">
-                                <Button size="sm" variant="ghost" onClick={() => handleRegenerateFees(e.id)} title={t("generate_fees_title")}>
-                                  <Wallet className="h-4 w-4" />
-                                </Button>
-                                <Button size="sm" variant="ghost" onClick={() => { setEditEnroll(e); setEnrollOpen(true); }}>
-                                  <Pencil className="h-4 w-4" />
-                                </Button>
-                                <Button size="sm" variant="ghost" onClick={() => setDeleteEnrollId(e.id)}>
-                                  <Trash2 className="h-4 w-4 text-destructive" />
-                                </Button>
-                              </TableCell>
-                            )}
+                            <TableCell>
+                              <Badge
+                                variant="outline"
+                                className={cn(
+                                  feeSt === "paid" && "border-pastel-green text-pastel-green-foreground",
+                                  feeSt === "pending" && "border-pastel-yellow text-pastel-yellow-foreground",
+                                )}
+                              >
+                                {feeSt === "paid" ? t("fee_paid") : feeSt === "pending" ? t("fee_pending") : t("fee_none")}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Button size="sm" variant="ghost" onClick={() => setTransportTab("cobrancas")} title={t("view_charges")}>
+                                <Wallet className="h-4 w-4" />
+                              </Button>
+                              {isAdmin && (
+                                <>
+                                  <Button size="sm" variant="ghost" onClick={() => handleRegenerateFees(e.id)} title={t("generate_fees_title")}>
+                                    <Wallet className="h-4 w-4" />
+                                  </Button>
+                                  <Button size="sm" variant="ghost" onClick={() => { setEditEnroll(e); setEnrollOpen(true); }}>
+                                    <Pencil className="h-4 w-4" />
+                                  </Button>
+                                  <Button size="sm" variant="ghost" onClick={() => setDeleteEnrollId(e.id)}>
+                                    <Trash2 className="h-4 w-4 text-destructive" />
+                                  </Button>
+                                </>
+                              )}
+                            </TableCell>
                           </TableRow>
                         );
                       })
@@ -510,8 +610,11 @@ const Transportes = () => {
             )}
           </TabsContent>
 
-          <TabsContent value="pagamentos" className="mt-4">
-            <PagamentosFinanceHub financePage="transportCharges" />
+          <TabsContent value="cobrancas" className="mt-4">
+            {canOpenFinanceiroPage(role as UserRole) && (
+              <FinanceiroModuleChargesBanner financePage="transportCharges" />
+            )}
+            <PagamentosFinanceHub financePage="transportCharges" hidePageChrome />
           </TabsContent>
 
           <TabsContent value="autorizacoes" className="mt-4">
@@ -621,7 +724,7 @@ const Transportes = () => {
       {native &&
         (isAdmin || (isParent && transportTab === "inscricoes")) &&
         transportTab !== "lista" &&
-        transportTab !== "pagamentos" &&
+        transportTab !== "cobrancas" &&
         transportTab !== "regras" &&
         transportTab !== "autorizacoes" && (
         <NativeMobileFabPortal>

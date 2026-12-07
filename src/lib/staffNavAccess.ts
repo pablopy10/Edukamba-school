@@ -24,6 +24,7 @@ const STAFF_NAV: Record<StaffOperationalRole, readonly string[]> = {
     "/notas",
     "/eventos",
     "/propinas",
+    "/financeiro",
     "/extracurriculares",
     "/transportes",
     "/refeicoes",
@@ -48,6 +49,7 @@ const STAFF_NAV: Record<StaffOperationalRole, readonly string[]> = {
     "/horarios",
     "/pedidos",
     "/propinas",
+    "/financeiro",
     "/financas",
     "/notas",
     "/relatorios",
@@ -65,6 +67,7 @@ const STAFF_NAV: Record<StaffOperationalRole, readonly string[]> = {
     "/matriculas",
     "/material",
     "/propinas",
+    "/financeiro",
     "/financas",
     "/transportes",
     "/refeicoes",
@@ -239,6 +242,12 @@ export function canOpenPagamentosPage(role: UserRole | null, isParent: boolean):
   if (isParent) return true;
   if (role == null) return false;
   if (role === "STUDENT") return false;
+  return canValidateSchoolPaymentProofs(role);
+}
+
+/** Hub Financeiro (Cobranças + Documentos fiscais) — só staff com funções de tesouraria; não encarregados. */
+export function canOpenFinanceiroPage(role: UserRole | null): boolean {
+  if (role == null) return false;
   return canValidateSchoolPaymentProofs(role);
 }
 

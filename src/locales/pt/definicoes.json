@@ -316,8 +316,16 @@
       "desc": "Atividades fora do plano curricular.",
       "label": "Extracurriculares"
     },
+    "cobrancas": {
+      "desc": "Hub de cobranças por origem (propinas, matrículas, transportes, refeições e mais).",
+      "label": "Cobranças"
+    },
+    "documentos_fiscais": {
+      "desc": "Faturas, recibos e documentos fiscais AGT.",
+      "label": "Documentos fiscais"
+    },
     "financas": {
-      "desc": "Despesas, receitas e gráficos de lucro.",
+      "desc": "Despesas, receitas e visão financeira geral.",
       "label": "Finanças"
     },
     "horario": {
