@@ -97,8 +97,8 @@ export function SaftExportCard({ schoolId }: Props) {
           address: school?.address ?? null,
         },
         productCompanyTaxId: prodTax?.length ? prodTax : undefined,
-        // Sem certificação AGT: "0". Com certificação: "NNN/AGT/AAAA" (ex. 031/AGT/2026)
-        softwareValidationNumber: softVal?.length ? softVal : "0",
+        // Certificado AGT FE/496/AGT/2026 → SAF-T usa 496/AGT/2026
+        softwareValidationNumber: softVal?.length ? softVal : "FE/496/AGT/2026",
         invoices: inv,
       });
 

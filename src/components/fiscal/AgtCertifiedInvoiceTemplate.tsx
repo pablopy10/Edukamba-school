@@ -75,7 +75,7 @@ export interface AgtCertifiedInvoiceData {
   // E. Rodapé Fiscal e Elementos de Certificação (CRÍTICO)
   hash: string; // Hash SHA-1 completo assinado
   hashControl?: string; // 4 caracteres: hash[0] + hash[10] + hash[20] + hash[30]
-  certificationNumber?: string; // Ex: "99/AGT/2026"
+  certificationNumber?: string; // Ex: "FE/496/AGT/2026"
   softwareVersion?: string; // Ex: "1.0.0"
   qrCodePayload?: string;
   qrCodeDataUrl?: string;
@@ -130,7 +130,7 @@ export const AgtCertifiedInvoiceTemplate: React.FC<AgtCertifiedInvoiceTemplatePr
 
   // Extração dos 4 caracteres do Hash (Índices 0, 10, 20, 30)
   const hashControl = data.hashControl || getHashControl(data.hash) || "0000";
-  const certNumber = data.certificationNumber || "99/AGT/2026";
+  const certNumber = data.certificationNumber || "FE/496/AGT/2026";
   const softVersion = data.softwareVersion || "1.0.0";
   const certificationLegalText = `${hashControl} - Processado por programa validado n.º ${certNumber} Edukamba v${softVersion}`;
 

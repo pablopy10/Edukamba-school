@@ -308,7 +308,7 @@ Deno.serve(async (req) => {
     const certNumber =
       Deno.env.get("AGT_SOFTWARE_VALIDATION_NUMBER")?.trim() ||
       Deno.env.get("AGT_CERTIFICATION_NUMBER")?.trim() ||
-      "0";
+      "FE/496/AGT/2026";
     const softVersion = Deno.env.get("AGT_SOFTWARE_VERSION")?.trim() || "1.0.0";
     const certificationFooter = `${hashControl} - Processado por programa validado n.º ${certNumber} Edukamba v${softVersion}`;
 

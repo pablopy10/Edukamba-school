@@ -17,6 +17,7 @@ import {
 import { buildAgtQrPayload, generateAgtQrDataUrl } from "../qr/agtQrCode";
 import { buildInvoicePdf, fetchLogoAsDataUrl, FiscalInvoicePdfInput } from "../invoicePdf";
 import { uploadBlobToR2 } from "@/lib/r2/uploadFileToR2";
+import { getAgtCertificationNumber, getAgtSoftwareVersion } from "../agtSoftwareCertification";
 
 export type PaymentMethodType =
   | "MULTICAIXA_EXPRESS"
@@ -91,8 +92,8 @@ export async function validateAndInvoicePayment(
 ): Promise<ValidatePaymentResult> {
   const docType = options?.docType ?? "FR";
   const channels = options?.channels ?? ["EMAIL", "PUSH"];
-  const certNumber = options?.certificationNumber ?? "0/AGT/2026";
-  const softVersion = options?.softwareVersion ?? "1.0.0";
+  const certNumber = options?.certificationNumber ?? getAgtCertificationNumber();
+  const softVersion = options?.softwareVersion ?? getAgtSoftwareVersion();
   const shouldUploadPdf = options?.generatePdfAndUpload !== false;
 
   // 1. EXECUÇÃO DA TRANSAÇÃO ACID VIA RPC NO POSTGRESQL

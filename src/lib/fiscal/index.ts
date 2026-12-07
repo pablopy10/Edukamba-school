@@ -1,11 +1,22 @@
 /**
  * Módulo de Faturação e Certificação Fiscal AGT Angola — EduKamba
  *
+ * Certificado AGT: FE/496/AGT/2026 (07/12/2026)
+ * Produtor: PJ AB- SERVICOS LDA · NIF 5480041924 · Edukamba v1.0.0
+ *
  * Implementa integralmente as normas fiscais angolanas:
  * - Decreto Presidencial n.º 292/18 (Certificação de Software de Faturação)
  * - Código do IVA de Angola (CIVA) - Artigo 12.º e tabela de isenções (M02, M04, M11, etc.)
  * - Especificações Técnicas SAF-T (AO) 1.01_01 e QR Code Oficial AGT
  */
+
+export {
+  AGT_SOFTWARE_CERTIFICATION,
+  getAgtCertificationNumber,
+  getAgtSaftSoftwareValidationNumber,
+  getAgtSoftwareVersion,
+  getAgtProductCompanyTaxId,
+} from "./agtSoftwareCertification";
 
 // Criptografia e Assinatura RSA-SHA1
 export {

@@ -58,6 +58,12 @@ export type AgtTaxLine = {
   taxExemptionReason?: string;
 };
 
+export type AgtReferenceInfo = {
+  reference: string;
+  reason?: string;
+  referenceItemLineNo?: number;
+};
+
 export type AgtDocumentLine = {
   lineNumber: number;
   productCode: string;
@@ -66,21 +72,26 @@ export type AgtDocumentLine = {
   unitOfMeasure: string;
   unitPrice: number;
   unitPriceBase: number;
-  debitAmount: number;
-  creditAmount: number;
+  debitAmount?: number;
+  creditAmount?: number;
   operationType: AgtOperationType;
   taxes: AgtTaxLine[];
   settlementAmount?: number;
+  referenceInfo?: AgtReferenceInfo;
 };
 
 export type AgtPaymentReceipt = {
   paymentRefNo?: string;
   paymentDate?: string;
   paymentMechanism?: string;
-  sourceDocuments?: Array<{
-    originatingON: string;
-    invoiceDate: string;
-    amount: number;
+  sourceDocuments: Array<{
+    lineNo: number;
+    sourceDocumentID: {
+      originatingON: string;
+      documentDate: string;
+    };
+    debitAmount?: number;
+    creditAmount?: number;
   }>;
 };
 
@@ -99,7 +110,14 @@ export type AgtFeDocument = {
   paymentReceipt?: AgtPaymentReceipt;
   documentTotals: DocumentTotals;
   rejectedDocumentNo?: string;
-  withholdingTaxList?: unknown[];
+  withholdingTaxList?: AgtWithholdingTax[];
+};
+
+/** Retenção na fonte (withHoldingTax) — Schema FE v2.0 */
+export type AgtWithholdingTax = {
+  withholdingTaxType: "IRT" | "II" | "IS" | "IVA" | "IP" | "IAC" | "OU" | "IRPC" | "IRPS" | "CFQA" | string;
+  withholdingTaxDescription?: string;
+  withholdingTaxAmount: number;
 };
 
 export const AGT_FE_BASE_URLS: Record<AgtFeEnvironment, string> = {
@@ -110,4 +128,8 @@ export const AGT_FE_BASE_URLS: Record<AgtFeEnvironment, string> = {
 export const EDUKAMBA_SOFTWARE = {
   productId: "Edukamba",
   productVersion: "1.0.0",
+  productCompanyName: "PJ AB- SERVICOS LDA",
+  productCompanyTaxId: "5480041924",
+  certificateNumber: "FE/496/AGT/2026",
+  certificationDate: "2026-12-07",
 } as const;

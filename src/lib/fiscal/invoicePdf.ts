@@ -720,7 +720,7 @@ export async function resolveFiscalInvoicePdfInput(
     qrCodeDataUrl: qrCodeDataUrlFinal,
     qrCodePayload: qrCodePayloadFinal,
     hashControl,
-    certificationNumber: "99/AGT/2026",
+    certificationNumber: "FE/496/AGT/2026",
     softwareVersion: "1.0.0",
   };
 }
@@ -1080,7 +1080,7 @@ export function buildInvoicePdf(opts: FiscalInvoicePdfInput): jsPDF {
     hashControl = getHashControl(fullHash) || (fullHash.length >= 4 ? fullHash.slice(0, 4) : "0000");
   }
 
-  const certNumber = opts.certificationNumber?.trim() || "99/AGT/2026";
+  const certNumber = opts.certificationNumber?.trim() || "FE/496/AGT/2026";
   const softVersion = opts.softwareVersion?.trim() || "1.0.0";
   const legalCertificationMention = `${hashControl} - Processado por programa validado n.º ${certNumber} Edukamba v${softVersion}`;
 

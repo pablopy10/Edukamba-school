@@ -308,19 +308,29 @@ Deno.serve(async (req) => {
           .eq("invoice_id", inv.id)
           .order("line_number", { ascending: true });
 
-        const isReceipt = docType === "RC" || docType === "RG";
+        const isReceipt = docType === "RC" || docType === "RG" || docType === "AR";
         let mappedLines: AgtDocumentLine[] | undefined;
         let paymentReceipt: AgtFeDocument["paymentReceipt"] | undefined;
 
         if (isReceipt) {
+          const srcDocs = Array.isArray(body.source_documents)
+            ? (body.source_documents as NonNullable<
+                NonNullable<AgtFeDocument["paymentReceipt"]>["sourceDocuments"]
+              >)
+            : [
+                {
+                  lineNo: 1,
+                  sourceDocumentID: {
+                    originatingON: documentNo,
+                    documentDate,
+                  },
+                  creditAmount: totals.netTotal,
+                },
+              ];
           paymentReceipt = {
             paymentDate: documentDate,
             paymentMechanism: "NU",
-            sourceDocuments: Array.isArray(body.source_documents)
-              ? (body.source_documents as NonNullable<
-                  NonNullable<AgtFeDocument["paymentReceipt"]>["sourceDocuments"]
-                >)
-              : undefined,
+            sourceDocuments: srcDocs,
           };
         } else {
           mappedLines =

@@ -247,7 +247,7 @@ export function generateSaftXml(input: {
     school,
     invoices,
     taxAccountingBasis = "F",
-    softwareValidationNumber: softwareValidationNumberRaw = "0",
+    softwareValidationNumber: softwareValidationNumberRaw = "FE/496/AGT/2026",
     productVersion,
   } = input;
   const softwareName = input.softwareName ?? "Edukamba";
@@ -255,10 +255,11 @@ export function generateSaftXml(input: {
   // ProductID AGT: "NomeSoftware/RazãoSocialProdutora" exactamente como registado no portal
   const producerName = (input.productProducerName ?? "PJ AB- SERVICOS LDA").trim();
   const productIdCombined = "Edukamba/PJ AB- SERVICOS LDA";
-  // XSD: \d+/AGT/\d{4}|[0] — rejeita formatos legados tipo "31/AGT20"
-  const softwareValidationNumber = /^\d+\/AGT\/\d{4}$|^0$/.test(softwareValidationNumberRaw.trim())
-    ? softwareValidationNumberRaw.trim()
-    : "0";
+  // XSD: \d+/AGT/\d{4}|[0] — aceita também FE/496/AGT/2026 → 496/AGT/2026
+  const softwareValidationNumberNormalized = softwareValidationNumberRaw.trim().replace(/^FE\//i, "");
+  const softwareValidationNumber = /^\d+\/AGT\/\d{4}$|^0$/.test(softwareValidationNumberNormalized)
+    ? softwareValidationNumberNormalized
+    : "496/AGT/2026";
 
   const periodStart = `${year}-${String(month).padStart(2, "0")}-01`;
   const ld = new Date(year, month, 0).getDate();

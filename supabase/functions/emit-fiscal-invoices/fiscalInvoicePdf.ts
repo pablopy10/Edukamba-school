@@ -790,7 +790,7 @@ export function buildInvoicePdf(opts: FiscalInvoicePdfInput): jsPDF {
 
   const rawHash = (opts.digitalSignatureSha1 || opts.documentHashFootnote || "").trim();
   const hashControl = getHashControl(rawHash) || (rawHash.length >= 4 ? rawHash.slice(0, 4) : "0000");
-  const legalCertificationMention = `${hashControl} - Processado por programa validado n.º 99/AGT/2026 Edukamba v1.0.0`;
+  const legalCertificationMention = `${hashControl} - Processado por programa validado n.º FE/496/AGT/2026 Edukamba v1.0.0`;
 
   const wmY = Math.min(pageH - pxMm(16), hx + pxMm(40));
   doc.setFont("helvetica", "normal");

@@ -146,12 +146,12 @@ export function extractHashControl(signatureBase64: string): string {
  */
 export function buildCertificationFooter(
   hashControlOrOptions: string | { hashControl: string; certificationNumber?: string; softwareVersion?: string },
-  certNumber = "0/AGT/2026",
+  certNumber = "FE/496/AGT/2026",
   version = "1.0.0"
 ): string {
   if (typeof hashControlOrOptions === "object" && hashControlOrOptions !== null) {
     const ctrl = hashControlOrOptions.hashControl;
-    const cert = hashControlOrOptions.certificationNumber || "0/AGT/2026";
+    const cert = hashControlOrOptions.certificationNumber || "FE/496/AGT/2026";
     const ver = hashControlOrOptions.softwareVersion || "1.0.0";
     return `${ctrl} - Processado por programa validado n.º ${cert} Edukamba v${ver}`;
   }

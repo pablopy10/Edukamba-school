@@ -29,6 +29,6 @@ export function buildAgtFeV2CertificationFooter(
   productVersion = "1.0.0",
 ): string {
   const hc = (hashControl4 || "0000").slice(0, 4);
-  const cert = softwareValidationNumber?.trim() || "0";
+  const cert = softwareValidationNumber?.trim() || "FE/496/AGT/2026";
   return `${hc} - Processado por programa validado n.º ${cert} Edukamba v${productVersion}`;
 }

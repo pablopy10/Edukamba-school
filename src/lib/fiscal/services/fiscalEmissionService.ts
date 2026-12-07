@@ -16,6 +16,7 @@ import {
 } from "../crypto/agtCrypto";
 import { buildAgtQrPayload, generateAgtQrDataUrl } from "../qr/agtQrCode";
 import { FiscalSeriesService } from "./fiscalSeriesService";
+import { getAgtCertificationNumber, getAgtSoftwareVersion } from "../agtSoftwareCertification";
 
 export const GENERIC_CONSUMER_NIF = "999999999";
 export const GENERIC_CONSUMER_NAME = "Consumidor Final";
@@ -71,8 +72,8 @@ export class FiscalEmissionService {
     options: EmitDocumentOptions
   ): Promise<EmitDocumentResult> {
     const { series, schoolNif, privateKeyPem } = options;
-    const certNumber = options.certificationNumber ?? "0/AGT/2026";
-    const softVersion = options.softwareVersion ?? "1.0.0";
+    const certNumber = options.certificationNumber ?? getAgtCertificationNumber();
+    const softVersion = options.softwareVersion ?? getAgtSoftwareVersion();
 
     // 1. Validar e resolver identidade do cliente
     const customer = FiscalEmissionService.resolveCustomerIdentity(

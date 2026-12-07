@@ -43,7 +43,7 @@ export function getSoftwareValidationNumber(): string {
   return (
     Deno.env.get("AGT_SOFTWARE_VALIDATION_NUMBER")?.trim() ||
     Deno.env.get("VITE_SAFT_SOFTWARE_VALIDATION_NUMBER")?.trim() ||
-    "0"
+    "FE/496/AGT/2026"
   );
 }
 
