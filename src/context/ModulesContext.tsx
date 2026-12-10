@@ -29,7 +29,9 @@ export type ModuleKey =
   | "timesheet"
   | "transportes"
   | "refeicoes"
-  | "documentos";
+  | "documentos"
+  | "website"
+  | "leads";
 
 export const moduleMeta: Record<ModuleKey, { label: string; description: string; path: string }> = {
   professores: { label: "Professores", description: "Gestão dos professores e docentes da escola.", path: "/professores" },
@@ -57,12 +59,14 @@ export const moduleMeta: Record<ModuleKey, { label: string; description: string;
   transportes: { label: "Transporte", description: "Giros escolares, paragens, inscrições e mensalidade do transporte.", path: "/transportes" },
   refeicoes: { label: "Refeições", description: "Planos do refeitório, regras de cobrança, inscrições e pagamentos.", path: "/refeicoes" },
   documentos: { label: "Documentos", description: "Documentos escolares, pedidos de assinatura e formulários.", path: "/documentos" },
+  website: { label: "Website", description: "Site institucional público da escola e captura de leads.", path: "/website" },
+  leads: { label: "Leads", description: "Funil de admissões e leads do website.", path: "/leads" },
 };
 
 export type PlanType = "Essencial" | "Pro" | "Enterprise";
 
 /** Agrupamento de UI na página Módulos (espelha clusters do menu). */
-export type ModuleDomain = "academico" | "operacoes" | "financeiro" | "servicos";
+export type ModuleDomain = "academico" | "operacoes" | "financeiro" | "servicos" | "marketing";
 
 export const moduleDomain: Record<ModuleKey, ModuleDomain> = {
   professores: "academico",
@@ -90,9 +94,11 @@ export const moduleDomain: Record<ModuleKey, ModuleDomain> = {
   transportes: "servicos",
   refeicoes: "servicos",
   material: "servicos",
+  website: "marketing",
+  leads: "marketing",
 };
 
-export const moduleDomainOrder: ModuleDomain[] = ["academico", "operacoes", "financeiro", "servicos"];
+export const moduleDomainOrder: ModuleDomain[] = ["academico", "operacoes", "financeiro", "servicos", "marketing"];
 
 export const modulePlan: Record<ModuleKey, PlanType> = {
   professores: "Essencial",
@@ -120,6 +126,8 @@ export const modulePlan: Record<ModuleKey, PlanType> = {
   transportes: "Enterprise",
   refeicoes: "Enterprise",
   documentos: "Essencial",
+  website: "Pro",
+  leads: "Pro",
 };
 
 const planRank: Record<PlanType, number> = { Essencial: 1, Pro: 2, Enterprise: 3 };

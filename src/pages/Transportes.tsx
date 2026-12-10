@@ -38,6 +38,7 @@ import { useHomeroomStudentIds } from "@/hooks/useHomeroomStudentIds";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { ModuleAuthorizationsPanel } from "@/components/authorizations/ModuleAuthorizationsPanel";
+import { useAcademicYear } from "@/context/AcademicYearContext";
 
 type TransportTab = "rotas" | "inscricoes" | "lista" | "regras" | "autorizacoes";
 type EnrollmentFeeStatus = "paid" | "pending" | "none";
@@ -48,11 +49,23 @@ type Enrollment = TransportEnrollment & {
   dropoff_stop?: { name: string } | null;
 };
 
+function enrollmentOverlapsYear(
+  startDate: string | null | undefined,
+  endDate: string | null | undefined,
+  yearStart: string,
+  yearEnd: string,
+): boolean {
+  const start = (startDate || yearStart).slice(0, 10);
+  const end = (endDate || yearEnd).slice(0, 10);
+  return start <= yearEnd && end >= yearStart;
+}
+
 const Transportes = () => {
   const { t } = useTranslation("pages", { keyPrefix: "transportes" });
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const native = isNativeMobileApp();
+  const { selectedYear, schoolId: aySchoolId } = useAcademicYear();
   const [schoolId, setSchoolId] = useState<string | null>(null);
   const [role, setRole] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
@@ -93,14 +106,14 @@ const Transportes = () => {
         .select("school_id, support_context_school_id, role")
         .eq("id", user.id)
         .maybeSingle();
-      const sid = effectiveSchoolIdFromProfile(profile);
+      const sid = aySchoolId || effectiveSchoolIdFromProfile(profile);
       if (sid) {
         setSchoolId(sid);
         setRole(profile?.role ?? null);
       }
     };
-    init();
-  }, []);
+    void init();
+  }, [aySchoolId]);
 
   const isAdmin = isSchoolManagementRole(role);
   const isParent = role === "PARENT";
@@ -184,20 +197,29 @@ const Transportes = () => {
     );
   }, [routes, search]);
 
+  const yearScopedEnrollments = useMemo(() => {
+    if (!selectedYear) return enrollments;
+    const yStart = selectedYear.start_date.slice(0, 10);
+    const yEnd = selectedYear.end_date.slice(0, 10);
+    return enrollments.filter((e) =>
+      enrollmentOverlapsYear(e.start_date, e.end_date, yStart, yEnd),
+    );
+  }, [enrollments, selectedYear]);
+
   const visibleEnrollments = useMemo(() => {
-    let list = enrollments;
+    let list = yearScopedEnrollments;
     if (isParent) list = list.filter((e) => childIds.includes(e.student_id));
     if (role === "TEACHER") {
       if (homeroomStudentIds.length === 0) return [];
       list = list.filter((e) => homeroomStudentIds.includes(e.student_id));
     }
     return list;
-  }, [enrollments, isParent, childIds, role, homeroomStudentIds]);
+  }, [yearScopedEnrollments, isParent, childIds, role, homeroomStudentIds]);
 
   const enrollPage = useClientPagination(visibleEnrollments, "transport-enrollments");
 
   const enrollmentsByRoute = useMemo(() => {
-    const source = isAdmin ? enrollments : visibleEnrollments;
+    const source = isAdmin ? yearScopedEnrollments : visibleEnrollments;
     const map = new Map<string, Enrollment[]>();
     source.forEach((e) => {
       const arr = map.get(e.route_id) ?? [];
@@ -205,7 +227,7 @@ const Transportes = () => {
       map.set(e.route_id, arr);
     });
     return map;
-  }, [isAdmin, enrollments, visibleEnrollments]);
+  }, [isAdmin, yearScopedEnrollments, visibleEnrollments]);
 
   const stopsByRoute = useMemo(() => {
     const map = new Map<string, StopRow[]>();

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { writeTabSearchParam } from "@/lib/syncTabSearchParam";
 import { Search, Plus, Pencil, Trash2, Loader2, CheckCircle2, FileSignature, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -56,6 +56,7 @@ const Matriculas = () => {
   const localeTag = intlLocaleTagFromLng(i18n.language);
   const native = isNativeMobileApp();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { selectedYearId, schoolId: aySchoolId } = useAcademicYear();
   const { user } = useAuth();
@@ -126,6 +127,32 @@ const Matriculas = () => {
     else if (tab === "regras") setMatriculasTab("regras");
     else if (tab === "lista") setMatriculasTab("lista");
   }, [searchParams, navigate]);
+
+  useEffect(() => {
+    const fromLead = (location.state as {
+      fromLead?: {
+        parent_name?: string;
+        parent_phone?: string;
+        student_name?: string;
+        desired_grade?: string;
+        notes?: string;
+      };
+    } | null)?.fromLead;
+    if (!fromLead || isParent || enrollmentReadOnly) return;
+    setEditing(null);
+    setFormOpen(true);
+    toast({
+      title: "Lead → matrícula",
+      description: [
+        fromLead.student_name || fromLead.parent_name,
+        fromLead.desired_grade,
+        fromLead.parent_phone,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    });
+    navigate(location.pathname, { replace: true, state: {} });
+  }, [location.state, location.pathname, navigate, isParent, enrollmentReadOnly]);
 
   const changeMatriculasTab = (v: MatriculasTab) => {
     setMatriculasTab(v);
@@ -414,7 +441,7 @@ const Matriculas = () => {
               {t("matriculas.tab_authorisations")}
             </TabsTrigger>
             {!isParent && (
-              <Button asChild variant="outline" size="sm" className="ml-auto h-9 gap-1.5">
+              <Button asChild variant="outline" size="sm" className="h-9 gap-1.5">
                 <Link to="/financeiro/cobrancas?origem=matriculas">
                   <Wallet className="h-4 w-4" />
                   {t("matriculas.tab_payments")}

@@ -205,13 +205,32 @@ const Extracurriculares = () => {
   const loadEnrollmentList = async () => {
     if (!schoolId) return;
     setEnrollmentLoading(true);
-    const { data, error } = await supabase
+    let activityIdsForYear: string[] | null = null;
+    if (globalYearId) {
+      const { data: yearActs } = await supabase
+        .from("extracurricular_activities")
+        .select("id")
+        .eq("school_id", schoolId)
+        .or(`academic_year_id.eq.${globalYearId},academic_year_id.is.null`);
+      activityIdsForYear = (yearActs ?? []).map((a) => a.id);
+      if (activityIdsForYear.length === 0) {
+        setAllEnrollmentRows([]);
+        setEnrollmentFeeStatus({});
+        setEnrollmentLoading(false);
+        return;
+      }
+    }
+    let enrollQuery = supabase
       .from("extracurricular_enrollments")
       .select(
         "id, student_id, activity_id, status, student:students(full_name, classroom:classrooms(name)), activity:extracurricular_activities(name, category)",
       )
       .eq("school_id", schoolId)
       .order("enrolled_at", { ascending: false });
+    if (activityIdsForYear) {
+      enrollQuery = enrollQuery.in("activity_id", activityIdsForYear);
+    }
+    const { data, error } = await enrollQuery;
     setEnrollmentLoading(false);
     if (error) {
       toast.error(error.message);
@@ -248,7 +267,7 @@ const Extracurriculares = () => {
     if (!schoolId || hubTab !== "inscricoes") return;
     void loadEnrollmentList();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [schoolId, hubTab]);
+  }, [schoolId, hubTab, globalYearId]);
   const visibleEnrollmentRows = useMemo(() => {
     let rows = allEnrollmentRows;
     if (isParent) rows = rows.filter((r) => childIds.includes(r.student_id));
@@ -316,8 +335,16 @@ const Extracurriculares = () => {
   const loadActivities = async () => {
     if (!schoolId) return;
     setLoading(true);
+    let actsQuery = supabase
+      .from("extracurricular_activities")
+      .select("*")
+      .eq("school_id", schoolId)
+      .order("name");
+    if (globalYearId) {
+      actsQuery = actsQuery.or(`academic_year_id.eq.${globalYearId},academic_year_id.is.null`);
+    }
     const [{ data, error }, { data: ruleRows }] = await Promise.all([
-      supabase.from("extracurricular_activities").select("*").eq("school_id", schoolId).order("name"),
+      actsQuery,
       supabase.from("activity_charge_rules").select("activity_id").eq("school_id", schoolId),
     ]);
     setLoading(false);
@@ -364,9 +391,9 @@ const Extracurriculares = () => {
   };
 
   useEffect(() => {
-    loadActivities();
+    void loadActivities();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [schoolId]);
+  }, [schoolId, globalYearId]);
 
   const filtered = useMemo(() => {
     return activities.filter((a) => {

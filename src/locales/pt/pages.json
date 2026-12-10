@@ -674,6 +674,9 @@
     "new_student": "Novo aluno",
     "import_excel": "Importar Excel",
     "filter_class": "Turma",
+    "filter_year_scope": "Âmbito",
+    "scope_enrolled_year": "Inscritos neste ano letivo",
+    "scope_all_students": "Todos os alunos da escola",
     "teacher_no_classes": "Sem turmas neste ano lectivo.",
     "select_no_classes": "Sem turmas",
     "all_classes": "Todas as turmas",
@@ -1561,7 +1564,8 @@
       "academico": "Académico",
       "operacoes": "Operações",
       "financeiro": "Financeiro",
-      "servicos": "Serviços"
+      "servicos": "Serviços",
+      "marketing": "Marketing"
     },
     "platform_blocked": "Bloqueado pela Edukamba",
     "available_on_plan": "Disponível no plano {{plan}}",
@@ -1677,6 +1681,14 @@
       "orcamentos": {
         "label": "Orçamentos",
         "description": "Criação e gestão de orçamentos e propostas comerciais."
+      },
+      "website": {
+        "label": "Website",
+        "description": "Site institucional público da escola e captura de leads."
+      },
+      "leads": {
+        "label": "Leads",
+        "description": "Funil de admissões e leads do website."
       }
     }
   },

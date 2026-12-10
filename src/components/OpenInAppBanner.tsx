@@ -4,8 +4,12 @@
  *
  * Quando o utilizador clica num link de email e chega ao browser, este banner
  * aparece imediatamente e tenta abrir a app Edukamba via custom URL scheme.
+ *
+ * Rotas bloqueadas na app nativa (ex.: /definicoes) NÃO disparam o scheme —
+ * evita "Failed to launch 'edukamba://…' because the scheme does not have a registered handler".
  */
 import { useState, useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
 
 const APP_SCHEME = "edukamba";
@@ -16,13 +20,23 @@ function isMobileBrowser(): boolean {
   return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 }
 
-function buildAppUrl(pathname: string): string {
+function buildAppUrl(pathname: string, search: string): string {
   const clean = pathname.replace(/^\//, "") || "dashboard";
-  return `${APP_SCHEME}://${clean}`;
+  return `${APP_SCHEME}://${clean}${search || ""}`;
+}
+
+/** Simula bloqueio nativo mesmo no web, para não oferecer deep links inválidos. */
+function isPathBlockedInNativeApp(pathname: string): boolean {
+  const path = (pathname.split("?")[0] ?? pathname).trim();
+  const prefixes = ["/relatorios", "/timesheet", "/modulos", "/definicoes"] as const;
+  return prefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }
 
 export function OpenInAppBanner() {
+  const location = useLocation();
   const [visible, setVisible] = useState(false);
+
+  const pathBlocked = isPathBlockedInNativeApp(location.pathname);
 
   useEffect(() => {
     // Não mostrar dentro da app Capacitor
@@ -31,23 +45,31 @@ export function OpenInAppBanner() {
     if (!isMobileBrowser()) return;
     // Não mostrar se já foi descartado nesta sessão
     if (sessionStorage.getItem(DISMISSED_KEY)) return;
+    // Rotas só-web: não tentar abrir a app (scheme falharia / página inexistente)
+    if (isPathBlockedInNativeApp(location.pathname)) {
+      setVisible(false);
+      return;
+    }
 
     setVisible(true);
 
-    // Tentar abrir a app automaticamente (sem interação do utilizador)
-    // Funciona se a app estiver instalada e o scheme registado
-    const appUrl = buildAppUrl(window.location.pathname);
+    const appUrl = buildAppUrl(location.pathname, location.search);
     const tryOpen = setTimeout(() => {
-      try { window.location.href = appUrl; } catch { /* ignore */ }
+      try {
+        window.location.href = appUrl;
+      } catch {
+        /* ignore */
+      }
     }, 300);
 
     return () => clearTimeout(tryOpen);
-  }, []);
+  }, [location.pathname, location.search]);
 
-  if (!visible) return null;
+  if (!visible || pathBlocked || Capacitor.isNativePlatform()) return null;
 
   const handleOpen = () => {
-    const appUrl = buildAppUrl(window.location.pathname);
+    if (isPathBlockedInNativeApp(location.pathname)) return;
+    const appUrl = buildAppUrl(location.pathname, location.search);
     window.location.href = appUrl;
   };
 
@@ -73,10 +95,8 @@ export function OpenInAppBanner() {
         boxShadow: "0 2px 12px rgba(0,0,0,0.3)",
       }}
     >
-      {/* Logo */}
       <span style={{ fontSize: "24px", flexShrink: 0 }}>🎓</span>
 
-      {/* Texto */}
       <div style={{ flex: 1, minWidth: 0 }}>
         <p style={{ margin: 0, fontSize: "13px", fontWeight: 700, color: "#f8fafc" }}>
           Edu<span style={{ color: "#f59e0b" }}>kamba</span>
@@ -86,7 +106,6 @@ export function OpenInAppBanner() {
         </p>
       </div>
 
-      {/* Botão abrir */}
       <button
         onClick={handleOpen}
         style={{
@@ -105,7 +124,6 @@ export function OpenInAppBanner() {
         Abrir
       </button>
 
-      {/* Fechar */}
       <button
         onClick={handleDismiss}
         style={{

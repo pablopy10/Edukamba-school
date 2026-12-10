@@ -33,6 +33,7 @@ export type EventRow = {
   description: string | null;
   school_id: string | null;
   created_by: string | null;
+  is_public?: boolean | null;
 };
 
 function intlLocaleForI18nLang(lang: string) {
@@ -94,6 +95,7 @@ export function EventFormDialog({ open, onOpenChange, schoolId, event, defaultDa
   const [audiencePreset, setAudiencePreset] = useState<EventAudienceFormPreset>("all");
   const [audienceClassroomIds, setAudienceClassroomIds] = useState<string[]>([]);
   const [classrooms, setClassrooms] = useState<ClassroomOpt[]>([]);
+  const [isPublic, setIsPublic] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -109,6 +111,7 @@ export function EventFormDialog({ open, onOpenChange, schoolId, event, defaultDa
         organizer: event.organizer ?? "",
         description: event.description ?? "",
       });
+      setIsPublic(Boolean(event.is_public));
       if (parsed.mode === "classroom_legacy") {
         setAudiencePreset("students");
         setAudienceClassroomIds(parsed.classroomIds);
@@ -131,6 +134,7 @@ export function EventFormDialog({ open, onOpenChange, schoolId, event, defaultDa
       });
       setAudiencePreset("all");
       setAudienceClassroomIds([]);
+      setIsPublic(false);
     }
   }, [open, event, defaultDate]);
 
@@ -223,6 +227,7 @@ export function EventFormDialog({ open, onOpenChange, schoolId, event, defaultDa
       organizer: form.organizer.trim() || null,
       audience: audienceStored,
       description: form.description.trim() || null,
+      is_public: isPublic,
     };
 
     const { error } = event
@@ -286,6 +291,16 @@ export function EventFormDialog({ open, onOpenChange, schoolId, event, defaultDa
                 />
               </div>
             </div>
+
+            <label className="flex items-start gap-3 rounded-xl border border-border px-3 py-2.5 text-sm">
+              <Checkbox checked={isPublic} onCheckedChange={(v) => setIsPublic(v === true)} className="mt-0.5" />
+              <span>
+                <span className="font-medium">Publicar no website</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  Visível no site institucional (recomendado para comunicados).
+                </span>
+              </span>
+            </label>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="grid gap-2">

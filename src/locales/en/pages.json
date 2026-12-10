@@ -648,6 +648,9 @@
     "new_student": "New student",
     "import_excel": "Import Excel",
     "filter_class": "Class",
+    "filter_year_scope": "Scope",
+    "scope_enrolled_year": "Enrolled this academic year",
+    "scope_all_students": "All school students",
     "teacher_no_classes": "No classes for this academic year.",
     "select_no_classes": "No classes",
     "all_classes": "All classes",
@@ -1535,7 +1538,8 @@
       "academico": "Academic",
       "operacoes": "Operations",
       "financeiro": "Finance",
-      "servicos": "Services"
+      "servicos": "Services",
+      "marketing": "Marketing"
     },
     "platform_blocked": "Locked by Edukamba",
     "available_on_plan": "Available on {{plan}} plan",
@@ -1576,7 +1580,9 @@
       "transportes": { "label": "Transport", "description": "School runs, stops, registrations and transport fees." },
       "refeicoes": { "label": "Meals", "description": "Canteen plans, billing rules, registrations and payments." },
       "documentos": { "label": "Documents", "description": "School documents, signature requests and forms." },
-      "orcamentos": { "label": "Budgets", "description": "Create and manage budgets and commercial proposals." }
+      "orcamentos": { "label": "Budgets", "description": "Create and manage budgets and commercial proposals." },
+      "website": { "label": "Website", "description": "Public school website and lead capture." },
+      "leads": { "label": "Leads", "description": "Admissions funnel and website leads." }
     }
   },
   "onboarding": {

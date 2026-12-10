@@ -169,5 +169,12 @@
     "recurring_activated": "Recurrence activated",
     "occurrences_generated": "Occurrences generated",
     "occurrences_generated_desc": "{{count}} new expenses posted."
+  },
+  "recover_charge": {
+    "button": "Recover charge",
+    "title": "Recover charge",
+    "description": "Creates a missing charge when automatic generation failed. A reason is required for audit.",
+    "success": "Charge recovered",
+    "error": "Could not recover charge"
   }
 }

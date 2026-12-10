@@ -169,5 +169,12 @@
     "recurring_activated": "Recorrência ativada",
     "occurrences_generated": "Ocorrências geradas",
     "occurrences_generated_desc": "{{count}} novas despesas lançadas."
+  },
+  "recover_charge": {
+    "button": "Recuperar cobrança",
+    "title": "Recuperar cobrança",
+    "description": "Cria uma cobrança em falta quando a geração automática falhou. Requer motivo para auditoria.",
+    "success": "Cobrança recuperada",
+    "error": "Não foi possível recuperar"
   }
 }

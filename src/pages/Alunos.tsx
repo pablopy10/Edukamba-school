@@ -56,6 +56,8 @@ const Alunos = () => {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [filterClassroom, setFilterClassroom] = useState<string>("all");
+  /** Admin: por omissão só alunos com matrícula no ano seleccionado. */
+  const [enrollmentScope, setEnrollmentScope] = useState<"year" | "all">("year");
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<string[]>([]);
 
@@ -202,6 +204,33 @@ const Alunos = () => {
         return;
       }
       studentsQuery = studentsQuery.in("id", childIds);
+    } else if (enrollmentScope === "year" && selectedYearId) {
+      const { data: yearEnrollments, error: enrErr } = await supabase
+        .from("enrollments")
+        .select("student_id")
+        .eq("academic_year_id", selectedYearId);
+      if (enrErr) {
+        toast({
+          title: t("alunos.toast_load_error"),
+          description: enrErr.message,
+          variant: "destructive",
+        });
+        setStudents([]);
+        setClassrooms([]);
+        setLoading(false);
+        return;
+      }
+      const enrolledIds = [
+        ...new Set((yearEnrollments ?? []).map((e) => e.student_id).filter(Boolean)),
+      ] as string[];
+      if (enrolledIds.length === 0) {
+        const { data: cDataOnly } = await classroomsQuery;
+        setStudents([]);
+        setClassrooms(sortByName([...(cDataOnly ?? [])] as ClassroomOpt[]));
+        setLoading(false);
+        return;
+      }
+      studentsQuery = studentsQuery.in("id", enrolledIds);
     }
     const [{ data: sData, error: sErr }, { data: cData }] = await Promise.all([
       studentsQuery,
@@ -225,7 +254,8 @@ const Alunos = () => {
   useEffect(() => {
     if (isTeacher || parentLoading || teacherLoading) return;
     void load();
-  }, [selectedYearId, parentLoading, isParent, childIds.join(","), teacherLoading]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedYearId, parentLoading, isParent, childIds.join(","), teacherLoading, enrollmentScope]);
 
   const refreshAfterMutation = async () => {
     if (isTeacher && user?.id) {
@@ -267,7 +297,7 @@ const Alunos = () => {
 
   useEffect(() => {
     setPage(0);
-  }, [search, resolvedClassroomFilter]);
+  }, [search, resolvedClassroomFilter, enrollmentScope]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages - 1);
@@ -464,6 +494,25 @@ const Alunos = () => {
         {/* Filters row */}
         {!isParent && (
           <div className="flex flex-wrap items-end gap-3 rounded-2xl bg-card p-4 shadow-card">
+            {!isTeacher && (
+              <div className={cn("min-w-[200px]", native && "min-w-0 w-full")}>
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                  {t("alunos.filter_year_scope")}
+                </label>
+                <Select
+                  value={enrollmentScope}
+                  onValueChange={(v) => setEnrollmentScope(v as "year" | "all")}
+                >
+                  <SelectTrigger className="h-10">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="year">{t("alunos.scope_enrolled_year")}</SelectItem>
+                    <SelectItem value="all">{t("alunos.scope_all_students")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div className={cn("min-w-[200px] flex-1", native && "min-w-0 w-full")}>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">{t("alunos.filter_class")}</label>
               {teacherNative && listClassrooms.length === 0 ? (
@@ -490,10 +539,13 @@ const Alunos = () => {
               </Select>
               )}
             </div>
-            {filterClassroom !== "all" && !teacherNative && (
+            {(filterClassroom !== "all" || enrollmentScope !== "year") && !teacherNative && (
               <button
                 type="button"
-                onClick={() => setFilterClassroom("all")}
+                onClick={() => {
+                  setFilterClassroom("all");
+                  setEnrollmentScope("year");
+                }}
                 className="h-10 rounded-md border border-border bg-background px-3 text-xs font-medium text-muted-foreground hover:bg-muted"
               >
                 {t("alunos.clear_filters")}

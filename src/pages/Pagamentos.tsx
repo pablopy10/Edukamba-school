@@ -358,10 +358,13 @@ export type PagamentosFinancePageMode =
 export function PagamentosFinanceHub({
   financePage,
   hidePageChrome = false,
+  reloadToken = 0,
 }: {
   financePage: PagamentosFinancePageMode;
   /** Esconde título/subtítulo da página (hub Financeiro ou banner do módulo). */
   hidePageChrome?: boolean;
+  /** Incrementar para forçar novo fetch (ex.: após recuperar cobrança). */
+  reloadToken?: number;
 }) {
   const { t: tPages } = useTranslation("pages");
   const { t: tCommon, i18n } = useTranslation("common");
@@ -1511,6 +1514,7 @@ export function PagamentosFinanceHub({
     role,
     tuitionOnly,
     financePage,
+    reloadToken,
   ]);
 
   /** Ano letivo global (header): alinha filtros aos separadores visíveis. */

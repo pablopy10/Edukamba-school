@@ -38,6 +38,8 @@ export const PERMISSION_ROUTE_ORDER: readonly AppRouteModuleKey[] = [
   "orcamentos",
   "relatorios",
   "timesheet",
+  "website",
+  "leads",
 ] as const;
 
 export const ADMIN_ONLY_PERMISSION_MODULES: readonly PermissionModuleKey[] = ["modulos", "definicoes"];
@@ -88,7 +90,17 @@ export function getDefaultRoleModulePermission(
   }
 
   if (role === "SECRETARY") {
-    const academicRw = ["alunos", "turmas", "cursos", "disciplinas", "horario", "matriculas", "pedidos"].includes(mod);
+    const academicRw = [
+      "alunos",
+      "turmas",
+      "cursos",
+      "disciplinas",
+      "horario",
+      "matriculas",
+      "pedidos",
+      "website",
+      "leads",
+    ].includes(mod);
     if (academicRw) return RW();
     if (mod === "propinas" || mod === "notas" || mod === "relatorios") return R();
     if (
@@ -141,6 +153,8 @@ export function getDefaultRoleModulePermission(
   if (role === "RECEPTIONIST") {
     if (mod === "horario" || mod === "eventos" || mod === "professores") return R();
     if (mod === "alunos") return R();
+    if (mod === "leads") return RW();
+    if (mod === "website") return R();
     if (mod === "pedidos") return RW();
     if (
       mod === "propinas" ||

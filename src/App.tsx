@@ -62,6 +62,9 @@ import SuperProformaInvoices from "@/pages/super/SuperProformaInvoices.tsx";
 import SuperAudit from "@/pages/super/SuperAudit.tsx";
 import Orcamentos from "./pages/Orcamentos.tsx";
 import FaturaPublica from "./pages/FaturaPublica.tsx";
+import SchoolPublicSite from "./pages/SchoolPublicSite.tsx";
+import WebsiteStudio from "./pages/WebsiteStudio.tsx";
+import LeadsCrm from "./pages/LeadsCrm.tsx";
 import { ModulesProvider } from "./context/ModulesContext";
 import { AcademicYearProvider } from "./context/AcademicYearContext";
 import { UserRoleProvider, useUserRole } from "./hooks/useUserRole";
@@ -79,6 +82,7 @@ import { OneSignalWebBridge } from "@/components/OneSignalWebBridge";
 import { LanguageSyncBridge } from "@/components/LanguageSyncBridge";
 import { OpenInAppBanner } from "@/components/OpenInAppBanner";
 import { ScrollToTop } from "@/components/ScrollToTop";
+import { TenantHostGate } from "@/components/TenantHostGate";
 
 function RouteSpinner() {
   return (
@@ -164,6 +168,7 @@ const App = () => (
                   <OneSignalWebBridge />
                   <LanguageSyncBridge />
                   <OpenInAppBanner />
+                  <TenantHostGate>
                   <Routes>
                     <Route path="/" element={<NativeAppRoot />} />
                     <Route path="/auth" element={<Auth />} />
@@ -171,6 +176,7 @@ const App = () => (
                     <Route path="/termos" element={<Termos />} />
                     <Route path="/privacidade" element={<Privacidade />} />
                     <Route path="/fatura/:invoiceId" element={<FaturaPublica />} />
+                    <Route path="/s/:slug" element={<SchoolPublicSite />} />
 
                     <Route element={<ProtectedRoute />}>
                       <Route path="/onboarding" element={<Onboarding />} />
@@ -225,12 +231,15 @@ const App = () => (
                         <Route path="/documentos" element={<Documentos />} />
                         <Route path="/documentos/assinar/:requestId" element={<DocumentSign />} />
                         <Route path="/orcamentos" element={<Orcamentos />} />
+                        <Route path="/website" element={<WebsiteStudio />} />
+                        <Route path="/leads" element={<LeadsCrm />} />
                         <Route path="*" element={<NotFound />} />
                       </Route>
                     </Route>
 
                     <Route path="*" element={<NotFound />} />
                   </Routes>
+                  </TenantHostGate>
                 </BrowserRouter>
               </TooltipProvider>
             </SelectedChildProvider>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { useTranslation } from "react-i18next";
@@ -31,9 +32,15 @@ import {
   Search,
   RotateCcw,
   LayoutGrid,
+  ChevronDown,
 } from "lucide-react";
 import { ModulosPanel } from "@/pages/Modulos";
 import { writeTabSearchParam } from "@/lib/syncTabSearchParam";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
@@ -155,17 +162,60 @@ const SectionCard = ({
   title,
   desc,
   children,
+  collapsible = false,
+  defaultOpen = false,
 }: {
   title: string;
   desc?: string;
   children: React.ReactNode;
-}) => (
-  <div className="rounded-2xl bg-card p-6 shadow-card">
-    <h2 className="text-lg font-bold text-foreground">{title}</h2>
-    {desc && <p className="mt-1 text-sm text-muted-foreground">{desc}</p>}
-    <div className="mt-5">{children}</div>
-  </div>
-);
+  /** Quando true, o cartão começa fechado e expande ao clicar no cabeçalho. */
+  collapsible?: boolean;
+  defaultOpen?: boolean;
+}) => {
+  const [open, setOpen] = useState(defaultOpen);
+
+  if (!collapsible) {
+    return (
+      <div className="rounded-2xl bg-card p-6 shadow-card">
+        <h2 className="text-lg font-bold text-foreground">{title}</h2>
+        {desc && <p className="mt-1 text-sm text-muted-foreground">{desc}</p>}
+        <div className="mt-5">{children}</div>
+      </div>
+    );
+  }
+
+  return (
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <div className="rounded-2xl bg-card shadow-card">
+        <CollapsibleTrigger asChild>
+          <button
+            type="button"
+            className="flex w-full items-start justify-between gap-3 px-6 py-5 text-left transition-colors hover:bg-muted/30"
+            aria-expanded={open}
+          >
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold text-foreground">{title}</h2>
+              {desc ? (
+                <p className={cn("mt-1 text-sm text-muted-foreground", !open && "line-clamp-2")}>
+                  {desc}
+                </p>
+              ) : null}
+            </div>
+            <ChevronDown
+              className={cn(
+                "mt-1 h-5 w-5 shrink-0 text-muted-foreground transition-transform",
+                open && "rotate-180",
+              )}
+            />
+          </button>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <div className="border-t border-border px-6 pb-6 pt-5">{children}</div>
+        </CollapsibleContent>
+      </div>
+    </Collapsible>
+  );
+};
 
 const SaveBar = ({
   onClick,
@@ -327,8 +377,6 @@ const Definicoes = () => {
     logo_url: "" as string | null | "",
     primary_color: "#A78BFA",
     secondary_color: "#7DD3FC",
-    usa_faturacao_externa: false,
-    webhook_billing_url: "" as string | null | "",
   });
   const [schoolErrors, setSchoolErrors] = useState<Record<string, string>>({});
   const [logoUploading, setLogoUploading] = useState(false);
@@ -407,13 +455,30 @@ const Definicoes = () => {
   const [notifRole, setNotifRole] = useState<Role>("TEACHER");
   const [notifPrefs, setNotifPrefs] = useState<Record<string, boolean>>({});
 
-  // Billing
+  // Billing (preços SaaS em Kz / aluno)
+  const SAAS_PRICE_ANNUAL = 1000;
+  const SAAS_PRICE_SEMESTRAL = 1200;
   type Subscription = {
     id: string | null;
     plan_type: "Essencial" | "Pro" | "Enterprise";
     billing_cycle: "SEMESTRAL" | "ANNUAL";
+    licensed_students: number | null;
+    status: string | null;
   };
-  const [sub, setSub] = useState<Subscription>({ id: null, plan_type: "Enterprise", billing_cycle: "ANNUAL" });
+  const [sub, setSub] = useState<Subscription>({
+    id: null,
+    plan_type: "Enterprise",
+    billing_cycle: "ANNUAL",
+    licensed_students: null,
+    status: null,
+  });
+  const [licensedStudentsDraft, setLicensedStudentsDraft] = useState<string>("");
+  const [renewalUnlock, setRenewalUnlock] = useState(false);
+  const [schoolSubscriptionStatus, setSchoolSubscriptionStatus] = useState<string | null>(null);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [activatingSubscription, setActivatingSubscription] = useState(false);
+  const isSubscriptionActive = (schoolSubscriptionStatus ?? "").toLowerCase() === "active";
+  const isTrialing = schoolSubscriptionStatus != null && !isSubscriptionActive;
   type Invoice = {
     id: string;
     invoice_number: string;
@@ -466,7 +531,11 @@ const Definicoes = () => {
             .limit(1)
             .maybeSingle();
       const [schoolRes, yearRes, usersRes, subRes, invRes] = await Promise.all([
-        supabase.from("schools").select("id, name, nif, address, logo_url, primary_color, secondary_color, settings, usa_faturacao_externa, webhook_billing_url, webhook_billing_secret").eq("id", effectiveSid).maybeSingle(),
+        supabase
+          .from("schools")
+          .select("id, name, nif, address, logo_url, primary_color, secondary_color, settings, subscription_status")
+          .eq("id", effectiveSid)
+          .maybeSingle(),
         yearQuery,
         supabase
           .from("profiles")
@@ -494,9 +563,9 @@ const Definicoes = () => {
           logo_url: schoolRes.data.logo_url ?? "",
           primary_color: schoolRes.data.primary_color ?? "#A78BFA",
           secondary_color: schoolRes.data.secondary_color ?? "#7DD3FC",
-          usa_faturacao_externa: schoolRes.data.usa_faturacao_externa ?? false,
-          webhook_billing_url: schoolRes.data.webhook_billing_url ?? "",
         });
+        setSchoolSubscriptionStatus(schoolRes.data.subscription_status ?? null);
+        setTermsAccepted(false);
         const s = (schoolRes.data.settings ?? {}) as {
           honor_roll_min_average?: number;
           grading_max_score?: number;
@@ -526,14 +595,21 @@ const Definicoes = () => {
       }
       if (usersRes.data) setUsers(usersRes.data as UserRow[]);
       if (subRes.data) {
+        const cycle =
+          (subRes.data.billing_cycle as Subscription["billing_cycle"]) === "SEMESTRAL"
+            ? "SEMESTRAL"
+            : "ANNUAL";
+        const seats =
+          typeof subRes.data.licensed_students === "number" ? subRes.data.licensed_students : null;
         setSub({
           id: subRes.data.id,
           plan_type: (subRes.data.plan_type as Subscription["plan_type"]) ?? "Essencial",
-          billing_cycle:
-            (subRes.data.billing_cycle as Subscription["billing_cycle"]) === "SEMESTRAL"
-              ? "SEMESTRAL"
-              : "ANNUAL",
+          billing_cycle: cycle,
+          licensed_students: seats,
+          status: subRes.data.status ?? null,
         });
+        setLicensedStudentsDraft(seats != null ? String(seats) : "");
+        setRenewalUnlock(false);
       }
       if (invRes.data) setInvoices(invRes.data as Invoice[]);
       setLoading(false);
@@ -721,8 +797,6 @@ const Definicoes = () => {
         name: school.name,
         nif: school.nif || null,
         address: school.address || null,
-        usa_faturacao_externa: school.usa_faturacao_externa,
-        webhook_billing_url: school.webhook_billing_url || null,
       })
       .eq("id", schoolId);
     setSaving(false);
@@ -1133,32 +1207,141 @@ const Definicoes = () => {
     showToast("success", tr("toasts.notif_prefs_applied", { count: targets.length }));
   };
 
+  const priceForCycle = (cycle: "SEMESTRAL" | "ANNUAL") =>
+    cycle === "SEMESTRAL" ? SAAS_PRICE_SEMESTRAL : SAAS_PRICE_ANNUAL;
+
   // ===== Save billing cycle =====
   const saveBillingCycle = async (cycle: "SEMESTRAL" | "ANNUAL") => {
     if (!schoolId) return;
+    const price = priceForCycle(cycle);
     setSub((s) => ({ ...s, billing_cycle: cycle }));
     let subId = sub.id;
     if (sub.id) {
       const { error } = await supabase
         .from("saas_subscriptions")
-        .update({ billing_cycle: cycle, last_generated_cycle_key: null })
+        .update({
+          billing_cycle: cycle,
+          price_per_student: price,
+          last_generated_cycle_key: null,
+        })
         .eq("id", sub.id);
       if (error) return showToast("error", error.message);
     } else {
       const { data, error } = await supabase
         .from("saas_subscriptions")
-        .insert({ school_id: schoolId, plan_type: sub.plan_type, billing_cycle: cycle, status: "ACTIVE" })
+        .insert({
+          school_id: schoolId,
+          plan_type: sub.plan_type,
+          billing_cycle: cycle,
+          price_per_student: price,
+          status: "ACTIVE",
+          licensed_students: sub.licensed_students,
+        })
         .select()
         .maybeSingle();
       if (error) return showToast("error", error.message);
       if (data) {
-        setSub((s) => ({ ...s, id: data.id }));
+        setSub((s) => ({ ...s, id: data.id, status: data.status ?? "ACTIVE" }));
         subId = data.id;
       }
     }
-    // Pagamentos são gerados manualmente — não disparar geração automática
     showToast("success", tr("toasts.billing_cycle_updated"));
     void subId;
+  };
+
+  const saveLicensedStudents = async () => {
+    if (!schoolId || !settingsAdmin || isTrialing) return;
+    const n = Number.parseInt(licensedStudentsDraft, 10);
+    if (!Number.isFinite(n) || n < 1) {
+      showToast("error", tr("faturacao.cycle.students_invalid"));
+      return;
+    }
+    const price = priceForCycle(sub.billing_cycle);
+    setSaving(true);
+    if (sub.id) {
+      const { error } = await supabase
+        .from("saas_subscriptions")
+        .update({ licensed_students: n, price_per_student: price })
+        .eq("id", sub.id);
+      setSaving(false);
+      if (error) return showToast("error", error.message);
+      setSub((s) => ({ ...s, licensed_students: n }));
+    } else {
+      const { data, error } = await supabase
+        .from("saas_subscriptions")
+        .insert({
+          school_id: schoolId,
+          plan_type: sub.plan_type,
+          billing_cycle: sub.billing_cycle,
+          price_per_student: price,
+          licensed_students: n,
+          status: "ACTIVE",
+        })
+        .select()
+        .maybeSingle();
+      setSaving(false);
+      if (error) return showToast("error", error.message);
+      if (data) {
+        setSub({
+          id: data.id,
+          plan_type: (data.plan_type as Subscription["plan_type"]) ?? sub.plan_type,
+          billing_cycle: sub.billing_cycle,
+          licensed_students: n,
+          status: data.status ?? "ACTIVE",
+        });
+      }
+    }
+    setRenewalUnlock(false);
+    showToast("success", tr("faturacao.cycle.students_saved"));
+  };
+
+  const activateSubscription = async () => {
+    if (!schoolId || !settingsAdmin || !isTrialing) return;
+    const n = Number.parseInt(licensedStudentsDraft, 10);
+    if (!Number.isFinite(n) || n < 1) {
+      showToast("error", tr("faturacao.cycle.students_invalid"));
+      return;
+    }
+    if (!termsAccepted) {
+      showToast("error", tr("faturacao.cycle.activate_terms_required"));
+      return;
+    }
+    setActivatingSubscription(true);
+    const { error } = await supabase.rpc("activate_school_subscription", {
+      _school_id: schoolId,
+      _billing_cycle: sub.billing_cycle,
+      _licensed_students: n,
+      _terms_accepted: true,
+    });
+    setActivatingSubscription(false);
+    if (error) return showToast("error", error.message);
+
+    setSchoolSubscriptionStatus("active");
+    setSub((s) => ({
+      ...s,
+      licensed_students: n,
+      status: "ACTIVE",
+    }));
+    setRenewalUnlock(false);
+    setTermsAccepted(false);
+    const { data: subAfter } = await supabase
+      .from("saas_subscriptions")
+      .select("id, status, licensed_students, billing_cycle")
+      .eq("school_id", schoolId)
+      .maybeSingle();
+    if (subAfter) {
+      setSub({
+        id: subAfter.id,
+        plan_type: sub.plan_type,
+        billing_cycle:
+          (subAfter.billing_cycle as Subscription["billing_cycle"]) === "SEMESTRAL" ? "SEMESTRAL" : "ANNUAL",
+        licensed_students:
+          typeof subAfter.licensed_students === "number" ? subAfter.licensed_students : n,
+        status: subAfter.status ?? "ACTIVE",
+      });
+    }
+    showToast("success", tr("faturacao.cycle.activate_success"));
+    void reloadInvoices();
   };
 
   const reloadInvoices = async () => {
@@ -1420,6 +1603,7 @@ const Definicoes = () => {
         {activeTab === "academico" && (
           <div className="flex flex-col gap-6">
             <SectionCard
+              collapsible
               title={tr("academico.years.section_title")}
               desc={tr("academico.years.section_desc")}
             >
@@ -1529,6 +1713,7 @@ const Definicoes = () => {
             </SectionCard>
 
             <SectionCard
+              collapsible
               title={tr("academico.terms_holidays.section_title")}
               desc={tr("academico.terms_holidays.section_desc")}
             >
@@ -1536,6 +1721,7 @@ const Definicoes = () => {
             </SectionCard>
 
             <SectionCard
+              collapsible
               title={tr("academico.wizard.section_title")}
               desc={tr("academico.wizard.section_desc")}
             >
@@ -1543,6 +1729,7 @@ const Definicoes = () => {
             </SectionCard>
 
             <SectionCard
+              collapsible
               title={tr("academico.honor_roll.section_title")}
               desc={tr("academico.honor_roll.section_desc")}
             >
@@ -1586,6 +1773,7 @@ const Definicoes = () => {
             </SectionCard>
 
             <SectionCard
+              collapsible
               title={tr("academico.late_fees.section_title")}
               desc={tr("academico.late_fees.section_desc")}
             >
@@ -1651,6 +1839,7 @@ const Definicoes = () => {
             </SectionCard>
 
             <SectionCard
+              collapsible
               title={tr("academico.enrollment_fees.section_title")}
               desc={tr("academico.enrollment_fees.section_desc")}
             >
@@ -1694,6 +1883,14 @@ const Definicoes = () => {
               <div className="mt-5 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-5">
                 <SaveBar onClick={handleSaveAcademicSettings} saving={savingAcademicSettings} canSave={settingsAdmin} />
               </div>
+            </SectionCard>
+
+            <SectionCard
+              collapsible
+              title={tr("faturacao.billing_discounts.section_title")}
+              desc={tr("faturacao.billing_discounts.section_desc")}
+            >
+              <BillingEncargadosDiscountsPanel schoolId={schoolId} />
             </SectionCard>
           </div>
         )}
@@ -2088,80 +2285,174 @@ const Definicoes = () => {
         {/* FATURAÇÃO ELECTRÓNICA AGT v2 */}
         {activeTab === "faturacao_eletronica" && schoolId && (
           <div className="flex flex-col gap-6">
-            <AgtFeV2SetupCard schoolId={schoolId} />
+            <AgtFeV2SetupCard schoolId={schoolId} schoolNif={school.nif} />
           </div>
         )}
 
-        {/* FATURAÇÃO */}
+        {/* SUBSCRIÇÃO (aba id: faturacao) */}
         {activeTab === "faturacao" && (
           <div className="flex flex-col gap-6">
-            {/* Faturação externa */}
-            <SectionCard title="Faturação externa" desc="Configure se a escola usa software de faturação de terceiros. Com faturação externa activa, o Edukamba não gera FT/FR fiscais internas e pode notificar o sistema externo via webhook.">
-              <div className="flex flex-col gap-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-semibold text-foreground">Usar faturação externa</p>
-                    <p className="text-xs text-muted-foreground">Quando activo, o sistema não gera FT/FR fiscais internas — emite comprovativo interno e, se configurado, notifica o webhook.</p>
-                  </div>
-                  <label className="relative inline-flex cursor-pointer items-center">
-                    <input
-                      type="checkbox"
-                      className="peer sr-only"
-                      checked={school.usa_faturacao_externa}
-                      disabled={!settingsAdmin}
-                      onChange={(e) => setSchool({ ...school, usa_faturacao_externa: e.target.checked })}
-                    />
-                    <div className="peer h-6 w-11 rounded-full bg-muted after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-pastel-blue peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus:outline-none" />
-                  </label>
-                </div>
-                {school.usa_faturacao_externa && (
-                  <div>
-                    <label className="text-xs font-medium text-muted-foreground">URL do Webhook</label>
-                    <input
-                      className={inputCls(false)}
-                      value={school.webhook_billing_url ?? ""}
-                      placeholder="https://api.exemplo.com/webhook/pagamentos"
-                      disabled={!settingsAdmin}
-                      onChange={(e) => setSchool({ ...school, webhook_billing_url: e.target.value })}
-                    />
-                    <p className="mt-1 text-xs text-muted-foreground">Notificado quando um pagamento é validado (opcional).</p>
+            <SectionCard title={tr("faturacao.cycle.section_title")} desc={tr("faturacao.cycle.section_desc")}>
+              <div className="mb-5 rounded-xl border border-border bg-muted/30 p-4 text-sm text-muted-foreground space-y-2">
+                {schoolSubscriptionStatus != null && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={cn(
+                        "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                        isTrialing
+                          ? "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+                          : "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100",
+                      )}
+                    >
+                      {isTrialing ? tr("faturacao.cycle.trial_badge") : tr("faturacao.cycle.active_badge")}
+                    </span>
                   </div>
                 )}
+                <p>{tr("faturacao.cycle.pricing_intro")}</p>
+                <ul className="list-disc space-y-1 pl-5 text-foreground">
+                  <li>{tr("faturacao.cycle.pricing_annual", { price: SAAS_PRICE_ANNUAL })}</li>
+                  <li>{tr("faturacao.cycle.pricing_semestral", { price: SAAS_PRICE_SEMESTRAL })}</li>
+                </ul>
+                <p>{isTrialing ? tr("faturacao.cycle.trial_intro") : tr("faturacao.cycle.billing_when_active")}</p>
               </div>
-              <SaveBar onClick={handleSaveSchool} saving={saving} canSave={settingsAdmin} />
-            </SectionCard>
 
-            <SectionCard
-              title={tr("faturacao.billing_discounts.section_title")}
-              desc={tr("faturacao.billing_discounts.section_desc")}
-            >
-              <BillingEncargadosDiscountsPanel schoolId={schoolId} />
-            </SectionCard>
-
-            <SectionCard title={tr("faturacao.cycle.section_title")} desc={tr("faturacao.cycle.section_desc")}>
               <div className="flex flex-wrap gap-3">
-                {(["SEMESTRAL", "ANNUAL"] as const).map((c) => (
-                  <button
-                    key={c}
-                    onClick={() => settingsAdmin && saveBillingCycle(c)}
-                    disabled={!settingsAdmin}
-                    className={cn(
-                      "flex flex-col items-start gap-1 rounded-2xl border-2 p-5 text-left transition-[var(--transition-smooth)] disabled:opacity-50",
-                      sub.billing_cycle === c ? "border-pastel-blue bg-pastel-blue/20" : "border-border bg-card hover:border-pastel-blue/50",
-                    )}
-                  >
-                    <span className="text-sm font-bold text-foreground">{c === "SEMESTRAL" ? tr("faturacao.cycle.semestral_title") : tr("faturacao.cycle.anual_title")}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {c === "SEMESTRAL" ? tr("faturacao.cycle.semestral_desc") : tr("faturacao.cycle.anual_desc")}
-                    </span>
-                    {sub.billing_cycle === c && (
-                      <span className="mt-2 flex items-center gap-1 text-xs font-medium text-pastel-blue-foreground">
-                        <Check className="h-3.5 w-3.5" strokeWidth={2.5} /> {tr("faturacao.cycle.selected")}
+                {(["SEMESTRAL", "ANNUAL"] as const).map((c) => {
+                  const price = priceForCycle(c);
+                  return (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => settingsAdmin && saveBillingCycle(c)}
+                      disabled={!settingsAdmin}
+                      className={cn(
+                        "flex flex-col items-start gap-1 rounded-2xl border-2 p-5 text-left transition-[var(--transition-smooth)] disabled:opacity-50",
+                        sub.billing_cycle === c ? "border-pastel-blue bg-pastel-blue/20" : "border-border bg-card hover:border-pastel-blue/50",
+                      )}
+                    >
+                      <span className="text-sm font-bold text-foreground">
+                        {c === "SEMESTRAL" ? tr("faturacao.cycle.semestral_title") : tr("faturacao.cycle.anual_title")}
                       </span>
-                    )}
-                  </button>
-                ))}
+                      <span className="text-xs text-muted-foreground">
+                        {c === "SEMESTRAL" ? tr("faturacao.cycle.semestral_desc") : tr("faturacao.cycle.anual_desc")}
+                      </span>
+                      <span className="mt-1 text-sm font-semibold text-foreground">
+                        {tr("faturacao.cycle.price_per_student", { price })}
+                      </span>
+                      {sub.billing_cycle === c && (
+                        <span className="mt-2 flex items-center gap-1 text-xs font-medium text-pastel-blue-foreground">
+                          <Check className="h-3.5 w-3.5" strokeWidth={2.5} /> {tr("faturacao.cycle.selected")}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
+
+              <div className="mt-6 rounded-xl border border-border p-4">
+                <p className="text-sm font-semibold text-foreground">{tr("faturacao.cycle.students_title")}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{tr("faturacao.cycle.students_hint")}</p>
+                <div className="mt-4 flex flex-wrap items-end gap-3">
+                  <Field label={tr("faturacao.cycle.students_label")}>
+                    <input
+                      type="number"
+                      min={1}
+                      step={1}
+                      className={inputCls(false)}
+                      disabled={
+                        !settingsAdmin ||
+                        (isSubscriptionActive &&
+                          sub.licensed_students != null &&
+                          sub.licensed_students >= 1 &&
+                          !renewalUnlock)
+                      }
+                      value={licensedStudentsDraft}
+                      onChange={(e) => setLicensedStudentsDraft(e.target.value)}
+                      placeholder="ex.: 120"
+                    />
+                  </Field>
+                  {settingsAdmin &&
+                    isSubscriptionActive &&
+                    sub.licensed_students != null &&
+                    sub.licensed_students >= 1 &&
+                    !renewalUnlock && (
+                      <button
+                        type="button"
+                        onClick={() => setRenewalUnlock(true)}
+                        className="inline-flex h-11 items-center justify-center rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground shadow-soft hover:bg-accent"
+                      >
+                        {tr("faturacao.cycle.students_unlock_renewal")}
+                      </button>
+                    )}
+                  {settingsAdmin && isSubscriptionActive && (sub.licensed_students == null || renewalUnlock) && (
+                    <button
+                      type="button"
+                      onClick={() => void saveLicensedStudents()}
+                      disabled={saving}
+                      className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-pastel-blue px-5 text-sm font-semibold text-pastel-blue-foreground shadow-soft hover:opacity-90 disabled:opacity-50"
+                    >
+                      {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" strokeWidth={2} />}
+                      {sub.licensed_students == null
+                        ? tr("faturacao.cycle.students_activate")
+                        : tr("faturacao.cycle.students_save_renewal")}
+                    </button>
+                  )}
+                </div>
+                {(() => {
+                  const estimateStudents = Number.parseInt(licensedStudentsDraft, 10);
+                  const studentsForEstimate =
+                    Number.isFinite(estimateStudents) && estimateStudents >= 1
+                      ? estimateStudents
+                      : sub.licensed_students != null && sub.licensed_students >= 1
+                        ? sub.licensed_students
+                        : null;
+                  if (studentsForEstimate == null) return null;
+                  return (
+                    <p className="mt-3 text-xs text-muted-foreground">
+                      {tr("faturacao.cycle.estimate", {
+                        students: studentsForEstimate,
+                        price: priceForCycle(sub.billing_cycle),
+                        total: (studentsForEstimate * priceForCycle(sub.billing_cycle)).toLocaleString("pt-PT"),
+                        cycle:
+                          sub.billing_cycle === "SEMESTRAL"
+                            ? tr("faturacao.cycle.semestral_title").toLowerCase()
+                            : tr("faturacao.cycle.anual_title").toLowerCase(),
+                      })}
+                    </p>
+                  );
+                })()}
+              </div>
+
+              {isTrialing && settingsAdmin && (
+                <div className="mt-6 rounded-xl border border-border p-4 space-y-4">
+                  <label className="flex items-start gap-3 text-sm text-foreground cursor-pointer">
+                    <Checkbox
+                      checked={termsAccepted}
+                      onCheckedChange={(v) => setTermsAccepted(v === true)}
+                      className="mt-0.5"
+                    />
+                    <span>
+                      {tr("faturacao.cycle.activate_terms_label")}{" "}
+                      <Link to="/termos" target="_blank" rel="noreferrer" className="font-medium text-pastel-blue-foreground underline underline-offset-2">
+                        {tr("faturacao.cycle.activate_terms_link")}
+                      </Link>
+                    </span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => void activateSubscription()}
+                    disabled={activatingSubscription || !termsAccepted}
+                    className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-pastel-blue px-5 text-sm font-semibold text-pastel-blue-foreground shadow-soft hover:opacity-90 disabled:opacity-50"
+                  >
+                    {activatingSubscription ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <CreditCard className="h-4 w-4" strokeWidth={2} />
+                    )}
+                    {tr("faturacao.cycle.activate_button")}
+                  </button>
+                </div>
+              )}
             </SectionCard>
 
             <div className="rounded-2xl bg-card shadow-card">

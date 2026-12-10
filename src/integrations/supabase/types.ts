@@ -1700,6 +1700,7 @@ export type Database = {
           end_time: string | null
           event_date: string
           id: string
+          is_public: boolean
           location: string | null
           organizer: string | null
           school_id: string | null
@@ -1716,6 +1717,7 @@ export type Database = {
           end_time?: string | null
           event_date: string
           id?: string
+          is_public?: boolean
           location?: string | null
           organizer?: string | null
           school_id?: string | null
@@ -1732,6 +1734,7 @@ export type Database = {
           end_time?: string | null
           event_date?: string
           id?: string
+          is_public?: boolean
           location?: string | null
           organizer?: string | null
           school_id?: string | null
@@ -3446,6 +3449,7 @@ export type Database = {
           id: string
           last_billing_date: string | null
           last_generated_cycle_key: string | null
+          licensed_students: number | null
           monthly_recurring_amount: number
           next_billing_date: string | null
           plan_type: string
@@ -3458,6 +3462,7 @@ export type Database = {
           id?: string
           last_billing_date?: string | null
           last_generated_cycle_key?: string | null
+          licensed_students?: number | null
           monthly_recurring_amount?: number
           next_billing_date?: string | null
           plan_type: string
@@ -3470,6 +3475,7 @@ export type Database = {
           id?: string
           last_billing_date?: string | null
           last_generated_cycle_key?: string | null
+          licensed_students?: number | null
           monthly_recurring_amount?: number
           next_billing_date?: string | null
           plan_type?: string
@@ -3696,6 +3702,200 @@ export type Database = {
           },
         ]
       }
+      school_leads: {
+        Row: {
+          assigned_to: string | null
+          created_at: string
+          desired_grade: string | null
+          desired_shift: string | null
+          id: string
+          notes: string | null
+          parent_email: string | null
+          parent_name: string
+          parent_phone: string
+          preferred_visit_date: string | null
+          school_id: string
+          source: string
+          status: string
+          student_name: string | null
+          updated_at: string
+          utm_source: string | null
+          welcome_message: string | null
+        }
+        Insert: {
+          assigned_to?: string | null
+          created_at?: string
+          desired_grade?: string | null
+          desired_shift?: string | null
+          id?: string
+          notes?: string | null
+          parent_email?: string | null
+          parent_name: string
+          parent_phone: string
+          preferred_visit_date?: string | null
+          school_id: string
+          source?: string
+          status?: string
+          student_name?: string | null
+          updated_at?: string
+          utm_source?: string | null
+          welcome_message?: string | null
+        }
+        Update: {
+          assigned_to?: string | null
+          created_at?: string
+          desired_grade?: string | null
+          desired_shift?: string | null
+          id?: string
+          notes?: string | null
+          parent_email?: string | null
+          parent_name?: string
+          parent_phone?: string
+          preferred_visit_date?: string | null
+          school_id?: string
+          source?: string
+          status?: string
+          student_name?: string | null
+          updated_at?: string
+          utm_source?: string | null
+          welcome_message?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "school_leads_assigned_to_fkey"
+            columns: ["assigned_to"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "school_leads_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: false
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      school_websites: {
+        Row: {
+          about_description: string | null
+          about_title: string | null
+          auto_whatsapp_reply: boolean
+          contact_info: Json
+          created_at: string
+          custom_domain: string | null
+          director_quote: Json
+          domain_last_checked_at: string | null
+          domain_verified: boolean
+          domain_verification_data: Json | null
+          faq: Json
+          font_pair: string | null
+          gallery: Json
+          hero_badge: string | null
+          hero_cta_text: string | null
+          hero_media_url: string | null
+          hero_subtitle: string | null
+          hero_title: string | null
+          id: string
+          is_published: boolean
+          mission: string | null
+          primary_color: string | null
+          school_id: string
+          secondary_color: string | null
+          seo_meta: Json
+          slug: string
+          social_links: Json
+          stats: Json
+          template_id: string
+          testimonials: Json
+          updated_at: string
+          values: Json
+          vision: string | null
+          whatsapp_welcome_template: string | null
+        }
+        Insert: {
+          about_description?: string | null
+          about_title?: string | null
+          auto_whatsapp_reply?: boolean
+          contact_info?: Json
+          created_at?: string
+          custom_domain?: string | null
+          director_quote?: Json
+          domain_last_checked_at?: string | null
+          domain_verified?: boolean
+          domain_verification_data?: Json | null
+          faq?: Json
+          font_pair?: string | null
+          gallery?: Json
+          hero_badge?: string | null
+          hero_cta_text?: string | null
+          hero_media_url?: string | null
+          hero_subtitle?: string | null
+          hero_title?: string | null
+          id?: string
+          is_published?: boolean
+          mission?: string | null
+          primary_color?: string | null
+          school_id: string
+          secondary_color?: string | null
+          seo_meta?: Json
+          slug: string
+          social_links?: Json
+          stats?: Json
+          template_id?: string
+          testimonials?: Json
+          updated_at?: string
+          values?: Json
+          vision?: string | null
+          whatsapp_welcome_template?: string | null
+        }
+        Update: {
+          about_description?: string | null
+          about_title?: string | null
+          auto_whatsapp_reply?: boolean
+          contact_info?: Json
+          created_at?: string
+          custom_domain?: string | null
+          director_quote?: Json
+          domain_last_checked_at?: string | null
+          domain_verified?: boolean
+          domain_verification_data?: Json | null
+          faq?: Json
+          font_pair?: string | null
+          gallery?: Json
+          hero_badge?: string | null
+          hero_cta_text?: string | null
+          hero_media_url?: string | null
+          hero_subtitle?: string | null
+          hero_title?: string | null
+          id?: string
+          is_published?: boolean
+          mission?: string | null
+          primary_color?: string | null
+          school_id?: string
+          secondary_color?: string | null
+          seo_meta?: Json
+          slug?: string
+          social_links?: Json
+          stats?: Json
+          template_id?: string
+          testimonials?: Json
+          updated_at?: string
+          values?: Json
+          vision?: string | null
+          whatsapp_welcome_template?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "school_websites_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: true
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       school_payment_prefs: {
         Row: {
           bank_iban: string | null
@@ -3772,6 +3972,14 @@ export type Database = {
       schools: {
         Row: {
           address: string | null
+          agt_eac_code: string | null
+          agt_encrypted_private_key: string | null
+          agt_establishment_number: string
+          agt_fe_enabled: boolean
+          agt_fe_environment: string
+          agt_key_iv: string | null
+          agt_key_uploaded_at: string | null
+          agt_public_key: string | null
           created_at: string | null
           custom_domain: string | null
           id: string
@@ -3785,6 +3993,8 @@ export type Database = {
           settings: Json | null
           subscription_cancelled_at: string | null
           subscription_status: string
+          subscription_terms_accepted_at: string | null
+          subscription_terms_accepted_by: string | null
           trial_ends_at: string
           trial_started_at: string
           usage_brevo_emails_sent_mt: number
@@ -3795,6 +4005,14 @@ export type Database = {
         }
         Insert: {
           address?: string | null
+          agt_eac_code?: string | null
+          agt_encrypted_private_key?: string | null
+          agt_establishment_number?: string
+          agt_fe_enabled?: boolean
+          agt_fe_environment?: string
+          agt_key_iv?: string | null
+          agt_key_uploaded_at?: string | null
+          agt_public_key?: string | null
           created_at?: string | null
           custom_domain?: string | null
           id?: string
@@ -3808,6 +4026,8 @@ export type Database = {
           settings?: Json | null
           subscription_cancelled_at?: string | null
           subscription_status?: string
+          subscription_terms_accepted_at?: string | null
+          subscription_terms_accepted_by?: string | null
           trial_ends_at?: string
           trial_started_at?: string
           usage_brevo_emails_sent_mt?: number
@@ -3818,6 +4038,14 @@ export type Database = {
         }
         Update: {
           address?: string | null
+          agt_eac_code?: string | null
+          agt_encrypted_private_key?: string | null
+          agt_establishment_number?: string
+          agt_fe_enabled?: boolean
+          agt_fe_environment?: string
+          agt_key_iv?: string | null
+          agt_key_uploaded_at?: string | null
+          agt_public_key?: string | null
           created_at?: string | null
           custom_domain?: string | null
           id?: string
@@ -3831,6 +4059,8 @@ export type Database = {
           settings?: Json | null
           subscription_cancelled_at?: string | null
           subscription_status?: string
+          subscription_terms_accepted_at?: string | null
+          subscription_terms_accepted_by?: string | null
           trial_ends_at?: string
           trial_started_at?: string
           usage_brevo_emails_sent_mt?: number
@@ -5351,6 +5581,43 @@ export type Database = {
         Args: { _recurring_id: string; _until?: string }
         Returns: number
       }
+      activate_school_subscription: {
+        Args: {
+          _billing_cycle: string
+          _licensed_students: number
+          _school_id: string
+          _terms_accepted: boolean
+        }
+        Returns: number
+      }
+      get_public_school_site: {
+        Args: { p_slug: string }
+        Returns: Json
+      }
+      resolve_school_website_by_host: {
+        Args: { p_host: string }
+        Returns: Json
+      }
+      is_school_website_slug_available: {
+        Args: { p_exclude_id?: string; p_slug: string }
+        Returns: boolean
+      }
+      submit_school_lead: {
+        Args: {
+          p_desired_grade?: string
+          p_desired_shift?: string
+          p_notes?: string
+          p_parent_email?: string
+          p_parent_name: string
+          p_parent_phone: string
+          p_preferred_visit_date?: string
+          p_slug: string
+          p_source: string
+          p_student_name?: string
+          p_utm_source?: string
+        }
+        Returns: string
+      }
       generate_school_invoices: {
         Args: { _school_id: string }
         Returns: number
@@ -5364,6 +5631,65 @@ export type Database = {
           _academic_year_id: string
           _fee_rule_id: string
           _period_index: number
+          _student_id: string
+        }
+        Returns: number
+      }
+      generate_activity_fee_for_rule_period: {
+        Args: {
+          _academic_year_id: string
+          _charge_rule_id: string
+          _period_index: number
+          _student_id: string
+        }
+        Returns: number
+      }
+      generate_transport_fee_for_rule_period: {
+        Args: {
+          _academic_year_id: string
+          _charge_rule_id: string
+          _period_index: number
+          _student_id: string
+        }
+        Returns: number
+      }
+      generate_meal_fee_for_rule_period: {
+        Args: {
+          _academic_year_id: string
+          _charge_rule_id: string
+          _period_index: number
+          _student_id: string
+        }
+        Returns: number
+      }
+      log_charge_recovery: {
+        Args: {
+          _academic_year_id?: string | null
+          _created_count?: number | null
+          _entity_id?: string | null
+          _fee_id?: string | null
+          _fee_table?: string | null
+          _origin: string
+          _period_index?: number | null
+          _reason: string
+          _rule_id?: string | null
+          _school_id: string
+          _student_id?: string | null
+        }
+        Returns: string
+      }
+      recover_enrollment_fee: {
+        Args: {
+          _academic_year_id: string
+          _reason: string
+          _student_id: string
+        }
+        Returns: string
+      }
+      recover_event_fee_for_student: {
+        Args: {
+          _event_id: string
+          _reason: string
           _student_id: string
         }
         Returns: number

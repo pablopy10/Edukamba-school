@@ -29,6 +29,8 @@ import {
   Utensils,
   Shield,
   AlertTriangle,
+  Globe2,
+  Target,
 } from "lucide-react";
 import { canManageSchoolComplaints } from "@/lib/schoolStaffRoles";
 import { cn } from "@/lib/utils";
@@ -108,6 +110,14 @@ const sections: NavSection[] = [
       { icon: Bus, labelKey: "nav.transport", to: "/transportes", moduleKey: "transportes" },
       { icon: Utensils, labelKey: "nav.meals", to: "/refeicoes", moduleKey: "refeicoes" },
       { icon: BookOpenCheck, labelKey: "nav.materials", to: "/material", moduleKey: "material" },
+    ],
+  },
+  {
+    id: "marketing",
+    labelKey: "nav.section_marketing",
+    items: [
+      { icon: Globe2, labelKey: "nav.website", to: "/website", moduleKey: "website" },
+      { icon: Target, labelKey: "nav.leads", to: "/leads", moduleKey: "leads" },
     ],
   },
   {

@@ -135,7 +135,7 @@ const Eventos = () => {
   const native = isNativeMobileApp();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { selectedYearId } = useAcademicYear();
+  const { selectedYearId, selectedYear } = useAcademicYear();
   const [schoolId, setSchoolId] = useState<string | null>(null);
   const [role, setRole] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
@@ -185,11 +185,17 @@ const Eventos = () => {
   const loadEvents = async () => {
     if (!schoolId) return;
     setLoading(true);
-    const { data, error } = await supabase
+    let query = supabase
       .from("events")
       .select("*")
       .eq("school_id", schoolId)
       .order("event_date", { ascending: false });
+    if (selectedYear?.start_date && selectedYear?.end_date) {
+      query = query
+        .gte("event_date", selectedYear.start_date.slice(0, 10))
+        .lte("event_date", selectedYear.end_date.slice(0, 10));
+    }
+    const { data, error } = await query;
     setLoading(false);
     if (error) {
       toast.error(`${t("toast_load_error_prefix")} ${error.message}`);
@@ -214,9 +220,9 @@ const Eventos = () => {
   }, []);
 
   useEffect(() => {
-    loadEvents();
+    void loadEvents();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [schoolId]);
+  }, [schoolId, selectedYearId, selectedYear?.start_date, selectedYear?.end_date]);
 
   useEffect(() => {
     const tab = (searchParams.get("tab") || "").toLowerCase();

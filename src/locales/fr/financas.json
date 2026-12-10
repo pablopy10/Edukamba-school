@@ -169,5 +169,12 @@
     "recurring_activated": "Récurrence activée",
     "occurrences_generated": "Occurrences générées",
     "occurrences_generated_desc": "{{count}} nouvelles dépenses comptabilisées."
+  },
+  "recover_charge": {
+    "button": "Récupérer une charge",
+    "title": "Récupérer une charge",
+    "description": "Crée une charge manquante lorsque la génération automatique a échoué. Un motif est requis pour l’audit.",
+    "success": "Charge récupérée",
+    "error": "Impossible de récupérer la charge"
   }
 }

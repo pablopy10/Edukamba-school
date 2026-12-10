@@ -43,6 +43,7 @@ import { useHomeroomStudentIds } from "@/hooks/useHomeroomStudentIds";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { ModuleAuthorizationsPanel } from "@/components/authorizations/ModuleAuthorizationsPanel";
+import { useAcademicYear } from "@/context/AcademicYearContext";
 
 type MealTab = "planos" | "inscricoes" | "regras" | "autorizacoes";
 type EnrollmentFeeStatus = "paid" | "pending" | "none";
@@ -67,7 +68,7 @@ type MealEnrollmentRow = {
   monthly_fee_override: number | null;
   notes: string | null;
   student?: { full_name: string; classroom_id: string | null };
-  meal_program?: { name: string } | null;
+  meal_program?: { name: string; academic_year_id?: string | null } | null;
 };
 
 const Refeicoes = () => {
@@ -76,6 +77,7 @@ const Refeicoes = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const native = isNativeMobileApp();
+  const { selectedYearId, schoolId: aySchoolId } = useAcademicYear();
   const [schoolId, setSchoolId] = useState<string | null>(null);
   const [role, setRole] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
@@ -118,14 +120,14 @@ const Refeicoes = () => {
         .select("school_id, support_context_school_id, role")
         .eq("id", user.id)
         .maybeSingle();
-      const sid = effectiveSchoolIdFromProfile(profile);
+      const sid = aySchoolId || effectiveSchoolIdFromProfile(profile);
       if (sid) {
         setSchoolId(sid);
         setRole(profile?.role ?? null);
       }
     };
     void init();
-  }, []);
+  }, [aySchoolId]);
 
   const isParent = role === "PARENT";
   const canManageMealFinance = canValidateSchoolPaymentProofs(role);
@@ -163,20 +165,34 @@ const Refeicoes = () => {
   const loadAll = async () => {
     if (!schoolId) return;
     setLoading(true);
+    let programsQuery = supabase.from("meal_programs").select("*").eq("school_id", schoolId).order("name");
+    if (selectedYearId) {
+      programsQuery = programsQuery.or(`academic_year_id.eq.${selectedYearId},academic_year_id.is.null`);
+    }
     const [yRes, pRes, eRes, sRes, rulesRes] = await Promise.all([
       supabase.from("academic_years").select("id, label, is_active").eq("school_id", schoolId).order("start_date", { ascending: true }),
-      supabase.from("meal_programs").select("*").eq("school_id", schoolId).order("name"),
+      programsQuery,
       supabase
         .from("meal_enrollments")
-        .select("*, student:students(full_name, classroom_id), meal_program:meal_programs(name)")
+        .select("*, student:students(full_name, classroom_id), meal_program:meal_programs(name, academic_year_id)")
         .eq("school_id", schoolId)
         .order("created_at", { ascending: false }),
       supabase.from("students").select("id, full_name").eq("school_id", schoolId).order("full_name"),
       supabase.from("meal_charge_rules").select("meal_program_id").eq("school_id", schoolId),
     ]);
-    const enrollRows = (eRes.data ?? []) as MealEnrollmentRow[];
+    const programRows = (pRes.data ?? []) as MealProgramRow[];
+    const programIds = new Set(programRows.map((p) => p.id));
+    let enrollRows = (eRes.data ?? []) as MealEnrollmentRow[];
+    if (selectedYearId) {
+      enrollRows = enrollRows.filter((e) => {
+        const pid = e.meal_program_id;
+        if (programIds.has(pid)) return true;
+        const ay = e.meal_program?.academic_year_id;
+        return ay == null || ay === selectedYearId;
+      });
+    }
     setYears((yRes.data ?? []) as typeof years);
-    setPrograms((pRes.data ?? []) as MealProgramRow[]);
+    setPrograms(programRows);
     setEnrollments(enrollRows);
     setStudents((sRes.data ?? []) as Array<{ id: string; full_name: string }>);
     setProgramsWithRules(new Set((rulesRes.data ?? []).map((r) => r.meal_program_id).filter(Boolean)));
@@ -204,7 +220,7 @@ const Refeicoes = () => {
   useEffect(() => {
     if (schoolId) void loadAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [schoolId]);
+  }, [schoolId, selectedYearId]);
 
   const visibleEnrollments = useMemo(() => {
     let list = enrollments;
@@ -228,7 +244,7 @@ const Refeicoes = () => {
     setEditProg(null);
     setProgForm({
       name: "",
-      academic_year_id: "",
+      academic_year_id: selectedYearId ?? "",
       default_monthly_fee: "0",
       is_active: true,
     });
