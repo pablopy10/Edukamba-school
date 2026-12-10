@@ -1,0 +1,70 @@
+{
+  "title": "Reclamações",
+  "subtitle": "Acompanhe reclamações e elogios, acrescente notas e actualize o estado.",
+  "subtitle_reporter": "Consulte o estado e as respostas às suas reclamações.",
+  "stat_total": "Total",
+  "stat_open": "Abertas",
+  "stat_in_review": "Em tratamento",
+  "stat_resolved": "Concluídas",
+  "search_placeholder": "Pesquisar assunto, alvo ou reportador…",
+  "filter_status": "Estado:",
+  "filter_kind": "Tipo:",
+  "all": "Todos",
+  "loading": "A carregar…",
+  "empty": "Sem reclamações para os filtros aplicados.",
+  "restricted_title": "Acesso limitado",
+  "restricted_desc": "Esta área é para administradores e directores. Se reportou uma reclamação, abra o link na notificação.",
+  "col_subject": "Assunto",
+  "col_target": "Alvo",
+  "col_reporter": "Reportado por",
+  "col_status": "Estado",
+  "col_date": "Data",
+  "col_actions": "Ações",
+  "open": "Abrir",
+  "em_dash": "—",
+  "kinds": {
+    "COMPLAINT": "Reclamação",
+    "PRAISE": "Elogio",
+    "other": "Outro"
+  },
+  "statuses": {
+    "OPEN": "Aberta",
+    "IN_REVIEW": "Em tratamento",
+    "RESOLVED": "Concluída",
+    "REJECTED": "Rejeitada"
+  },
+  "targets": {
+    "STUDENT": "Aluno",
+    "TEACHER": "Professor",
+    "STAFF": "Funcionário"
+  },
+  "severities": {
+    "LOW": "Baixa",
+    "NORMAL": "Normal",
+    "HIGH": "Alta"
+  },
+  "toast_load_error": "Erro a carregar reclamações",
+  "toast_error": "Erro",
+  "toast_status_updated": "Estado actualizado",
+  "toast_note_added": "Nota adicionada",
+  "dialog": {
+    "title": "Detalhe da reclamação",
+    "description": "Descrição",
+    "no_description": "Sem descrição.",
+    "meta_kind": "Tipo",
+    "meta_severity": "Prioridade",
+    "meta_target": "Alvo",
+    "meta_reporter": "Reportador",
+    "meta_created": "Criada em",
+    "status_label": "Estado",
+    "save_status": "Guardar estado",
+    "mark_in_review": "Marcar em tratamento",
+    "mark_resolved": "Marcar como concluída",
+    "notes_title": "Notas da escola",
+    "notes_empty": "Ainda não há notas.",
+    "note_placeholder": "Escreva uma nota para o reportador…",
+    "add_note": "Adicionar nota",
+    "close": "Fechar",
+    "you": "Você"
+  }
+}

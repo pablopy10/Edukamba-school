@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { writeTabSearchParam } from "@/lib/syncTabSearchParam";
 import { Search, Plus, Pencil, Trash2, Loader2, CheckCircle2, FileSignature, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -19,10 +19,7 @@ import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPor
 import { isNativeMobileApp, showPageKpiCards, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { FinanceiroModuleChargesBanner } from "@/components/finance/FinanceiroModuleChargesBanner";
 import { EnrollmentChargeRulesPanel } from "@/components/finance/EnrollmentChargeRulesPanel";
-import { PagamentosFinanceHub } from "@/pages/Pagamentos";
-import { canOpenFinanceiroPage } from "@/lib/staffNavAccess";
 import { ModuleAuthorizationsPanel } from "@/components/authorizations/ModuleAuthorizationsPanel";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { canValidateSchoolPaymentProofs, isSchoolManagementRole } from "@/lib/schoolStaffRoles";
@@ -31,7 +28,7 @@ import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 
 type EnrollmentFeeStatus = "paid" | "pending" | "none";
-type MatriculasTab = "lista" | "regras" | "cobrancas" | "autorizacoes";
+type MatriculasTab = "lista" | "regras" | "autorizacoes";
 
 type Opt = { id: string; name: string };
 type YearOpt = { id: string; label: string; is_active: boolean | null };
@@ -58,6 +55,7 @@ const Matriculas = () => {
   const { t: tCommon } = useTranslation("common");
   const localeTag = intlLocaleTagFromLng(i18n.language);
   const native = isNativeMobileApp();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { selectedYearId, schoolId: aySchoolId } = useAcademicYear();
   const { user } = useAuth();
@@ -120,11 +118,14 @@ const Matriculas = () => {
 
   useEffect(() => {
     const tab = searchParams.get("tab");
+    if (tab === "cobrancas" || tab === "pagamentos") {
+      navigate("/financeiro/cobrancas?origem=matriculas", { replace: true });
+      return;
+    }
     if (tab === "autorizacoes") setMatriculasTab("autorizacoes");
     else if (tab === "regras") setMatriculasTab("regras");
-    else if (tab === "cobrancas" || tab === "pagamentos") setMatriculasTab("cobrancas");
     else if (tab === "lista") setMatriculasTab("lista");
-  }, [searchParams]);
+  }, [searchParams, navigate]);
 
   const changeMatriculasTab = (v: MatriculasTab) => {
     setMatriculasTab(v);
@@ -273,14 +274,13 @@ const Matriculas = () => {
     }
     if (status === "pending") {
       return (
-        <button
-          type="button"
-          onClick={() => changeMatriculasTab("cobrancas")}
+        <Link
+          to="/financeiro/cobrancas?origem=matriculas"
           className="inline-flex items-center rounded-full bg-pastel-yellow/70 px-2.5 py-1 text-xs font-medium text-pastel-yellow-foreground hover:opacity-90"
           title={t("matriculas.fee_goto_charges")}
         >
           {t("matriculas.fee_pending")}
-        </button>
+        </Link>
       );
     }
     return (
@@ -409,14 +409,18 @@ const Matriculas = () => {
             {canManageChargeRules && (
               <TabsTrigger value="regras">{t("matriculas.tab_charge_rules")}</TabsTrigger>
             )}
-            <TabsTrigger value="cobrancas">
-              <Wallet className="mr-2 h-4 w-4" />
-              {t("matriculas.tab_payments")}
-            </TabsTrigger>
             <TabsTrigger value="autorizacoes">
               <FileSignature className="mr-2 h-4 w-4" />
               {t("matriculas.tab_authorisations")}
             </TabsTrigger>
+            {!isParent && (
+              <Button asChild variant="outline" size="sm" className="ml-auto h-9 gap-1.5">
+                <Link to="/financeiro/cobrancas?origem=matriculas">
+                  <Wallet className="h-4 w-4" />
+                  {t("matriculas.tab_payments")}
+                </Link>
+              </Button>
+            )}
           </TabsList>
 
           <TabsContent value="lista" className="mt-4 border-0 bg-transparent p-0 shadow-none">
@@ -710,13 +714,6 @@ const Matriculas = () => {
             </TabsContent>
           )}
 
-          <TabsContent value="cobrancas" className="mt-4 border-0 bg-transparent p-0 shadow-none">
-            {canOpenFinanceiroPage(role) && (
-              <FinanceiroModuleChargesBanner financePage="enrollmentCharges" />
-            )}
-            <PagamentosFinanceHub financePage="enrollmentCharges" hidePageChrome />
-          </TabsContent>
-
           <TabsContent value="autorizacoes" className="mt-4 border-0 bg-transparent p-0 shadow-none">
             <ModuleAuthorizationsPanel
               module="enrollment"
@@ -756,7 +753,7 @@ const Matriculas = () => {
         years={years}
         enrollment={editing}
         onSaved={() => void load()}
-        onViewCharges={() => changeMatriculasTab("cobrancas")}
+        onViewCharges={() => navigate("/financeiro/cobrancas?origem=matriculas")}
         schoolId={schoolId}
       />
 

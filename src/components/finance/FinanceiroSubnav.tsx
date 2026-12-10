@@ -1,19 +1,61 @@
 import { NavLink } from "react-router-dom";
-import { FileText, Wallet } from "lucide-react";
+import { FileText, TrendingUp, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useModules } from "@/context/ModulesContext";
+import { useSchoolPermissionMatrix } from "@/hooks/useSchoolPermissionMatrix";
+import type { PermissionModuleKey } from "@/lib/schoolPermissionModules";
+import type { ModuleKey } from "@/context/ModulesContext";
 
-const LINKS = [
-  { to: "/financeiro/cobrancas", label: "Cobranças", icon: Wallet },
-  { to: "/financeiro/documentos", label: "Documentos fiscais", icon: FileText },
-] as const;
+const LINKS: {
+  to: string;
+  label: string;
+  icon: typeof Wallet;
+  moduleKeys: ModuleKey[];
+  match?: (pathname: string) => boolean;
+}[] = [
+  {
+    to: "/financeiro/cobrancas",
+    label: "Cobranças",
+    icon: Wallet,
+    moduleKeys: ["cobrancas", "propinas"],
+  },
+  {
+    to: "/financeiro/documentos",
+    label: "Documentos fiscais",
+    icon: FileText,
+    moduleKeys: ["documentos_fiscais"],
+  },
+  {
+    to: "/financas",
+    label: "Finanças",
+    icon: TrendingUp,
+    moduleKeys: ["financas"],
+  },
+  {
+    to: "/orcamentos",
+    label: "Orçamentos",
+    icon: FileText,
+    moduleKeys: ["orcamentos"],
+  },
+];
 
 export function FinanceiroSubnav() {
+  const { modules } = useModules();
+  const { canReadModule } = useSchoolPermissionMatrix();
+
+  const visible = LINKS.filter((link) =>
+    link.moduleKeys.some((k) => modules[k] && canReadModule(k as PermissionModuleKey)),
+  );
+
+  if (visible.length === 0) return null;
+
   return (
     <nav className="flex flex-wrap gap-2" aria-label="Navegação do hub Financeiro">
-      {LINKS.map(({ to, label, icon: Icon }) => (
+      {visible.map(({ to, label, icon: Icon }) => (
         <NavLink
           key={to}
           to={to}
+          end={to !== "/financeiro/cobrancas"}
           className={({ isActive }) =>
             cn(
               "inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors",

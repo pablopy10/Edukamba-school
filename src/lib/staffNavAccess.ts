@@ -29,6 +29,7 @@ const STAFF_NAV: Record<StaffOperationalRole, readonly string[]> = {
     "/transportes",
     "/refeicoes",
     "/pedidos",
+    "/reclamacoes",
     "/material",
     "/relatorios",
     "/timesheet",
@@ -117,7 +118,6 @@ function staffRoutes(role: Exclude<UserRole, null>): readonly string[] | null {
 /** Separadores exclusivos Administrador/Super-admin (Nome/marca, plano SaaS, etc.). */
 export const DEFINICOES_TAB_SETTINGS_ONLY = [
   "escola",
-  "marca",
   "academico",
   "faturacao",
   "faturacao_eletronica",
@@ -151,6 +151,7 @@ export function canOpenModulosPage(role: UserRole | null): boolean {
 }
 
 export function isDefinicoesTabAllowed(role: UserRole | null, tabId: string): boolean {
+  if (tabId === "modulos") return canOpenModulosPage(role);
   if (role === "ADMIN" || role === "SUPER_ADMIN") return true;
   if (role === "DIRECTOR") return DIRECTOR_DEFINICOES_TABS.has(tabId);
   if (role === "TREASURER" || role === "SECRETARY") return TREASURER_DEFINICOES_TABS.has(tabId);
@@ -184,6 +185,7 @@ const TEACHER_NAV_PREFIXES = [
   "/horario",
   "/material",
   "/pedidos",
+  "/reclamacoes",
   "/eventos",
   "/educadores",
   "/documentos",
@@ -210,6 +212,7 @@ const PARENT_NAV_PREFIXES = [
   "/transportes",
   "/refeicoes",
   "/documentos",
+  "/reclamacoes",
   "/chat",
   "/notificacoes",
 ] as const;
@@ -233,6 +236,8 @@ export function isNavPathAllowedForRole(role: UserRole | null, rawPath: string):
   const path = normalizeNavPath(rawPath);
   if (role === "ADMIN" || role === "SUPER_ADMIN") return true;
   if (pathMatchesNavPrefix(path, "/perfil")) return true;
+  // Deep-links de notificação: qualquer membro (exceto aluno) pode ver as próprias.
+  if (pathMatchesNavPrefix(path, "/reclamacoes") && role !== "STUDENT") return true;
   const list = staffRoutes(role);
   if (list !== null && list.length > 0) {
     return pathMatchesAnyPrefix(path, list);

@@ -7,6 +7,9 @@ import frPages from "@/locales/fr/pages.json";
 import ptPedidos from "@/locales/pt/pedidos.json";
 import enPedidos from "@/locales/en/pedidos.json";
 import frPedidos from "@/locales/fr/pedidos.json";
+import ptReclamacoes from "@/locales/pt/reclamacoes.json";
+import enReclamacoes from "@/locales/en/reclamacoes.json";
+import frReclamacoes from "@/locales/fr/reclamacoes.json";
 import ptMaterial from "@/locales/pt/material.json";
 import enMaterial from "@/locales/en/material.json";
 import frMaterial from "@/locales/fr/material.json";
@@ -51,6 +54,7 @@ const mergePages = (
   base: typeof ptPages,
   extras: {
     pedidos: typeof ptPedidos;
+    reclamacoes: typeof ptReclamacoes;
     material: typeof ptMaterial;
     transportes: typeof ptTransportes;
     refeicoes: typeof ptRefeicoes;
@@ -72,6 +76,7 @@ export const resources = {
     common: pt,
     pages: mergePages(ptPages, {
       pedidos: ptPedidos,
+      reclamacoes: ptReclamacoes,
       material: ptMaterial,
       transportes: ptTransportes,
       refeicoes: ptRefeicoes,
@@ -91,6 +96,7 @@ export const resources = {
     common: en,
     pages: mergePages(enPages, {
       pedidos: enPedidos,
+      reclamacoes: enReclamacoes,
       material: enMaterial,
       transportes: enTransportes,
       refeicoes: enRefeicoes,
@@ -110,6 +116,7 @@ export const resources = {
     common: fr,
     pages: mergePages(frPages, {
       pedidos: frPedidos,
+      reclamacoes: frReclamacoes,
       material: frMaterial,
       transportes: frTransportes,
       refeicoes: frRefeicoes,

@@ -4,17 +4,17 @@ import {
   UsersRound,
   CalendarDays,
   BookMarked,
-  BookOpenCheck,
-  Smartphone,
   Landmark,
   Table2,
   MessageCircle,
   CalendarCheck,
+  Users,
+  TrendingUp,
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { useModules, ModuleKey } from "@/context/ModulesContext";
-import { useUserRole } from "@/hooks/useUserRole";
+import { useUserRole, type UserRole } from "@/hooks/useUserRole";
 import { useSchoolPermissionMatrix } from "@/hooks/useSchoolPermissionMatrix";
 import type { PermissionModuleKey } from "@/lib/schoolPermissionModules";
 import { isNavPathAllowedForRole } from "@/lib/staffNavAccess";
@@ -25,15 +25,41 @@ type NavItem = {
   labelKey: string;
   to: string;
   moduleKey?: ModuleKey;
+  /** Se definido, basta um destes módulos estar activo. */
+  anyModuleKeys?: ModuleKey[];
 };
 
-const staffBottomNavItems: NavItem[] = [
+const teacherBottomNavItems: NavItem[] = [
   { icon: Home, labelKey: "nav.dashboard_short", to: "/dashboard" },
   { icon: UsersRound, labelKey: "nav.attendance", to: "/presencas", moduleKey: "presencas" },
-  { icon: CalendarDays, labelKey: "nav.timetable", to: "/horario", moduleKey: "horario" },
   { icon: BookMarked, labelKey: "nav.assessments", to: "/avaliacoes", moduleKey: "avaliacoes" },
-  { icon: BookOpenCheck, labelKey: "nav.materials", to: "/material", moduleKey: "material" },
-  { icon: Smartphone, labelKey: "nav.requests", to: "/pedidos", moduleKey: "pedidos" },
+  { icon: CalendarDays, labelKey: "nav.timetable", to: "/horario", moduleKey: "horario" },
+  { icon: MessageCircle, labelKey: "nav.chat", to: "/chat" },
+];
+
+const treasurerSecretaryBottomNavItems: NavItem[] = [
+  { icon: Home, labelKey: "nav.dashboard_short", to: "/dashboard" },
+  {
+    icon: TrendingUp,
+    labelKey: "nav.finance_hub",
+    to: "/financeiro/cobrancas",
+    anyModuleKeys: ["cobrancas", "documentos_fiscais", "financas", "orcamentos", "propinas"],
+  },
+  { icon: Users, labelKey: "nav.students", to: "/alunos", moduleKey: "alunos" },
+  { icon: MessageCircle, labelKey: "nav.chat", to: "/chat" },
+];
+
+const adminOpsBottomNavItems: NavItem[] = [
+  { icon: Home, labelKey: "nav.dashboard_short", to: "/dashboard" },
+  { icon: Users, labelKey: "nav.students", to: "/alunos", moduleKey: "alunos" },
+  {
+    icon: TrendingUp,
+    labelKey: "nav.finance_hub",
+    to: "/financeiro/cobrancas",
+    anyModuleKeys: ["cobrancas", "documentos_fiscais", "financas", "orcamentos", "propinas"],
+  },
+  { icon: UsersRound, labelKey: "nav.attendance", to: "/presencas", moduleKey: "presencas" },
+  { icon: MessageCircle, labelKey: "nav.chat", to: "/chat" },
 ];
 
 const parentBottomNavItems: NavItem[] = [
@@ -52,9 +78,26 @@ const studentBottomNavItems: NavItem[] = [
   { icon: CalendarCheck, labelKey: "nav.events", to: "/eventos", moduleKey: "eventos" },
 ];
 
+function bottomNavForRole(role: Exclude<UserRole, null>): NavItem[] {
+  if (role === "PARENT") return parentBottomNavItems;
+  if (role === "STUDENT") return studentBottomNavItems;
+  if (role === "TEACHER") return teacherBottomNavItems;
+  if (role === "TREASURER" || role === "SECRETARY") return treasurerSecretaryBottomNavItems;
+  return adminOpsBottomNavItems;
+}
+
 function routeActive(pathname: string, itemPath: string): boolean {
   if (itemPath === "/dashboard") {
     return pathname === "/dashboard" || pathname === "/";
+  }
+  if (itemPath === "/financeiro/cobrancas") {
+    return (
+      pathname.startsWith("/financeiro") ||
+      pathname === "/financas" ||
+      pathname.startsWith("/financas/") ||
+      pathname === "/orcamentos" ||
+      pathname.startsWith("/orcamentos/")
+    );
   }
   return pathname === itemPath || pathname.startsWith(`${itemPath}/`);
 }
@@ -85,15 +128,23 @@ export const MobileBottomNav = () => {
     );
   }
 
-  const source =
-    role === "PARENT" ? parentBottomNavItems : role === "STUDENT" ? studentBottomNavItems : staffBottomNavItems;
+  const source = bottomNavForRole(role);
 
-  const visible = source.filter((item) => {
-    if (item.moduleKey && !modules[item.moduleKey]) return false;
-    if (!isNavPathAllowedForRole(role, item.to)) return false;
-    if (item.moduleKey && !canReadModule(item.moduleKey as PermissionModuleKey)) return false;
-    return true;
-  });
+  const visible = source
+    .filter((item) => {
+      if (item.moduleKey && !modules[item.moduleKey]) return false;
+      if (item.anyModuleKeys && !item.anyModuleKeys.some((k) => modules[k])) return false;
+      if (!isNavPathAllowedForRole(role, item.to)) return false;
+      if (item.moduleKey && !canReadModule(item.moduleKey as PermissionModuleKey)) return false;
+      if (
+        item.anyModuleKeys &&
+        !item.anyModuleKeys.some((k) => canReadModule(k as PermissionModuleKey))
+      ) {
+        return false;
+      }
+      return true;
+    })
+    .slice(0, 5);
 
   if (visible.length === 0) return null;
 

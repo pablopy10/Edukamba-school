@@ -1,5 +1,36 @@
 import type { ElementType } from "react";
-import { GraduationCap, Home, Users, ClipboardList, BookOpen, Presentation, Contact, PersonStanding, UsersRound, CalendarDays, BookMarked, Table2, CalendarCheck, Smartphone, BookOpenCheck, BarChart3, Clock, UserCircle, Settings, Package, LogOut, ChevronRight, Sparkles, TrendingUp, Bus, FolderOpen, Landmark, Utensils, Shield, FileText, Wallet, ScrollText, MessageCircle } from "lucide-react";
+import {
+  GraduationCap,
+  Home,
+  Users,
+  ClipboardList,
+  BookOpen,
+  Presentation,
+  Contact,
+  PersonStanding,
+  UsersRound,
+  CalendarDays,
+  BookMarked,
+  Table2,
+  CalendarCheck,
+  Smartphone,
+  BookOpenCheck,
+  BarChart3,
+  Clock,
+  UserCircle,
+  Settings,
+  LogOut,
+  ChevronRight,
+  Sparkles,
+  TrendingUp,
+  Bus,
+  FolderOpen,
+  Landmark,
+  Utensils,
+  Shield,
+  AlertTriangle,
+} from "lucide-react";
+import { canManageSchoolComplaints } from "@/lib/schoolStaffRoles";
 import { cn } from "@/lib/utils";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useModules, ModuleKey } from "@/context/ModulesContext";
@@ -11,53 +42,108 @@ import type { PermissionModuleKey } from "@/lib/schoolPermissionModules";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { EdukambaWordmark } from "@/components/branding/EdukambaWordmark";
 import { isDashboardRouteBlockedOnNative, isNativeMobileApp } from "@/lib/nativeApp";
-import {
-  canOpenDefinicoesPage,
-  canOpenModulosPage,
-  isNavPathAllowedForRole,
-} from "@/lib/staffNavAccess";
+import { canOpenDefinicoesPage, isNavPathAllowedForRole } from "@/lib/staffNavAccess";
 import { useTranslation } from "react-i18next";
 
-export type NavItem = { icon: ElementType; labelKey: string; to: string; hasArrow?: boolean; moduleKey?: ModuleKey };
+export type NavItem = {
+  icon: ElementType;
+  labelKey: string;
+  to: string;
+  hasArrow?: boolean;
+  moduleKey?: ModuleKey;
+  /** Qualquer um destes módulos activo/legível basta para mostrar o item (hub Financeiro). */
+  anyModuleKeys?: ModuleKey[];
+  /** Só encarregado (atalho Propinas). */
+  parentOnly?: boolean;
+  /** Esconder para encarregado (hub staff). */
+  hideForParent?: boolean;
+  /** Só administrador / director (gestão de reclamações). */
+  manageComplaintsOnly?: boolean;
+};
 
-const menu: NavItem[] = [
-  { icon: Home, labelKey: "nav.dashboard", to: "/dashboard" },
-  { icon: GraduationCap, labelKey: "nav.teachers", to: "/professores", moduleKey: "professores" },
-  { icon: Users, labelKey: "nav.students", to: "/alunos", moduleKey: "alunos" },
-  { icon: ClipboardList, labelKey: "nav.enrollments", to: "/matriculas", moduleKey: "matriculas" },
-  { icon: BookOpen, labelKey: "nav.courses", to: "/cursos", moduleKey: "cursos" },
-  { icon: Presentation, labelKey: "nav.classes", to: "/turmas", moduleKey: "turmas" },
-  { icon: Contact, labelKey: "nav.subjects", to: "/disciplinas", moduleKey: "disciplinas" },
-  { icon: PersonStanding, labelKey: "nav.guardians", to: "/educadores", moduleKey: "educadores" },
-  { icon: UsersRound, labelKey: "nav.attendance", to: "/presencas", moduleKey: "presencas" },
-  { icon: CalendarDays, labelKey: "nav.timetable", to: "/horario", moduleKey: "horario" },
-  { icon: BookMarked, labelKey: "nav.assessments", to: "/avaliacoes", moduleKey: "avaliacoes" },
-  { icon: Table2, labelKey: "nav.grades", to: "/notas", moduleKey: "notas" },
-  { icon: CalendarCheck, labelKey: "nav.events", to: "/eventos", moduleKey: "eventos" },
-  { icon: MessageCircle, labelKey: "nav.chat", to: "/chat" },
-  { icon: Landmark, labelKey: "nav.tuition", to: "/propinas", moduleKey: "propinas" },
-  { icon: Sparkles, labelKey: "nav.extracurricular", to: "/extracurriculares", moduleKey: "extracurriculares" },
-  { icon: Bus, labelKey: "nav.transport", to: "/transportes", moduleKey: "transportes" },
-  { icon: Utensils, labelKey: "nav.meals", to: "/refeicoes", moduleKey: "refeicoes" },
-  { icon: Smartphone, labelKey: "nav.requests", to: "/pedidos", moduleKey: "pedidos" },
-  { icon: BookOpenCheck, labelKey: "nav.materials", to: "/material", moduleKey: "material" },
-  { icon: FolderOpen, labelKey: "nav.documents", to: "/documentos", moduleKey: "documentos" },
-  { icon: Wallet, labelKey: "nav.charges", to: "/financeiro/cobrancas", moduleKey: "cobrancas" },
-  { icon: ScrollText, labelKey: "nav.fiscal_documents", to: "/financeiro/documentos", moduleKey: "documentos_fiscais" },
-  { icon: TrendingUp, labelKey: "nav.finance", to: "/financas", moduleKey: "financas" },
-  { icon: FileText, labelKey: "nav.quotes", to: "/orcamentos", moduleKey: "orcamentos" },
-  { icon: BarChart3, labelKey: "nav.reports", to: "/relatorios", moduleKey: "relatorios" },
-  { icon: Clock, labelKey: "nav.timesheet", to: "/timesheet", moduleKey: "timesheet" },
+type NavSection = { id: string; labelKey: string; items: NavItem[] };
+
+const topItem: NavItem = { icon: Home, labelKey: "nav.dashboard", to: "/dashboard" };
+
+const sections: NavSection[] = [
+  {
+    id: "academico",
+    labelKey: "nav.section_academic",
+    items: [
+      { icon: GraduationCap, labelKey: "nav.teachers", to: "/professores", moduleKey: "professores" },
+      { icon: Users, labelKey: "nav.students", to: "/alunos", moduleKey: "alunos" },
+      { icon: ClipboardList, labelKey: "nav.enrollments", to: "/matriculas", moduleKey: "matriculas" },
+      { icon: BookOpen, labelKey: "nav.courses", to: "/cursos", moduleKey: "cursos" },
+      { icon: Presentation, labelKey: "nav.classes", to: "/turmas", moduleKey: "turmas" },
+      { icon: Contact, labelKey: "nav.subjects", to: "/disciplinas", moduleKey: "disciplinas" },
+      { icon: PersonStanding, labelKey: "nav.guardians", to: "/educadores", moduleKey: "educadores" },
+      { icon: UsersRound, labelKey: "nav.attendance", to: "/presencas", moduleKey: "presencas" },
+      { icon: CalendarDays, labelKey: "nav.timetable", to: "/horario", moduleKey: "horario" },
+      { icon: BookMarked, labelKey: "nav.assessments", to: "/avaliacoes", moduleKey: "avaliacoes" },
+      { icon: Table2, labelKey: "nav.grades", to: "/notas", moduleKey: "notas" },
+      { icon: BarChart3, labelKey: "nav.reports", to: "/relatorios", moduleKey: "relatorios" },
+    ],
+  },
+  {
+    id: "operacoes",
+    labelKey: "nav.section_operations",
+    items: [
+      { icon: CalendarCheck, labelKey: "nav.events", to: "/eventos", moduleKey: "eventos" },
+      { icon: Sparkles, labelKey: "nav.extracurricular", to: "/extracurriculares", moduleKey: "extracurriculares" },
+      { icon: Smartphone, labelKey: "nav.requests", to: "/pedidos", moduleKey: "pedidos" },
+      {
+        icon: AlertTriangle,
+        labelKey: "nav.complaints",
+        to: "/reclamacoes",
+        manageComplaintsOnly: true,
+      },
+      { icon: Clock, labelKey: "nav.timesheet", to: "/timesheet", moduleKey: "timesheet" },
+      { icon: FolderOpen, labelKey: "nav.documents", to: "/documentos", moduleKey: "documentos" },
+    ],
+  },
+  {
+    id: "servicos",
+    labelKey: "nav.section_services",
+    items: [
+      { icon: Bus, labelKey: "nav.transport", to: "/transportes", moduleKey: "transportes" },
+      { icon: Utensils, labelKey: "nav.meals", to: "/refeicoes", moduleKey: "refeicoes" },
+      { icon: BookOpenCheck, labelKey: "nav.materials", to: "/material", moduleKey: "material" },
+    ],
+  },
+  {
+    id: "financeiro",
+    labelKey: "nav.section_finance",
+    items: [
+      {
+        icon: Landmark,
+        labelKey: "nav.tuition",
+        to: "/propinas",
+        moduleKey: "propinas",
+        parentOnly: true,
+      },
+      {
+        icon: TrendingUp,
+        labelKey: "nav.finance_hub",
+        to: "/financeiro/cobrancas",
+        hideForParent: true,
+        anyModuleKeys: ["cobrancas", "documentos_fiscais", "financas", "orcamentos", "propinas"],
+      },
+    ],
+  },
 ];
 
 const other: NavItem[] = [
   { icon: UserCircle, labelKey: "nav.profile", to: "/perfil" },
   { icon: Settings, labelKey: "nav.settings", to: "/definicoes" },
-  { icon: Package, labelKey: "nav.modules", to: "/modulos" },
 ];
+
+const FINANCEIRO_PATHS = ["/financeiro", "/financas", "/orcamentos", "/propinas"];
 
 function routeMatchesSidebar(pathname: string, to: string): boolean {
   if (to === "/dashboard") return pathname === "/dashboard" || pathname === "/";
+  if (to === "/financeiro/cobrancas") {
+    return FINANCEIRO_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  }
   return pathname === to || pathname.startsWith(`${to}/`);
 }
 
@@ -76,25 +162,43 @@ function SidebarNavigation({
   const { canReadModule } = useSchoolPermissionMatrix();
 
   const native = isNativeMobileApp();
+  const isParent = role === "PARENT";
 
-  const visibleMenu = menu.filter((item) => {
+  const itemVisible = (item: NavItem): boolean => {
     if (native && isDashboardRouteBlockedOnNative(item.to)) return false;
-    if (item.moduleKey && !modules[item.moduleKey]) return false;
     if (roleLoading || role === null) return false;
+    if (item.parentOnly && !isParent) return false;
+    if (item.hideForParent && isParent) return false;
+    if (item.manageComplaintsOnly && !canManageSchoolComplaints(role)) return false;
     if (!isNavPathAllowedForRole(role, item.to)) return false;
+
+    if (item.anyModuleKeys?.length) {
+      const anyOn = item.anyModuleKeys.some((k) => modules[k] && canReadModule(k as PermissionModuleKey));
+      if (!anyOn) return false;
+      return true;
+    }
+
+    if (item.moduleKey && !modules[item.moduleKey]) return false;
     if (item.moduleKey && !canReadModule(item.moduleKey as PermissionModuleKey)) return false;
     return true;
-  });
+  };
+
+  const visibleSections = sections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter(itemVisible),
+    }))
+    .filter((section) => section.items.length > 0);
+
+  const showDashboard = itemVisible(topItem);
 
   const visibleOther = other.filter((item) => {
-      if (native && isDashboardRouteBlockedOnNative(item.to)) return false;
-      if (roleLoading || role === null) return false;
-      if (item.to === "/perfil") return isNavPathAllowedForRole(role, "/perfil");
-      if (item.to === "/definicoes") return canOpenDefinicoesPage(role);
-      if (item.to === "/modulos")
-        return canOpenModulosPage(role) && canReadModule("modulos" as PermissionModuleKey);
-      return isNavPathAllowedForRole(role, item.to);
-    });
+    if (native && isDashboardRouteBlockedOnNative(item.to)) return false;
+    if (roleLoading || role === null) return false;
+    if (item.to === "/perfil") return isNavPathAllowedForRole(role, "/perfil");
+    if (item.to === "/definicoes") return canOpenDefinicoesPage(role);
+    return isNavPathAllowedForRole(role, item.to);
+  });
 
   const superAdminNav: NavItem[] =
     !roleLoading && role === "SUPER_ADMIN"
@@ -143,17 +247,32 @@ function SidebarNavigation({
         <EdukambaWordmark />
       </div>
 
-      <div className="flex flex-col gap-1">
-        <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t("nav.section_menu")}</p>
-        {roleLoading || role === null
-          ? Array.from({ length: 8 }).map((_, i) => (
+      <div className="flex flex-col gap-5">
+        {roleLoading || role === null ? (
+          <div className="flex flex-col gap-1">
+            {Array.from({ length: 8 }).map((_, i) => (
               <div key={`menu-skel-${i}`} className="mx-1 my-1 h-9 animate-pulse rounded-xl bg-sidebar-accent/40" />
-            ))
-          : visibleMenu.map(renderItem)}
+            ))}
+          </div>
+        ) : (
+          <>
+            {showDashboard && <div className="flex flex-col gap-1">{renderItem(topItem)}</div>}
+            {visibleSections.map((section) => (
+              <div key={section.id} className="flex flex-col gap-1">
+                <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  {t(section.labelKey)}
+                </p>
+                {section.items.map(renderItem)}
+              </div>
+            ))}
+          </>
+        )}
       </div>
 
       <div className="mt-auto flex flex-col gap-1">
-        <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t("nav.section_other")}</p>
+        <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          {t("nav.section_account")}
+        </p>
         {roleLoading || role === null
           ? Array.from({ length: 2 }).map((_, i) => (
               <div key={`other-skel-${i}`} className="mx-1 my-1 h-9 animate-pulse rounded-xl bg-sidebar-accent/40" />

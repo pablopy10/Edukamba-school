@@ -1,5 +1,5 @@
 import { useMemo, useState, type ElementType } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import {
   Search,
   Eye,
@@ -95,7 +95,7 @@ function sortRank(m: { enabled: boolean; allowed: boolean; platformLock: boolean
   return 0;
 }
 
-const Modulos = () => {
+export function ModulosPanel({ embedded = false }: { embedded?: boolean }) {
   const { t, i18n } = useTranslation("pages");
   const { modules, setModule, setAll, resetDefaults, plan, isPlatformForcedOff } = useModules();
   const [search, setSearch] = useState("");
@@ -199,40 +199,57 @@ const Modulos = () => {
     </button>
   );
 
+  const toolbar = (
+    <div className="flex flex-wrap items-center gap-3">
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          type="text"
+          placeholder={t("modulos.search_placeholder")}
+          className="h-11 w-64 rounded-full border border-border bg-card pl-11 pr-4 text-sm shadow-soft outline-none transition-[var(--transition-smooth)] focus:border-primary focus:ring-2 focus:ring-primary/20"
+        />
+      </div>
+      <button
+        type="button"
+        onClick={() => {
+          resetDefaults();
+          toast.success(t("modulos.reset_toast"));
+        }}
+        className="flex h-11 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground shadow-soft transition-[var(--transition-smooth)] hover:bg-accent"
+      >
+        <RotateCcw className="h-4 w-4" strokeWidth={1.75} /> {t("modulos.reset")}
+      </button>
+    </div>
+  );
+
   return (
     <>
       <div className="flex flex-col gap-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("modulos.title")}</h1>
-            <p className="text-sm text-muted-foreground">
-              {t("modulos.subtitle", { plan: t(`modulos.plans.${plan}`) })}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">{t("modulos.purpose_hint")}</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                type="text"
-                placeholder={t("modulos.search_placeholder")}
-                className="h-11 w-64 rounded-full border border-border bg-card pl-11 pr-4 text-sm shadow-soft outline-none transition-[var(--transition-smooth)] focus:border-primary focus:ring-2 focus:ring-primary/20"
-              />
+        {embedded ? (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h2 className="text-lg font-bold text-foreground">{t("modulos.title")}</h2>
+              <p className="text-sm text-muted-foreground">
+                {t("modulos.subtitle", { plan: t(`modulos.plans.${plan}`) })}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">{t("modulos.purpose_hint")}</p>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                resetDefaults();
-                toast.success(t("modulos.reset_toast"));
-              }}
-              className="flex h-11 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground shadow-soft transition-[var(--transition-smooth)] hover:bg-accent"
-            >
-              <RotateCcw className="h-4 w-4" strokeWidth={1.75} /> {t("modulos.reset")}
-            </button>
+            {toolbar}
           </div>
-        </div>
+        ) : (
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("modulos.title")}</h1>
+              <p className="text-sm text-muted-foreground">
+                {t("modulos.subtitle", { plan: t(`modulos.plans.${plan}`) })}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">{t("modulos.purpose_hint")}</p>
+            </div>
+            {toolbar}
+          </div>
+        )}
 
         {showPageKpiCards() && (
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
@@ -431,6 +448,9 @@ const Modulos = () => {
       </AlertDialog>
     </>
   );
-};
+}
+
+/** Compat: redireciona para Definições → separador Módulos. */
+const Modulos = () => <Navigate to="/definicoes?tab=modulos" replace />;
 
 export default Modulos;

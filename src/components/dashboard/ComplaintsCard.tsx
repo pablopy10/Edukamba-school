@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -77,7 +78,9 @@ export const ComplaintsCard = ({ studentScopeId }: { studentScopeId?: string | n
           </div>
           <h3 className="text-lg font-bold text-foreground">{t("dashboard.complaints.title")}</h3>
         </div>
-        <button type="button" className="text-xs font-semibold text-primary hover:underline">{t("dashboard.complaints.view_all")}</button>
+        <Link to="/reclamacoes" className="text-xs font-semibold text-primary hover:underline">
+          {t("dashboard.complaints.view_all")}
+        </Link>
       </div>
 
       {rows.length === 0 ? (

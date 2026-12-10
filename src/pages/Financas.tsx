@@ -4,8 +4,8 @@ import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
-import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { FinanceiroSubnav } from "@/components/finance/FinanceiroSubnav";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -19,12 +19,12 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Loader2, Plus, Pencil, Trash2, TrendingUp, TrendingDown, Wallet, AlertCircle, RefreshCw, Repeat, Power, FileSpreadsheet, ArrowRight } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, TrendingUp, TrendingDown, Wallet, AlertCircle, RefreshCw, Repeat, Power, FileSpreadsheet } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
-import { isNativeMobileApp } from "@/lib/nativeApp";
+import { isNativeMobileApp, showPageKpiCards } from "@/lib/nativeApp";
 import { uploadFileToR2, R2UploadError } from "@/lib/r2/uploadFileToR2";
 import { openFileUrl } from "@/lib/r2/resolveFileUrl";
 import {
@@ -33,7 +33,6 @@ import {
 } from "recharts";
 import { useUserRole } from "@/hooks/useUserRole";
 import { isSchoolManagementOrTeacher } from "@/lib/schoolStaffRoles";
-import { canOpenFinanceiroPage } from "@/lib/staffNavAccess";
 import {
   enrichErpPaymentsWithStudentNames,
   fetchValidatedPaymentsForErpYear,
@@ -148,7 +147,6 @@ const Financas = () => {
 
   const { role } = useUserRole();
   const staffCanExportErp = isSchoolManagementOrTeacher(role);
-  const showFinanceiroLink = canOpenFinanceiroPage(role);
 
   type ErpPaymentLine = ErpPaymentExportRow & { studentName: string };
 
@@ -510,46 +508,27 @@ const Financas = () => {
   return (
     <>
       <div className="flex flex-col gap-6">
-        <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">{t("title")}</h1>
-            <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight">{t("title")}</h1>
+              <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Label className="text-sm">{t("year_label")}</Label>
+              <Select value={String(year)} onValueChange={(v) => setYear(Number(v))}>
+                <SelectTrigger className="w-[120px]"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {[year + 1, year, year - 1, year - 2].map((y) => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <Label className="text-sm">{t("year_label")}</Label>
-            <Select value={String(year)} onValueChange={(v) => setYear(Number(v))}>
-              <SelectTrigger className="w-[120px]"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {[year + 1, year, year - 1, year - 2].map((y) => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
+          <FinanceiroSubnav />
         </div>
 
-        {showFinanceiroLink && (
-          <div className="flex flex-col gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-sm font-medium">Cobranças e documentos fiscais</p>
-              <p className="text-xs text-muted-foreground">
-                Faturas AGT, notas de crédito e SAF-T passaram para o hub Financeiro.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button asChild size="sm" variant="outline" className="gap-2">
-                <Link to="/financeiro/cobrancas">
-                  Cobranças <ArrowRight className="h-4 w-4" />
-                </Link>
-              </Button>
-              <Button asChild size="sm" variant="outline" className="gap-2">
-                <Link to="/financeiro/documentos">
-                  Documentos fiscais <ArrowRight className="h-4 w-4" />
-                </Link>
-              </Button>
-            </div>
-          </div>
-        )}
-
         {/* KPIs */}
+        {showPageKpiCards() && (
         <div className={cn(native ? "grid grid-cols-2 gap-4" : "grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4")}>
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -592,6 +571,7 @@ const Financas = () => {
             </CardContent>
           </Card>
         </div>
+        )}
 
         {/* CHARTS */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

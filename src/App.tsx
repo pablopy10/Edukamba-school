@@ -35,6 +35,7 @@ import Notas from "./pages/Notas.tsx";
 import Eventos from "./pages/Eventos.tsx";
 import Extracurriculares from "./pages/Extracurriculares.tsx";
 import Pedidos from "./pages/Pedidos.tsx";
+import Reclamacoes from "./pages/Reclamacoes.tsx";
 import Material from "./pages/Material.tsx";
 import Propinas from "./pages/Propinas.tsx";
 import HistoricoPagamentosEncarregado from "./pages/HistoricoPagamentosEncarregado.tsx";
@@ -133,6 +134,14 @@ function GatedFinanceiroDocumentosRoute() {
   return <FinanceiroDocumentos />;
 }
 
+/** Admin/Director gerem; outros membros só vêem as próprias (deep-link de notificação). */
+function GatedReclamacoesRoute() {
+  const { role, loading } = useUserRole();
+  if (loading) return <RouteSpinner />;
+  if (role == null || role === "STUDENT") return <Navigate to="/dashboard" replace />;
+  return <Reclamacoes />;
+}
+
 const App = () => (
   <PersistQueryClientProvider
     client={queryClient}
@@ -197,6 +206,7 @@ const App = () => (
                         <Route path="/pagamentos" element={<Navigate to="/propinas" replace />} />
                         <Route path="/extracurriculares" element={<Extracurriculares />} />
                         <Route path="/pedidos" element={<Pedidos />} />
+                        <Route path="/reclamacoes" element={<GatedReclamacoesRoute />} />
                         <Route path="/material" element={<Material />} />
                         <Route path="/propinas/historico" element={<GatedHistoricoPagamentosRoute />} />
                         <Route path="/financeiro/cobrancas" element={<GatedFinanceiroCobrancasRoute />} />

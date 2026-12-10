@@ -1,0 +1,70 @@
+{
+  "title": "Complaints",
+  "subtitle": "Track complaints and praise, add notes, and update status.",
+  "subtitle_reporter": "Check the status and replies to your reports.",
+  "stat_total": "Total",
+  "stat_open": "Open",
+  "stat_in_review": "In progress",
+  "stat_resolved": "Resolved",
+  "search_placeholder": "Search subject, target or reporter…",
+  "filter_status": "Status:",
+  "filter_kind": "Type:",
+  "all": "All",
+  "loading": "Loading…",
+  "empty": "No complaints for the selected filters.",
+  "restricted_title": "Limited access",
+  "restricted_desc": "This area is for administrators and directors. If you filed a report, open the link in your notification.",
+  "col_subject": "Subject",
+  "col_target": "Target",
+  "col_reporter": "Reported by",
+  "col_status": "Status",
+  "col_date": "Date",
+  "col_actions": "Actions",
+  "open": "Open",
+  "em_dash": "—",
+  "kinds": {
+    "COMPLAINT": "Complaint",
+    "PRAISE": "Praise",
+    "other": "Other"
+  },
+  "statuses": {
+    "OPEN": "Open",
+    "IN_REVIEW": "In progress",
+    "RESOLVED": "Resolved",
+    "REJECTED": "Rejected"
+  },
+  "targets": {
+    "STUDENT": "Student",
+    "TEACHER": "Teacher",
+    "STAFF": "Staff"
+  },
+  "severities": {
+    "LOW": "Low",
+    "NORMAL": "Normal",
+    "HIGH": "High"
+  },
+  "toast_load_error": "Could not load complaints",
+  "toast_error": "Error",
+  "toast_status_updated": "Status updated",
+  "toast_note_added": "Note added",
+  "dialog": {
+    "title": "Complaint detail",
+    "description": "Description",
+    "no_description": "No description.",
+    "meta_kind": "Type",
+    "meta_severity": "Priority",
+    "meta_target": "Target",
+    "meta_reporter": "Reporter",
+    "meta_created": "Created on",
+    "status_label": "Status",
+    "save_status": "Save status",
+    "mark_in_review": "Mark in progress",
+    "mark_resolved": "Mark as resolved",
+    "notes_title": "School notes",
+    "notes_empty": "No notes yet.",
+    "note_placeholder": "Write a note for the reporter…",
+    "add_note": "Add note",
+    "close": "Close",
+    "you": "You"
+  }
+}

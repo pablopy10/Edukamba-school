@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { writeTabSearchParam } from "@/lib/syncTabSearchParam";
 import {
   Search,
@@ -51,10 +51,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { FinanceiroModuleChargesBanner } from "@/components/finance/FinanceiroModuleChargesBanner";
-import { PagamentosFinanceHub } from "@/pages/Pagamentos";
-import { canOpenFinanceiroPage } from "@/lib/staffNavAccess";
-import type { UserRole } from "@/hooks/useUserRole";
 import { DomainChargeRulesPanel } from "@/components/finance/DomainChargeRulesPanel";
 import { useHomeroomStudentIds } from "@/hooks/useHomeroomStudentIds";
 import { useClientPagination } from "@/hooks/useClientPagination";
@@ -64,8 +60,9 @@ import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { useTranslation } from "react-i18next";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { canValidateSchoolPaymentProofs } from "@/lib/schoolStaffRoles";
+import type { UserRole } from "@/hooks/useUserRole";
 
-type HubTab = "atividades" | "inscricoes" | "regras" | "cobrancas" | "autorizacoes";
+type HubTab = "atividades" | "inscricoes" | "regras" | "autorizacoes";
 type EnrollmentFeeStatus = "paid" | "pending" | "none";
 
 type ActivityCategory = "musica" | "desporto" | "arte" | "tecnologia" | "academico" | "teatro";
@@ -165,6 +162,7 @@ const Extracurriculares = () => {
     formatMonthHeading,
     formatIsoDateLocalized,
   } = useExtracurricularCopy();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const native = isNativeMobileApp();
   const { selectedYearId: globalYearId, schoolId: aySchoolId } = useAcademicYear();
@@ -296,12 +294,15 @@ const Extracurriculares = () => {
 
   useEffect(() => {
     const tab = (searchParams.get("tab") || "").toLowerCase();
+    if (tab === "cobrancas" || tab === "pagamentos") {
+      navigate("/financeiro/cobrancas?origem=extracurriculares", { replace: true });
+      return;
+    }
     if (tab === "autorizacoes") setHubTab("autorizacoes");
     else if (tab === "regras" && canManageChargeRules) setHubTab("regras");
     else if (tab === "inscricoes") setHubTab("inscricoes");
-    else if (tab === "cobrancas" || tab === "pagamentos") setHubTab("cobrancas");
     else if (tab === "atividades") setHubTab("atividades");
-  }, [searchParams, canManageChargeRules]);
+  }, [searchParams, canManageChargeRules, navigate]);
 
   useEffect(() => {
     if (hubTab === "regras" && !canManageChargeRules) setHubTab("atividades");
@@ -458,14 +459,18 @@ const Extracurriculares = () => {
             <TabsTrigger value="atividades">{t("tab_activities")}</TabsTrigger>
             <TabsTrigger value="inscricoes">{t("tab_enrollments")}</TabsTrigger>
             {canManageChargeRules && <TabsTrigger value="regras">{t("tab_rules")}</TabsTrigger>}
-            <TabsTrigger value="cobrancas">
-              <Wallet className="mr-2 h-4 w-4" />
-              {t("tab_payments")}
-            </TabsTrigger>
             <TabsTrigger value="autorizacoes">
               <FileSignature className="mr-2 h-4 w-4" />
               {t("tab_authorizations")}
             </TabsTrigger>
+            {!isParent && (
+              <Button asChild variant="outline" size="sm" className="ml-auto h-9 gap-1.5">
+                <Link to="/financeiro/cobrancas?origem=extracurriculares">
+                  <Wallet className="h-4 w-4" />
+                  {t("tab_payments")}
+                </Link>
+              </Button>
+            )}
           </TabsList>
 
           {canManageChargeRules && (
@@ -892,7 +897,7 @@ const Extracurriculares = () => {
                               {t("open_enrollments")}
                             </Button>
                           )}
-                          <Button size="sm" variant="outline" className="gap-1" onClick={() => changeHubTab("cobrancas")}>
+                          <Button size="sm" variant="outline" className="gap-1" onClick={() => navigate("/financeiro/cobrancas?origem=extracurriculares")}>
                             <Wallet className="h-3.5 w-3.5" />
                             {t("view_charges")}
                           </Button>
@@ -988,7 +993,7 @@ const Extracurriculares = () => {
                                     {t("open_enrollments")}
                                   </Button>
                                 )}
-                                <Button size="sm" variant="outline" className="gap-1" onClick={() => changeHubTab("cobrancas")}>
+                                <Button size="sm" variant="outline" className="gap-1" onClick={() => navigate("/financeiro/cobrancas?origem=extracurriculares")}>
                                   <Wallet className="h-3.5 w-3.5" />
                                   {t("view_charges")}
                                 </Button>
@@ -1009,13 +1014,6 @@ const Extracurriculares = () => {
                 )}
               </Card>
             )}
-          </TabsContent>
-
-          <TabsContent value="cobrancas" className="mt-4">
-            {canOpenFinanceiroPage(role as UserRole) && (
-              <FinanceiroModuleChargesBanner financePage="activityCharges" />
-            )}
-            <PagamentosFinanceHub financePage="activityCharges" hidePageChrome />
           </TabsContent>
 
           <TabsContent value="autorizacoes" className="mt-4">
@@ -1073,7 +1071,7 @@ const Extracurriculares = () => {
         hasChargeRule={!!enrollActivity && activitiesWithRules.has(enrollActivity.id)}
         onViewCharges={() => {
           setEnrollOpen(false);
-          changeHubTab("cobrancas");
+          navigate("/financeiro/cobrancas?origem=extracurriculares");
         }}
       />
 

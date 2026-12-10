@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { useTranslation } from "react-i18next";
@@ -29,7 +30,10 @@ import {
   History,
   Search,
   RotateCcw,
+  LayoutGrid,
 } from "lucide-react";
+import { ModulosPanel } from "@/pages/Modulos";
+import { writeTabSearchParam } from "@/lib/syncTabSearchParam";
 import { cn } from "@/lib/utils";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
@@ -59,28 +63,30 @@ import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 
 type Tab =
   | "escola"
-  | "marca"
   | "academico"
   | "utilizadores"
   | "permissoes"
   | "notificacoes"
   | "faturacao"
   | "faturacao_eletronica"
+  | "modulos"
   | "auditoria";
 
 type Role = Database["public"]["Enums"]["user_role"];
 
 const TAB_DEFS: { id: Tab; icon: typeof Building2 }[] = [
   { id: "escola", icon: Building2 },
-  { id: "marca", icon: ImageIcon },
   { id: "academico", icon: Calendar },
   { id: "utilizadores", icon: UsersIcon },
   { id: "permissoes", icon: Shield },
   { id: "notificacoes", icon: Bell },
   { id: "faturacao", icon: CreditCard },
   { id: "faturacao_eletronica", icon: FileText },
+  { id: "modulos", icon: LayoutGrid },
   { id: "auditoria", icon: History },
 ];
+
+const DEFINICOES_TAB_IDS = new Set<string>(TAB_DEFS.map((t) => t.id));
 
 // ===== UI atoms (module scope to keep stable identity across renders) =====
 const inputCls = (hasError?: boolean) =>
@@ -270,6 +276,7 @@ const Definicoes = () => {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const { years, selectedYearId, setSelectedYearId, refresh: refreshAcademicYears } = useAcademicYear();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<Tab>("escola");
   const [toast, setToast] = useState<{ kind: "success" | "error"; msg: string } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -283,15 +290,33 @@ const Definicoes = () => {
 
   const visibleDefinicoesTabs = useMemo(
     () => tabs.filter((t) => myRole === null || isDefinicoesTabAllowed(myRole, t.id)),
-    [myRole],
+    [myRole, tabs],
   );
+
+  const changeDefinicoesTab = (next: Tab) => {
+    setActiveTab(next);
+    writeTabSearchParam(setSearchParams, next);
+  };
+
+  useEffect(() => {
+    const raw = (searchParams.get("tab") || "").toLowerCase();
+    // Compat: Marca passou a viver dentro de Escola
+    if (raw === "marca") {
+      changeDefinicoesTab("escola");
+      return;
+    }
+    if (!raw || !DEFINICOES_TAB_IDS.has(raw)) return;
+    if (myRole && !isDefinicoesTabAllowed(myRole, raw)) return;
+    setActiveTab(raw as Tab);
+  }, [searchParams, myRole]);
 
   useEffect(() => {
     if (!myRole) return;
     if (!visibleDefinicoesTabs.some((t) => t.id === activeTab)) {
-      const fallback = visibleDefinicoesTabs[0]?.id ?? activeTab;
-      if (fallback !== activeTab) setActiveTab(fallback as Tab);
+      const fallback = (visibleDefinicoesTabs[0]?.id ?? activeTab) as Tab;
+      if (fallback !== activeTab) changeDefinicoesTab(fallback);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only re-check when role/visible tabs change
   }, [myRole, activeTab, visibleDefinicoesTabs]);
 
   // School
@@ -1267,7 +1292,8 @@ const Definicoes = () => {
             return (
               <button
                 key={t.id}
-                onClick={() => setActiveTab(t.id)}
+                type="button"
+                onClick={() => changeDefinicoesTab(t.id)}
                 className={cn(
                   "flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition-[var(--transition-smooth)]",
                   active ? "bg-pastel-blue text-pastel-blue-foreground shadow-soft" : "text-muted-foreground hover:bg-muted",
@@ -1280,115 +1306,114 @@ const Definicoes = () => {
           })}
         </div>
 
-        {/* ESCOLA */}
+        {/* ESCOLA (+ marca visual) */}
         {activeTab === "escola" && (
-          <SectionCard title={tr("escola.section_title")} desc={tr("escola.section_desc")}>
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-              <Field label={tr("escola.field_name")} icon={Building2} error={schoolErrors.name}>
-                <input
-                  className={inputCls(!!schoolErrors.name)}
-                  value={school.name}
-                  maxLength={120}
-                  disabled={!settingsAdmin}
-                  onChange={(e) => setSchool({ ...school, name: e.target.value })}
-                />
-              </Field>
-              <Field label={tr("escola.field_nif")} icon={Hash} error={schoolErrors.nif}>
-                <input
-                  className={inputCls(!!schoolErrors.nif)}
-                  value={school.nif}
-                  maxLength={40}
-                  disabled={!settingsAdmin}
-                  onChange={(e) => setSchool({ ...school, nif: e.target.value })}
-                />
-              </Field>
-              <div className="md:col-span-2">
-                <Field label={tr("escola.field_address")} icon={MapPin} error={schoolErrors.address}>
+          <div className="flex flex-col gap-6">
+            <SectionCard title={tr("escola.section_title")} desc={tr("escola.section_desc")}>
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                <Field label={tr("escola.field_name")} icon={Building2} error={schoolErrors.name}>
                   <input
-                    className={inputCls(!!schoolErrors.address)}
-                    value={school.address}
-                    maxLength={200}
+                    className={inputCls(!!schoolErrors.name)}
+                    value={school.name}
+                    maxLength={120}
                     disabled={!settingsAdmin}
-                    onChange={(e) => setSchool({ ...school, address: e.target.value })}
+                    onChange={(e) => setSchool({ ...school, name: e.target.value })}
                   />
                 </Field>
-              </div>
-            </div>
-            <SaveBar onClick={handleSaveSchool} saving={saving} canSave={settingsAdmin} />
-          </SectionCard>
-        )}
-
-        {/* MARCA */}
-        {activeTab === "marca" && (
-          <SectionCard title={tr("marca.section_title")} desc={tr("marca.section_desc")}>
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-              <div className="rounded-xl border border-dashed border-border p-5">
-                <p className="text-sm font-semibold text-foreground">{tr("marca.logo_title")}</p>
-                <p className="text-xs text-muted-foreground">{tr("marca.logo_hint")}</p>
-                <div className="mt-4 flex items-center gap-4">
-                  <div className="flex h-24 w-24 items-center justify-center rounded-2xl bg-muted/40 overflow-hidden">
-                    {school.logo_url ? (
-                      <img src={school.logo_url} alt={tr("shared.logo_alt")} className="h-full w-full object-contain" />
-                    ) : (
-                      <ImageIcon className="h-8 w-8 text-muted-foreground" strokeWidth={1.5} />
-                    )}
-                  </div>
-                  <label
-                    className={cn(
-                      "flex h-10 cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground shadow-soft hover:bg-accent",
-                      (!settingsAdmin || logoUploading) && "opacity-50 cursor-not-allowed",
-                    )}
-                  >
-                    {logoUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" strokeWidth={1.75} />}
-                    {tr("shared.carregar")}
+                <Field label={tr("escola.field_nif")} icon={Hash} error={schoolErrors.nif}>
+                  <input
+                    className={inputCls(!!schoolErrors.nif)}
+                    value={school.nif}
+                    maxLength={40}
+                    disabled={!settingsAdmin}
+                    onChange={(e) => setSchool({ ...school, nif: e.target.value })}
+                  />
+                </Field>
+                <div className="md:col-span-2">
+                  <Field label={tr("escola.field_address")} icon={MapPin} error={schoolErrors.address}>
                     <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      disabled={!settingsAdmin || logoUploading}
-                      onChange={handleLogoUpload}
+                      className={inputCls(!!schoolErrors.address)}
+                      value={school.address}
+                      maxLength={200}
+                      disabled={!settingsAdmin}
+                      onChange={(e) => setSchool({ ...school, address: e.target.value })}
                     />
-                  </label>
+                  </Field>
                 </div>
               </div>
+              <SaveBar onClick={handleSaveSchool} saving={saving} canSave={settingsAdmin} />
+            </SectionCard>
 
-              <Field label={tr("marca.primary_color")}>
-                <div className="flex items-center gap-3">
-                  <input
-                    type="color"
-                    disabled={!settingsAdmin}
-                    value={school.primary_color}
-                    onChange={(e) => setSchool({ ...school, primary_color: e.target.value })}
-                    className="h-11 w-14 cursor-pointer rounded-xl border border-border bg-card"
-                  />
-                  <input
-                    className={inputCls(false)}
-                    disabled={!settingsAdmin}
-                    value={school.primary_color}
-                    onChange={(e) => setSchool({ ...school, primary_color: e.target.value })}
-                  />
+            <SectionCard title={tr("marca.section_title")} desc={tr("marca.section_desc")}>
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                <div className="rounded-xl border border-dashed border-border p-5">
+                  <p className="text-sm font-semibold text-foreground">{tr("marca.logo_title")}</p>
+                  <p className="text-xs text-muted-foreground">{tr("marca.logo_hint")}</p>
+                  <div className="mt-4 flex items-center gap-4">
+                    <div className="flex h-24 w-24 items-center justify-center rounded-2xl bg-muted/40 overflow-hidden">
+                      {school.logo_url ? (
+                        <img src={school.logo_url} alt={tr("shared.logo_alt")} className="h-full w-full object-contain" />
+                      ) : (
+                        <ImageIcon className="h-8 w-8 text-muted-foreground" strokeWidth={1.5} />
+                      )}
+                    </div>
+                    <label
+                      className={cn(
+                        "flex h-10 cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground shadow-soft hover:bg-accent",
+                        (!settingsAdmin || logoUploading) && "opacity-50 cursor-not-allowed",
+                      )}
+                    >
+                      {logoUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" strokeWidth={1.75} />}
+                      {tr("shared.carregar")}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        disabled={!settingsAdmin || logoUploading}
+                        onChange={handleLogoUpload}
+                      />
+                    </label>
+                  </div>
                 </div>
-              </Field>
-              <Field label={tr("marca.secondary_color")}>
-                <div className="flex items-center gap-3">
-                  <input
-                    type="color"
-                    disabled={!settingsAdmin}
-                    value={school.secondary_color}
-                    onChange={(e) => setSchool({ ...school, secondary_color: e.target.value })}
-                    className="h-11 w-14 cursor-pointer rounded-xl border border-border bg-card"
-                  />
-                  <input
-                    className={inputCls(false)}
-                    disabled={!settingsAdmin}
-                    value={school.secondary_color}
-                    onChange={(e) => setSchool({ ...school, secondary_color: e.target.value })}
-                  />
-                </div>
-              </Field>
-            </div>
-            <SaveBar onClick={handleSaveBrand} saving={saving} canSave={settingsAdmin} />
-          </SectionCard>
+
+                <Field label={tr("marca.primary_color")}>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="color"
+                      disabled={!settingsAdmin}
+                      value={school.primary_color}
+                      onChange={(e) => setSchool({ ...school, primary_color: e.target.value })}
+                      className="h-11 w-14 cursor-pointer rounded-xl border border-border bg-card"
+                    />
+                    <input
+                      className={inputCls(false)}
+                      disabled={!settingsAdmin}
+                      value={school.primary_color}
+                      onChange={(e) => setSchool({ ...school, primary_color: e.target.value })}
+                    />
+                  </div>
+                </Field>
+                <Field label={tr("marca.secondary_color")}>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="color"
+                      disabled={!settingsAdmin}
+                      value={school.secondary_color}
+                      onChange={(e) => setSchool({ ...school, secondary_color: e.target.value })}
+                      className="h-11 w-14 cursor-pointer rounded-xl border border-border bg-card"
+                    />
+                    <input
+                      className={inputCls(false)}
+                      disabled={!settingsAdmin}
+                      value={school.secondary_color}
+                      onChange={(e) => setSchool({ ...school, secondary_color: e.target.value })}
+                    />
+                  </div>
+                </Field>
+              </div>
+              <SaveBar onClick={handleSaveBrand} saving={saving} canSave={settingsAdmin} />
+            </SectionCard>
+          </div>
         )}
 
         {/* ACADÉMICO */}
@@ -2230,6 +2255,9 @@ const Definicoes = () => {
             </div>
           </div>
         )}
+
+        {/* MÓDULOS */}
+        {activeTab === "modulos" && settingsAdmin && <ModulosPanel embedded />}
 
         {/* AUDITORIA */}
         {activeTab === "auditoria" && (

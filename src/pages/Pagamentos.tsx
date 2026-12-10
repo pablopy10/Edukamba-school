@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { FinanceiroModuleChargesBanner } from "@/components/finance/FinanceiroModuleChargesBanner";
 import { canOpenFinanceiroPage } from "@/lib/staffNavAccess";
+import { showPageKpiCards } from "@/lib/nativeApp";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -4020,7 +4021,7 @@ export function PagamentosFinanceHub({
             {tuitionOnly && canOpenFinanceiroPage(role) && (
               <FinanceiroModuleChargesBanner financePage="tuition" />
             )}
-            {!isParent && (
+            {!isParent && showPageKpiCards() && (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <Card>
                 <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">{tuitionT("kpi_total_received")}</CardTitle></CardHeader>
@@ -4446,7 +4447,7 @@ export function PagamentosFinanceHub({
           <>
           {/* ACTIVITY FEES TAB (extracurriculares) */}
           <TabsContent value="activity-fees" className="space-y-4">
-            {!isParent && (
+            {!isParent && showPageKpiCards() && (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <Card>
                 <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">{tuitionT("kpi_total_received")}</CardTitle></CardHeader>
@@ -4814,7 +4815,7 @@ export function PagamentosFinanceHub({
           <>
           {/* TRANSPORT FEES TAB */}
           <TabsContent value="transport-fees" className="space-y-4">
-            {!isParent && (
+            {!isParent && showPageKpiCards() && (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <Card>
                 <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">{tuitionT("kpi_total_received")}</CardTitle></CardHeader>
@@ -5182,7 +5183,7 @@ export function PagamentosFinanceHub({
           <>
           {/* MEAL FEES TAB */}
           <TabsContent value="meal-fees" className="space-y-4">
-            {!isParent && (
+            {!isParent && showPageKpiCards() && (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <Card>
                 <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">{tuitionT("kpi_total_received")}</CardTitle></CardHeader>
@@ -5550,7 +5551,7 @@ export function PagamentosFinanceHub({
           <>
           {/* EVENT FEES TAB */}
           <TabsContent value="event-fees" className="space-y-4">
-            {!isParent && (
+            {!isParent && showPageKpiCards() && (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <Card>
                 <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">{tuitionT("kpi_total_received")}</CardTitle></CardHeader>
@@ -5925,7 +5926,7 @@ export function PagamentosFinanceHub({
           <>
           {/* ENROLLMENT FEES TAB */}
           <TabsContent value="enrollment-fees" className="space-y-4">
-            {!isParent && (
+            {!isParent && showPageKpiCards() && (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <Card>
                 <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">{tuitionT("kpi_total_received")}</CardTitle></CardHeader>

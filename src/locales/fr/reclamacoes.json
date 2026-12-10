@@ -1,0 +1,70 @@
+{
+  "title": "Réclamations",
+  "subtitle": "Suivez les réclamations et éloges, ajoutez des notes et mettez à jour le statut.",
+  "subtitle_reporter": "Consultez le statut et les réponses à vos signalements.",
+  "stat_total": "Total",
+  "stat_open": "Ouvertes",
+  "stat_in_review": "En traitement",
+  "stat_resolved": "Terminées",
+  "search_placeholder": "Rechercher sujet, cible ou auteur…",
+  "filter_status": "Statut :",
+  "filter_kind": "Type :",
+  "all": "Tous",
+  "loading": "Chargement…",
+  "empty": "Aucune réclamation pour les filtres sélectionnés.",
+  "restricted_title": "Accès limité",
+  "restricted_desc": "Cet espace est réservé aux administrateurs et directeurs. Si vous avez signalé une réclamation, ouvrez le lien dans la notification.",
+  "col_subject": "Sujet",
+  "col_target": "Cible",
+  "col_reporter": "Signalé par",
+  "col_status": "Statut",
+  "col_date": "Date",
+  "col_actions": "Actions",
+  "open": "Ouvrir",
+  "em_dash": "—",
+  "kinds": {
+    "COMPLAINT": "Réclamation",
+    "PRAISE": "Éloge",
+    "other": "Autre"
+  },
+  "statuses": {
+    "OPEN": "Ouverte",
+    "IN_REVIEW": "En traitement",
+    "RESOLVED": "Terminée",
+    "REJECTED": "Rejetée"
+  },
+  "targets": {
+    "STUDENT": "Élève",
+    "TEACHER": "Enseignant",
+    "STAFF": "Personnel"
+  },
+  "severities": {
+    "LOW": "Basse",
+    "NORMAL": "Normale",
+    "HIGH": "Haute"
+  },
+  "toast_load_error": "Impossible de charger les réclamations",
+  "toast_error": "Erreur",
+  "toast_status_updated": "Statut mis à jour",
+  "toast_note_added": "Note ajoutée",
+  "dialog": {
+    "title": "Détail de la réclamation",
+    "description": "Description",
+    "no_description": "Aucune description.",
+    "meta_kind": "Type",
+    "meta_severity": "Priorité",
+    "meta_target": "Cible",
+    "meta_reporter": "Auteur",
+    "meta_created": "Créée le",
+    "status_label": "Statut",
+    "save_status": "Enregistrer le statut",
+    "mark_in_review": "Marquer en traitement",
+    "mark_resolved": "Marquer comme terminée",
+    "notes_title": "Notes de l’école",
+    "notes_empty": "Aucune note pour le moment.",
+    "note_placeholder": "Écrire une note pour l’auteur…",
+    "add_note": "Ajouter une note",
+    "close": "Fermer",
+    "you": "Vous"
+  }
+}

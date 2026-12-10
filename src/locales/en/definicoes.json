@@ -499,6 +499,7 @@
     "faturacao": "Billing",
     "faturacao_eletronica": "E-invoicing",
     "marca": "Brand",
+    "modulos": "Modules",
     "notificacoes": "Notifications",
     "permissoes": "Permissions",
     "utilizadores": "Users"

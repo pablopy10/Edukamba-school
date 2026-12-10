@@ -27,6 +27,11 @@ export function isSchoolSettingsAdmin(role: string | null | undefined): role is 
   return role === "ADMIN" || role === "SUPER_ADMIN";
 }
 
+/** Administradores e directores gerem estado/notas das reclamações. */
+export function canManageSchoolComplaints(role: string | null | undefined): boolean {
+  return role === "ADMIN" || role === "SUPER_ADMIN" || role === "DIRECTOR";
+}
+
 /** Perfis que podem validar/registar pagamentos na escola (UI e política de produto). */
 export const SCHOOL_PAYMENT_VALIDATE_ROLES = [
   "ADMIN",

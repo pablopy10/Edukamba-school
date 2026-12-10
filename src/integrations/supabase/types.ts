@@ -838,6 +838,55 @@ export type Database = {
           },
         ]
       }
+      complaint_notes: {
+        Row: {
+          author_id: string
+          body: string
+          complaint_id: string
+          created_at: string
+          id: string
+          school_id: string
+        }
+        Insert: {
+          author_id: string
+          body: string
+          complaint_id: string
+          created_at?: string
+          id?: string
+          school_id: string
+        }
+        Update: {
+          author_id?: string
+          body?: string
+          complaint_id?: string
+          created_at?: string
+          id?: string
+          school_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "complaint_notes_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "complaint_notes_complaint_id_fkey"
+            columns: ["complaint_id"]
+            isOneToOne: false
+            referencedRelation: "complaints"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "complaint_notes_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: false
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       courses: {
         Row: {
           description: string | null

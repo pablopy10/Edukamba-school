@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/select";
 import { Loader2, Plus, Download, FileText, FileCheck, Trash2, Receipt, Pencil } from "lucide-react";
 import { toast } from "sonner";
+import { FinanceiroSubnav } from "@/components/finance/FinanceiroSubnav";
 import { invokeCreditNote } from "@/lib/fiscal/invokeCreditNote";
 import { downloadCreditNotePdfById } from "@/lib/fiscal/downloadCreditNotePdf";
 import {
@@ -651,16 +652,17 @@ const Orcamentos = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold">Orçamentos</h1>
-          <p className="text-muted-foreground text-sm">Faturas pró-forma e orçamentos da escola</p>
-        </div>
-        {canManage && (
-          <Dialog open={dialogOpen} onOpenChange={(v) => { setDialogOpen(v); if (!v) setEditingRow(null); }}>
-            <DialogTrigger asChild>
-              <Button className="gap-2"><Plus className="w-4 h-4" /> Novo Orçamento</Button>
-            </DialogTrigger>
+      <div className="flex flex-col gap-3">
+        <div className="flex justify-between items-center gap-3">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Orçamentos</h1>
+            <p className="text-muted-foreground text-sm">Faturas pró-forma e orçamentos da escola</p>
+          </div>
+          {canManage && (
+            <Dialog open={dialogOpen} onOpenChange={(v) => { setDialogOpen(v); if (!v) setEditingRow(null); }}>
+              <DialogTrigger asChild>
+                <Button className="gap-2"><Plus className="w-4 h-4" /> Novo Orçamento</Button>
+              </DialogTrigger>
             <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle>{editingRow ? "Editar Orçamento" : "Novo Orçamento / Fatura Pró-Forma"}</DialogTitle>
@@ -866,7 +868,9 @@ const Orcamentos = () => {
               </DialogFooter>
             </DialogContent>
           </Dialog>
-        )}
+          )}
+        </div>
+        <FinanceiroSubnav />
       </div>
 
       {/* List */}
