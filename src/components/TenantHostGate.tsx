@@ -14,8 +14,8 @@ type ResolveRow = {
 };
 
 /**
- * Se o Host for subdomínio *.edukamba.ao ou domínio próprio verificado,
- * mostra o site público da escola; caso contrário renderiza as rotas normais.
+ * edukamba.com, www.edukamba.com e edukamba.ao abrem a aplicação.
+ * Um subdomínio *.edukamba.ao ou um domínio próprio verificado abre o site da escola.
  */
 export function TenantHostGate({ children }: { children: ReactNode }) {
   const host = parseHost();

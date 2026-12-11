@@ -1,5 +1,8 @@
 export const ROOT_DOMAIN = (import.meta.env.VITE_ROOT_DOMAIN as string | undefined)?.trim() || "edukamba.ao";
 
+/** Endereços da aplicação. edukamba.com é o domínio público; edukamba.ao continua a servir a app e os subdomínios das escolas. */
+export const PLATFORM_ROOTS = ["edukamba.ao", "edukamba.com"] as const;
+
 export const APP_ORIGIN =
   (import.meta.env.VITE_APP_ORIGIN as string | undefined)?.trim() ||
   (typeof window !== "undefined" ? window.location.origin : `https://${ROOT_DOMAIN}`);
@@ -40,10 +43,13 @@ export function sanitizeDomain(raw: string): string | null {
   return d;
 }
 
+export function platformRoots(root = ROOT_DOMAIN): string[] {
+  return [...new Set([root.toLowerCase(), ...PLATFORM_ROOTS])];
+}
+
 export function isPlatformSubdomain(domain: string, root = ROOT_DOMAIN): boolean {
   const d = domain.toLowerCase();
-  const r = root.toLowerCase();
-  return d === r || d === `www.${r}` || d.endsWith(`.${r}`);
+  return platformRoots(root).some((name) => d === name || d === `www.${name}` || d.endsWith(`.${name}`));
 }
 
 export function isReservedDomain(domain: string, root = ROOT_DOMAIN): boolean {
@@ -103,10 +109,7 @@ export function isAppPrimaryHost(host: string, root = ROOT_DOMAIN): boolean {
   if (!h || h === "localhost" || h.endsWith(".localhost")) return true;
   if (h === "127.0.0.1" || h === "[::1]") return true;
   if (h.endsWith(".vercel.app")) return true;
-  if (h === root || h === `www.${root}`) return true;
-  // preview / staging hosts of the main app
-  if (h === `app.${root}`) return true;
-  return false;
+  return platformRoots(root).some((name) => h === name || h === `www.${name}` || h === `app.${name}`);
 }
 
 export function slugFromPlatformHost(host: string, root = ROOT_DOMAIN): string | null {

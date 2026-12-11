@@ -185,8 +185,9 @@ serve(async (req) => {
     if (action === "add") {
       const domain = sanitizeDomain(body.domain || "");
       if (!domain) return json({ error: "Domínio inválido" }, 400);
-      if (domain === ROOT_DOMAIN || domain === `www.${ROOT_DOMAIN}` || domain.endsWith(`.${ROOT_DOMAIN}`)) {
-        return json({ error: "Não pode usar subdomínios edukamba.ao como domínio próprio" }, 400);
+      const productRoots = [...new Set([ROOT_DOMAIN, "edukamba.ao", "edukamba.com"])];
+      if (productRoots.some((name) => domain === name || domain === `www.${name}` || domain.endsWith(`.${name}`))) {
+        return json({ error: "Não pode usar o domínio da Edukamba como domínio próprio da escola" }, 400);
       }
 
       const previous = website.custom_domain as string | null;
