@@ -16,11 +16,13 @@ workflows:
         provisioning_profile: $IOS_PROVISIONING_PROFILE
       vars:
         BUNDLE_ID: com.edukamba.app
-        XCODE_WORKSPACE: ios/App/App.xcworkspace
+        # iOS project uses Swift Package Manager (no CocoaPods / no xcworkspace).
+        XCODE_PROJECT: ios/App/App.xcodeproj
         XCODE_SCHEME: App
         VITE_SUPABASE_URL: $VITE_SUPABASE_URL
         VITE_SUPABASE_ANON_KEY: $VITE_SUPABASE_ANON_KEY
       node: 20.x
+      xcode: latest
 
     scripts:
       - name: Install npm dependencies
@@ -32,18 +34,13 @@ workflows:
       - name: Sync Capacitor iOS
         script: npx cap sync ios
 
-      - name: Install CocoaPods
-        script: |
-          cd ios/App
-          pod install --repo-update
-
       - name: Set up code signing
         script: xcode-project use-profiles
 
       - name: Build iOS IPA
         script: |
           xcode-project build-ipa \
-            --workspace "$XCODE_WORKSPACE" \
+            --project "$XCODE_PROJECT" \
             --scheme "$XCODE_SCHEME"
 
     artifacts:

@@ -16,6 +16,7 @@ import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton"
 import { cn } from "@/lib/utils";
 import { isNativeMobileApp, isNativeOpsManager } from "@/lib/nativeApp";
 import { ManagerToday } from "@/components/dashboard/ManagerToday";
+import { NativeRoleToday } from "@/components/dashboard/NativeRoleToday";
 import { StudentTodayScheduleCard } from "@/components/dashboard/StudentTodayScheduleCard";
 import { useTranslation } from "react-i18next";
 import { intlLocaleTagFromLng } from "@/lib/intlLocale";
@@ -40,6 +41,9 @@ const Index = () => {
   const { studentId, loading: studentLoading } = useStudentSelf();
   if (roleLoading || (isStudent && studentLoading)) return <PageLoadingSkeleton />;
   if (nativeManager) return <ManagerToday />;
+  if (nativeMobile) {
+    return <NativeRoleToday role={role} studentScopeId={studentId} />;
+  }
   return (
     <>
       <div

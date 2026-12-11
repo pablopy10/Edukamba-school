@@ -596,7 +596,7 @@ const Refeicoes = () => {
         <NativeMobileFabPortal>
           <Button
             type="button"
-            className={cn("gap-2 rounded-full shadow-lg", NATIVE_MOBILE_FAB_BUTTON_CLASSNAME)}
+            className={NATIVE_MOBILE_FAB_BUTTON_CLASSNAME}
             onClick={openNewEnroll}
             disabled={programs.length === 0}
           >

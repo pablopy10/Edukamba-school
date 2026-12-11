@@ -529,12 +529,14 @@ const Chat = () => {
           <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
         </div>
 
-        <div className={cn(
-          "grid overflow-hidden rounded-2xl bg-card shadow-card",
-          isMobileLayout
-            ? "h-[calc(100vh-12rem)] grid-cols-1"
-            : "h-[calc(100vh-12rem)] grid-cols-1 md:grid-cols-[320px_1fr]",
-        )}>
+        <div
+          className={cn(
+            "grid min-h-0 overflow-hidden rounded-2xl bg-card shadow-card",
+            isMobileLayout
+              ? "h-[calc(100dvh-var(--native-topbar-h)-var(--native-bottom-nav-h)-var(--sat-r)-var(--sab-r)-1.5rem)] grid-cols-1"
+              : "h-[calc(100dvh-12rem)] grid-cols-1 md:grid-cols-[320px_1fr]",
+          )}
+        >
           {/* Sidebar */}
           <aside className="flex min-h-0 flex-col border-r border-border">
             <div className="flex items-center justify-between gap-2 border-b border-border p-4">
@@ -900,7 +902,13 @@ const Chat = () => {
             </div>
 
             {/* Composer mobile — menus inline (Popover não funciona no Dialog/Capacitor) */}
-            <div className="relative shrink-0 border-t border-border bg-card px-3 pb-[max(0.75rem,var(--sab-r))] pt-3">
+            <div
+              className="relative shrink-0 border-t border-border bg-card px-3 pt-3"
+              style={{
+                paddingBottom:
+                  "calc(max(0.75rem, var(--sab-r)) + var(--keyboard-inset, 0px))",
+              }}
+            >
               {(showAttachMenu || showEmoji) && (
                 <button
                   type="button"

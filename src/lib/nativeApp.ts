@@ -20,11 +20,12 @@ export function showPageKpiCards(): boolean {
  * Usar com `NativeMobileFabPortal` — o outlet animado usa `transform` e quebraria `fixed`.
  * Cores: tema (`Button` default / primary).
  */
+/** Usa `--sab-r` / `--sar-r` (mesmo contrato que bottom nav / main padding). */
 export const NATIVE_MOBILE_FAB_BUTTON_CLASSNAME =
-  "fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px)+0.75rem)] right-[max(1.25rem,env(safe-area-inset-right,0px))] z-[90] size-14 shrink-0 rounded-2xl bg-primary text-primary-foreground shadow-lg hover:bg-primary/90";
+  "fixed bottom-[calc(5.25rem+var(--sab-r)+0.75rem)] right-[max(1.25rem,var(--sar-r))] z-[90] size-14 shrink-0 rounded-2xl bg-primary text-primary-foreground shadow-lg hover:bg-primary/90";
 
 /** Rotas do dashboard não disponíveis na app Capacitor para quem não é gestor (menu + acesso directo). */
-const NATIVE_BLOCKED_ROUTE_PREFIXES = [
+export const NATIVE_BLOCKED_ROUTE_PREFIXES = [
   "/relatorios",
   "/timesheet",
   "/modulos",
@@ -85,12 +86,8 @@ export function nativePrimaryPaths(role: UserRole): string[] {
   if (role === "PARENT") return ["/dashboard", "/propinas", "/notas", "/eventos", "/chat"];
   if (role === "STUDENT") return ["/dashboard", "/presencas", "/horario", "/notas", "/eventos"];
   if (role === "TEACHER") return ["/dashboard", "/presencas", "/avaliacoes", "/horario", "/chat"];
-  if (isNativeOpsManager(role)) return ["/dashboard", "/presencas", "/alunos", "/financeiro/cobrancas", "/chat"];
-  if (role === "TREASURER" || role === "SECRETARY") {
-    return ["/dashboard", "/financeiro/cobrancas", "/alunos", "/chat"];
-  }
-  if (role === "ADMIN" || role === "DIRECTOR" || role === "SUPER_ADMIN") {
-    return ["/dashboard", "/alunos", "/financeiro/cobrancas", "/presencas", "/chat"];
+  if (isNativeOpsManager(role) || role === "SUPER_ADMIN") {
+    return ["/dashboard", "/presencas", "/alunos", "/financeiro/cobrancas", "/chat"];
   }
   return ["/dashboard"];
 }

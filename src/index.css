@@ -194,6 +194,11 @@ All colors MUST be HSL.
   --sar-r: env(safe-area-inset-right, 0px);
   --sat-r: env(safe-area-inset-top, 0px);
   --sab-r: env(safe-area-inset-bottom, 0px);
+  /* Soft keyboard height (px); set by nativeShell Keyboard listeners. */
+  --keyboard-inset: 0px;
+  /* Approximate chrome heights for native outlet (Topbar + bottom nav). */
+  --native-topbar-h: 3.25rem;
+  --native-bottom-nav-h: 4.25rem;
 }
 
 html.capacitor-native {
@@ -201,4 +206,9 @@ html.capacitor-native {
   --sab-r: max(28px, env(safe-area-inset-bottom, 0px));
   --sal-r: env(safe-area-inset-left, 0px);
   --sar-r: env(safe-area-inset-right, 0px);
+  overscroll-behavior-y: contain;
+}
+
+html.capacitor-native body {
+  overscroll-behavior-y: contain;
 }

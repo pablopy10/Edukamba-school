@@ -1,7 +1,7 @@
 /**
- * Before each build: sync MARKETING_VERSION from package.json `iosMarketingVersion`, and
- * bump CURRENT_PROJECT_VERSION (CFBundleVersion) in ios/App/App.xcodeproj/project.pbxproj.
- * Invoked via the "prebuild" npm hook so Ionic Appflow picks it up automatically.
+ * Before each build: sync MARKETING_VERSION from package.json `iosMarketingVersion`
+ * (shared with Android versionName), and bump CURRENT_PROJECT_VERSION (CFBundleVersion)
+ * in ios/App/App.xcodeproj/project.pbxproj. Invoked via the "prebuild" npm hook.
  */
 
 const fs = require("fs");

@@ -4,11 +4,19 @@
   "webDir": "dist",
   "ios": {
     "scheme": "edukamba",
-    "contentInset": "automatic"
+    "contentInset": "never"
   },
   "plugins": {
     "PushNotifications": {
       "presentationOptions": ["badge", "sound", "alert"]
+    },
+    "StatusBar": {
+      "overlaysWebView": true,
+      "style": "LIGHT"
+    },
+    "Keyboard": {
+      "resize": "body",
+      "resizeOnFullScreen": true
     }
   }
 }

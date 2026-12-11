@@ -1,17 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 import { isNativeMobileApp } from "@/lib/nativeApp";
 
-const PULL_THRESHOLD = 72;  // px to pull before triggering refresh
-const MAX_PULL = 110;        // max visual pull distance
+const PULL_THRESHOLD = 72;
+const MAX_PULL = 110;
 
 export const PullToRefresh = () => {
   const native = isNativeMobileApp();
-  const [pullY, setPullY] = useState(0);       // visual pull distance
+  const queryClient = useQueryClient();
+  const [pullY, setPullY] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const startYRef = useRef<number | null>(null);
   const pullingRef = useRef(false);
+  const pullYRef = useRef(0);
+
+  useEffect(() => {
+    pullYRef.current = pullY;
+  }, [pullY]);
 
   useEffect(() => {
     if (!native) return;
@@ -22,7 +29,7 @@ export const PullToRefresh = () => {
     };
 
     const onTouchStart = (e: TouchEvent) => {
-      if (!isAtTop()) return;
+      if (!isAtTop() || refreshing) return;
       startYRef.current = e.touches[0].clientY;
       pullingRef.current = false;
     };
@@ -30,25 +37,34 @@ export const PullToRefresh = () => {
     const onTouchMove = (e: TouchEvent) => {
       if (startYRef.current === null || refreshing) return;
       const dy = e.touches[0].clientY - startYRef.current;
-      if (dy <= 0) { startYRef.current = null; return; }
+      if (dy <= 0) {
+        startYRef.current = null;
+        return;
+      }
       if (!isAtTop()) return;
 
       pullingRef.current = true;
-      // Resistance curve: feels heavier as you pull more
       const visual = Math.min(MAX_PULL, dy * 0.45);
       setPullY(visual);
       if (dy > 10) e.preventDefault();
     };
 
-    const onTouchEnd = async () => {
+    const onTouchEnd = () => {
       if (!pullingRef.current) return;
       pullingRef.current = false;
       startYRef.current = null;
 
-      if (pullY >= PULL_THRESHOLD) {
+      if (pullYRef.current >= PULL_THRESHOLD) {
         setRefreshing(true);
-        setPullY(PULL_THRESHOLD); // lock at threshold while refreshing
-        window.location.reload();
+        setPullY(PULL_THRESHOLD);
+        void (async () => {
+          try {
+            await queryClient.invalidateQueries();
+          } finally {
+            setRefreshing(false);
+            setPullY(0);
+          }
+        })();
       } else {
         setPullY(0);
       }
@@ -63,7 +79,7 @@ export const PullToRefresh = () => {
       document.removeEventListener("touchmove", onTouchMove);
       document.removeEventListener("touchend", onTouchEnd);
     };
-  }, [native, pullY, refreshing]);
+  }, [native, refreshing, queryClient]);
 
   if (!native || (pullY === 0 && !refreshing)) return null;
 
