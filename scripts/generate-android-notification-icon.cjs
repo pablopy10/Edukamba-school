@@ -4,9 +4,20 @@
  * Reads resources/icon.png, converts it to white-on-transparent, and saves to all drawable densities.
  */
 
-const sharp = require("sharp");
 const fs = require("fs");
 const path = require("path");
+
+/** Appflow/npm often block install scripts, so sharp's native binary is missing. Icons are already in git. */
+let sharp;
+try {
+  sharp = require("sharp");
+} catch (err) {
+  console.warn(
+    "[notification-icon] sharp unavailable — skipping regen (using committed drawable icons).",
+    err && err.message ? err.message : err
+  );
+  process.exit(0);
+}
 
 // Android drawable density sizes for notification icons (dp sizes × density)
 const DENSITIES = [

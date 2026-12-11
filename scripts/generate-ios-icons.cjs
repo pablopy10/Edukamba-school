@@ -4,9 +4,20 @@
  * Notification icons on iOS require the 20pt sizes to be present.
  */
 
-const sharp = require("sharp");
 const fs = require("fs");
 const path = require("path");
+
+/** Appflow/npm often block install scripts, so sharp's native binary is missing. Icons are already in git. */
+let sharp;
+try {
+  sharp = require("sharp");
+} catch (err) {
+  console.warn(
+    "[ios-icons] sharp unavailable — skipping icon regen (using committed AppIcon assets).",
+    err && err.message ? err.message : err
+  );
+  process.exit(0);
+}
 
 const SOURCE = path.join(__dirname, "..", "resources", "icon.png");
 const ICONSET = path.join(
