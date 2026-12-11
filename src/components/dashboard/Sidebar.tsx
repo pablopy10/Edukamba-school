@@ -29,7 +29,9 @@ import {
   Utensils,
   Shield,
   AlertTriangle,
+  Bell,
   Globe2,
+  MessageCircle,
   Target,
 } from "lucide-react";
 import { canManageSchoolComplaints } from "@/lib/schoolStaffRoles";
@@ -43,7 +45,13 @@ import { useSchoolPermissionMatrix } from "@/hooks/useSchoolPermissionMatrix";
 import type { PermissionModuleKey } from "@/lib/schoolPermissionModules";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { EdukambaWordmark } from "@/components/branding/EdukambaWordmark";
-import { isDashboardRouteBlockedOnNative, isNativeMobileApp } from "@/lib/nativeApp";
+import {
+  isDashboardRouteBlockedOnNative,
+  isNativeManagerPathAllowed,
+  isNativeMobileApp,
+  isNativeOpsManager,
+  isNativePrimaryPath,
+} from "@/lib/nativeApp";
 import { canOpenDefinicoesPage, isNavPathAllowedForRole } from "@/lib/staffNavAccess";
 import { useTranslation } from "react-i18next";
 
@@ -175,12 +183,14 @@ function SidebarNavigation({
   const isParent = role === "PARENT";
 
   const itemVisible = (item: NavItem): boolean => {
-    if (native && isDashboardRouteBlockedOnNative(item.to)) return false;
+    if (native && isDashboardRouteBlockedOnNative(item.to, role)) return false;
     if (roleLoading || role === null) return false;
+    if (native && isNativePrimaryPath(role, item.to)) return false;
     if (item.parentOnly && !isParent) return false;
     if (item.hideForParent && isParent) return false;
-    if (item.manageComplaintsOnly && !canManageSchoolComplaints(role)) return false;
-    if (!isNavPathAllowedForRole(role, item.to)) return false;
+    const nativeManagerItem = native && isNativeOpsManager(role) && isNativeManagerPathAllowed(item.to);
+    if (item.manageComplaintsOnly && !nativeManagerItem && !canManageSchoolComplaints(role)) return false;
+    if (!nativeManagerItem && !isNavPathAllowedForRole(role, item.to)) return false;
 
     if (item.anyModuleKeys?.length) {
       const anyOn = item.anyModuleKeys.some((k) => modules[k] && canReadModule(k as PermissionModuleKey));
@@ -203,7 +213,7 @@ function SidebarNavigation({
   const showDashboard = itemVisible(topItem);
 
   const visibleOther = other.filter((item) => {
-    if (native && isDashboardRouteBlockedOnNative(item.to)) return false;
+    if (native && isDashboardRouteBlockedOnNative(item.to, role)) return false;
     if (roleLoading || role === null) return false;
     if (item.to === "/perfil") return isNavPathAllowedForRole(role, "/perfil");
     if (item.to === "/definicoes") return canOpenDefinicoesPage(role);
@@ -215,7 +225,17 @@ function SidebarNavigation({
       ? [{ icon: Shield, labelKey: "nav.super_dashboard", to: "/super" }]
       : [];
 
-  const bottomNavItems = [...superAdminNav, ...visibleOther];
+  const nativeExtras: NavItem[] =
+    native && role
+      ? [
+          { icon: Bell, labelKey: "nav.notifications", to: "/notificacoes" },
+          ...(isNativePrimaryPath(role, "/chat")
+            ? []
+            : [{ icon: MessageCircle, labelKey: "nav.chat", to: "/chat" }]),
+        ]
+      : [];
+
+  const bottomNavItems = [...nativeExtras, ...superAdminNav, ...visibleOther];
 
   const handleLogout = async () => {
     onNavigate?.();

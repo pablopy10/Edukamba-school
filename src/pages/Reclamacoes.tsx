@@ -15,7 +15,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { showPageKpiCards } from "@/lib/nativeApp";
+import { isNativeMobileApp, showPageKpiCards } from "@/lib/nativeApp";
+import { NativeListRow } from "@/components/native/NativeListRow";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { canManageSchoolComplaints } from "@/lib/schoolStaffRoles";
 import { useClientPagination } from "@/hooks/useClientPagination";
@@ -61,6 +62,7 @@ const Reclamacoes = () => {
   const { t, i18n } = useTranslation("pages", { keyPrefix: "reclamacoes" });
   const [searchParams, setSearchParams] = useSearchParams();
   const locale = dateLocaleTag(i18n.language);
+  const native = isNativeMobileApp();
 
   const [rows, setRows] = useState<ComplaintRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -345,6 +347,18 @@ const Reclamacoes = () => {
             <p className="p-8 text-center text-sm text-muted-foreground">{t("empty")}</p>
           ) : (
             <>
+              {native ? (
+                <div className="flex flex-col gap-3 p-4">
+                  {paged.map((r) => (
+                    <NativeListRow
+                      key={r.id}
+                      title={r.subject}
+                      detail={`${targetName(r) ?? t("em_dash")} · ${t(`statuses.${r.status}`)}`}
+                      onClick={() => void openDetail(r)}
+                    />
+                  ))}
+                </div>
+              ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
@@ -394,6 +408,7 @@ const Reclamacoes = () => {
                   </tbody>
                 </table>
               </div>
+              )}
               <ListPaginationFooter
                 pageFrom={pageFrom}
                 pageTo={pageTo}

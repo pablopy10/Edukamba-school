@@ -1,7 +1,9 @@
 import { useOutlet, useLocation, useNavigationType } from "react-router-dom";
-import { isNativeMobileApp } from "@/lib/nativeApp";
+import { isDashboardRouteBlockedOnNative, isNativeMobileApp } from "@/lib/nativeApp";
 import { cn } from "@/lib/utils";
 import { SchoolModuleAccessGate } from "@/components/SchoolModuleAccessGate";
+import { ContinueOnComputer } from "@/components/native/ContinueOnComputer";
+import { useUserRole } from "@/hooks/useUserRole";
 
 /**
  * Na app Capacitor: animação tipo push/pop nativo (forward = entra da direita; back = da esquerda).
@@ -12,6 +14,11 @@ export function NativeOutletAnimator() {
   const location = useLocation();
   const navigationType = useNavigationType();
   const native = isNativeMobileApp();
+  const { role, loading } = useUserRole();
+
+  if (native && !loading && isDashboardRouteBlockedOnNative(location.pathname, role)) {
+    return <ContinueOnComputer pathname={location.pathname} />;
+  }
 
   if (!native) {
     return <SchoolModuleAccessGate>{outlet}</SchoolModuleAccessGate>;

@@ -14,7 +14,8 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { useStudentSelf } from "@/hooks/useStudentSelf";
 import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton";
 import { cn } from "@/lib/utils";
-import { isNativeMobileApp } from "@/lib/nativeApp";
+import { isNativeMobileApp, isNativeOpsManager } from "@/lib/nativeApp";
+import { ManagerToday } from "@/components/dashboard/ManagerToday";
 import { StudentTodayScheduleCard } from "@/components/dashboard/StudentTodayScheduleCard";
 import { useTranslation } from "react-i18next";
 import { intlLocaleTagFromLng } from "@/lib/intlLocale";
@@ -30,6 +31,7 @@ const Index = () => {
   const isStudent = role === "STUDENT";
   const isTeacher = role === "TEACHER";
   const nativeMobile = isNativeMobileApp();
+  const nativeManager = nativeMobile && isNativeOpsManager(role);
   /** Painel nativo iOS/Android: professor não vê calendário, agenda nem mensagens na direita. */
   const hideTeacherMobileRail = nativeMobile && isTeacher;
   /** Aluno na app nativa: sem calendário nem agenda na coluna direita (só na web). */
@@ -37,6 +39,7 @@ const Index = () => {
   const showDashboardAside = !hideTeacherMobileRail && !hideStudentMobileAside;
   const { studentId, loading: studentLoading } = useStudentSelf();
   if (roleLoading || (isStudent && studentLoading)) return <PageLoadingSkeleton />;
+  if (nativeManager) return <ManagerToday />;
   return (
     <>
       <div

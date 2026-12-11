@@ -18,6 +18,7 @@ import { useUserRole, type UserRole } from "@/hooks/useUserRole";
 import { useSchoolPermissionMatrix } from "@/hooks/useSchoolPermissionMatrix";
 import type { PermissionModuleKey } from "@/lib/schoolPermissionModules";
 import { isNavPathAllowedForRole } from "@/lib/staffNavAccess";
+import { isNativeManagerPathAllowed, isNativeMobileApp, isNativeOpsManager } from "@/lib/nativeApp";
 import { useTranslation } from "react-i18next";
 
 type NavItem = {
@@ -46,6 +47,19 @@ const treasurerSecretaryBottomNavItems: NavItem[] = [
     anyModuleKeys: ["cobrancas", "documentos_fiscais", "financas", "orcamentos", "propinas"],
   },
   { icon: Users, labelKey: "nav.students", to: "/alunos", moduleKey: "alunos" },
+  { icon: MessageCircle, labelKey: "nav.chat", to: "/chat" },
+];
+
+const managerNativeBottomNavItems: NavItem[] = [
+  { icon: Home, labelKey: "nav.today", to: "/dashboard" },
+  { icon: UsersRound, labelKey: "nav.attendance", to: "/presencas", moduleKey: "presencas" },
+  { icon: Users, labelKey: "nav.students", to: "/alunos", moduleKey: "alunos" },
+  {
+    icon: TrendingUp,
+    labelKey: "nav.finance_hub",
+    to: "/financeiro/cobrancas",
+    anyModuleKeys: ["cobrancas", "documentos_fiscais", "financas", "orcamentos", "propinas"],
+  },
   { icon: MessageCircle, labelKey: "nav.chat", to: "/chat" },
 ];
 
@@ -82,6 +96,7 @@ function bottomNavForRole(role: Exclude<UserRole, null>): NavItem[] {
   if (role === "PARENT") return parentBottomNavItems;
   if (role === "STUDENT") return studentBottomNavItems;
   if (role === "TEACHER") return teacherBottomNavItems;
+  if (isNativeMobileApp() && isNativeOpsManager(role)) return managerNativeBottomNavItems;
   if (role === "TREASURER" || role === "SECRETARY") return treasurerSecretaryBottomNavItems;
   return adminOpsBottomNavItems;
 }
@@ -134,7 +149,9 @@ export const MobileBottomNav = () => {
     .filter((item) => {
       if (item.moduleKey && !modules[item.moduleKey]) return false;
       if (item.anyModuleKeys && !item.anyModuleKeys.some((k) => modules[k])) return false;
-      if (!isNavPathAllowedForRole(role, item.to)) return false;
+      const nativeManagerItem =
+        isNativeMobileApp() && isNativeOpsManager(role) && isNativeManagerPathAllowed(item.to);
+      if (!nativeManagerItem && !isNavPathAllowedForRole(role, item.to)) return false;
       if (item.moduleKey && !canReadModule(item.moduleKey as PermissionModuleKey)) return false;
       if (
         item.anyModuleKeys &&

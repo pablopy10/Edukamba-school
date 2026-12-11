@@ -3,7 +3,9 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import TrialExpirado from "@/pages/TrialExpirado";
-import { isDashboardRouteBlockedOnNative } from "@/lib/nativeApp";
+import { isDashboardRouteBlockedOnNative, isNativeMobileApp } from "@/lib/nativeApp";
+import { useUserRole } from "@/hooks/useUserRole";
+import { ContinueOnComputer } from "@/components/native/ContinueOnComputer";
 import {
   clearRouteGuardCache,
   getRouteGuardSnapshot,
@@ -14,6 +16,7 @@ import { TENANT_CHANGED_EVENT } from "@/lib/tenantBroadcast";
 
 export const ProtectedRoute = () => {
   const { session, user, loading } = useAuth();
+  const { role, loading: roleLoading } = useUserRole();
   const location = useLocation();
   const [snapshot, setSnapshot] = useState<RouteGuardSnapshot | null>(() => {
     if (!user?.id) return null;
@@ -119,7 +122,7 @@ export const ProtectedRoute = () => {
     };
   }, [user?.id, loading, tenantEpoch]);
 
-  if (loading || (session && user && !snapshot)) {
+  if (loading || (session && user && !snapshot) || (isNativeMobileApp() && roleLoading)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
@@ -159,8 +162,11 @@ export const ProtectedRoute = () => {
     return <TrialExpirado schoolName={snapshot.schoolName} trialEndedAt={snapshot.trialEndsAt} />;
   }
 
-  if (isDashboardRouteBlockedOnNative(location.pathname)) {
-    return <Navigate to="/dashboard" replace />;
+  if (
+    isSuperArea &&
+    isDashboardRouteBlockedOnNative(location.pathname, role)
+  ) {
+    return <ContinueOnComputer pathname={location.pathname} />;
   }
 
   return <Outlet />;

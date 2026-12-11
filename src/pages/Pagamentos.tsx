@@ -23,7 +23,8 @@ import {
 } from "lucide-react";
 import { FinanceiroModuleChargesBanner } from "@/components/finance/FinanceiroModuleChargesBanner";
 import { canOpenFinanceiroPage } from "@/lib/staffNavAccess";
-import { showPageKpiCards } from "@/lib/nativeApp";
+import { isNativeMobileApp, showPageKpiCards } from "@/lib/nativeApp";
+import { NativeListRow } from "@/components/native/NativeListRow";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -368,6 +369,7 @@ export function PagamentosFinanceHub({
 }) {
   const { t: tPages } = useTranslation("pages");
   const { t: tCommon, i18n } = useTranslation("common");
+  const native = isNativeMobileApp();
 
   const monthNamesLong = useMemo(() => {
     const arr = tCommon("dashboard.calendar_months_long", { returnObjects: true });
@@ -507,6 +509,12 @@ export function PagamentosFinanceHub({
   const [bulkSelectedTuitionFeeIds, setBulkSelectedTuitionFeeIds] = useState<Set<string>>(() => new Set());
   const [guardianPaymentMode, setGuardianPaymentMode] = useState<GuardianPaymentMode>("proof_attachment");
   const [rejectDialog, setRejectDialog] = useState<PaymentListRow | null>(null);
+  const [nativeCharge, setNativeCharge] = useState<{
+    title: string;
+    onValidate?: () => void;
+    onReject?: () => void;
+    onView?: () => void;
+  } | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const usarAnexoEncarregado = encarregadosUsamAnexo(guardianPaymentMode);
 
@@ -4258,6 +4266,52 @@ export function PagamentosFinanceHub({
                       )
                     )}
                   </div>
+                ) : native ? (
+                  <div className="flex flex-col gap-3">
+                    {feesPage.paged.map((f) => {
+                      const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
+                      const pay = latestPaymentByFee.get(f.id);
+                      const pendingValidation = !!pay && pay.status === "pendente";
+                      const rejected = !!pay && pay.status === "rejeitado";
+                      const status = f.is_paid
+                        ? tuitionT("status_paid")
+                        : pendingValidation
+                          ? tuitionT("status_pending_validation")
+                          : rejected
+                            ? tuitionT("status_rejected")
+                            : overdue
+                              ? tuitionT("status_overdue")
+                              : tuitionT("status_pending");
+                      const month = f.month_index ? monthNamesLong[f.month_index - 1] : "";
+                      return (
+                        <NativeListRow
+                          key={f.id}
+                          title={f.student?.full_name ?? "—"}
+                          detail={[f.student?.classroom?.name, month, status, fmtAOA(Number(f.amount_due))].filter(Boolean).join(" · ")}
+                          onClick={
+                            (pendingValidation && pay && !isParent && canValidatePaymentProofs) || pay?.proof_url
+                              ? () =>
+                                  setNativeCharge({
+                                    title: f.student?.full_name ?? "—",
+                                    onValidate:
+                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
+                                        ? () => validatePayment(f, pay)
+                                        : undefined,
+                                    onReject:
+                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
+                                        ? () => {
+                                            setRejectDialog(pay);
+                                            setRejectReason("");
+                                          }
+                                        : undefined,
+                                    onView: pay?.proof_url ? () => viewProof(pay.proof_url!) : undefined,
+                                  })
+                              : undefined
+                          }
+                        />
+                      );
+                    })}
+                  </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
@@ -4638,6 +4692,51 @@ export function PagamentosFinanceHub({
                   <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
                 ) : filteredActivityFees.length === 0 ? (
                   <p className="text-center py-10 text-muted-foreground">{tuitionT("no_fees_to_show")}</p>
+                ) : native ? (
+                  <div className="flex flex-col gap-3">
+                    {actPage.paged.map((f) => {
+                      const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
+                      const pay = latestPaymentByActivityFee.get(f.id);
+                      const pendingValidation = !!pay && pay.status === "pendente";
+                      const rejected = !!pay && pay.status === "rejeitado";
+                      const status = f.is_paid
+                        ? tuitionT("status_paid")
+                        : pendingValidation
+                          ? tuitionT("status_pending_validation")
+                          : rejected
+                            ? tuitionT("status_rejected")
+                            : overdue
+                              ? tuitionT("status_overdue")
+                              : tuitionT("status_pending");
+                      return (
+                        <NativeListRow
+                          key={f.id}
+                          title={f.student?.full_name ?? "—"}
+                          detail={[f.activity?.name, status, fmtAOA(Number(f.amount_due))].filter(Boolean).join(" · ")}
+                          onClick={
+                            (pendingValidation && pay && !isParent && canValidatePaymentProofs) || pay?.proof_url
+                              ? () =>
+                                  setNativeCharge({
+                                    title: f.student?.full_name ?? "—",
+                                    onValidate:
+                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
+                                        ? () => validateActivityPayment(f, pay)
+                                        : undefined,
+                                    onReject:
+                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
+                                        ? () => {
+                                            setRejectDialog(pay);
+                                            setRejectReason("");
+                                          }
+                                        : undefined,
+                                    onView: pay?.proof_url ? () => viewProof(pay.proof_url!) : undefined,
+                                  })
+                              : undefined
+                          }
+                        />
+                      );
+                    })}
+                  </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
@@ -5006,6 +5105,51 @@ export function PagamentosFinanceHub({
                   <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
                 ) : filteredTransportFees.length === 0 ? (
                   <p className="text-center py-10 text-muted-foreground">{tuitionT("no_fees_to_show")}</p>
+                ) : native ? (
+                  <div className="flex flex-col gap-3">
+                    {trPage.paged.map((f) => {
+                      const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
+                      const pay = latestPaymentByTransportFee.get(f.id);
+                      const pendingValidation = !!pay && pay.status === "pendente";
+                      const rejected = !!pay && pay.status === "rejeitado";
+                      const status = f.is_paid
+                        ? tuitionT("status_paid")
+                        : pendingValidation
+                          ? tuitionT("status_pending_validation")
+                          : rejected
+                            ? tuitionT("status_rejected")
+                            : overdue
+                              ? tuitionT("status_overdue")
+                              : tuitionT("status_pending");
+                      return (
+                        <NativeListRow
+                          key={f.id}
+                          title={f.student?.full_name ?? "—"}
+                          detail={[f.route?.name, status, fmtAOA(Number(f.amount_due))].filter(Boolean).join(" · ")}
+                          onClick={
+                            (pendingValidation && pay && !isParent && canValidatePaymentProofs) || pay?.proof_url
+                              ? () =>
+                                  setNativeCharge({
+                                    title: f.student?.full_name ?? "—",
+                                    onValidate:
+                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
+                                        ? () => validateTransportPayment(f, pay)
+                                        : undefined,
+                                    onReject:
+                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
+                                        ? () => {
+                                            setRejectDialog(pay);
+                                            setRejectReason("");
+                                          }
+                                        : undefined,
+                                    onView: pay?.proof_url ? () => viewProof(pay.proof_url!) : undefined,
+                                  })
+                              : undefined
+                          }
+                        />
+                      );
+                    })}
+                  </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
@@ -5374,6 +5518,51 @@ export function PagamentosFinanceHub({
                   <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
                 ) : filteredMealFees.length === 0 ? (
                   <p className="text-center py-10 text-muted-foreground">{tuitionT("no_fees_to_show")}</p>
+                ) : native ? (
+                  <div className="flex flex-col gap-3">
+                    {mealPage.paged.map((f) => {
+                      const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
+                      const pay = latestPaymentByMealFee.get(f.id);
+                      const pendingValidation = !!pay && pay.status === "pendente";
+                      const rejected = !!pay && pay.status === "rejeitado";
+                      const status = f.is_paid
+                        ? tuitionT("status_paid")
+                        : pendingValidation
+                          ? tuitionT("status_pending_validation")
+                          : rejected
+                            ? tuitionT("status_rejected")
+                            : overdue
+                              ? tuitionT("status_overdue")
+                              : tuitionT("status_pending");
+                      return (
+                        <NativeListRow
+                          key={f.id}
+                          title={f.student?.full_name ?? "—"}
+                          detail={[f.meal_program?.name, status, fmtAOA(Number(f.amount_due))].filter(Boolean).join(" · ")}
+                          onClick={
+                            (pendingValidation && pay && !isParent && canValidatePaymentProofs) || pay?.proof_url
+                              ? () =>
+                                  setNativeCharge({
+                                    title: f.student?.full_name ?? "—",
+                                    onValidate:
+                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
+                                        ? () => validateMealPayment(f, pay)
+                                        : undefined,
+                                    onReject:
+                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
+                                        ? () => {
+                                            setRejectDialog(pay);
+                                            setRejectReason("");
+                                          }
+                                        : undefined,
+                                    onView: pay?.proof_url ? () => viewProof(pay.proof_url!) : undefined,
+                                  })
+                              : undefined
+                          }
+                        />
+                      );
+                    })}
+                  </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
@@ -5742,6 +5931,51 @@ export function PagamentosFinanceHub({
                   <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
                 ) : filteredEventFees.length === 0 ? (
                   <p className="text-center py-10 text-muted-foreground">{tuitionT("no_fees_to_show")}</p>
+                ) : native ? (
+                  <div className="flex flex-col gap-3">
+                    {evPage.paged.map((f) => {
+                      const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
+                      const pay = latestPaymentByEventFee.get(f.id);
+                      const pendingValidation = !!pay && pay.status === "pendente";
+                      const rejected = !!pay && pay.status === "rejeitado";
+                      const status = f.is_paid
+                        ? tuitionT("status_paid")
+                        : pendingValidation
+                          ? tuitionT("status_pending_validation")
+                          : rejected
+                            ? tuitionT("status_rejected")
+                            : overdue
+                              ? tuitionT("status_overdue")
+                              : tuitionT("status_pending");
+                      return (
+                        <NativeListRow
+                          key={f.id}
+                          title={f.student?.full_name ?? "—"}
+                          detail={[f.event?.title, status, fmtAOA(Number(f.amount_due))].filter(Boolean).join(" · ")}
+                          onClick={
+                            (pendingValidation && pay && !isParent && canValidatePaymentProofs) || pay?.proof_url
+                              ? () =>
+                                  setNativeCharge({
+                                    title: f.student?.full_name ?? "—",
+                                    onValidate:
+                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
+                                        ? () => validateEventPayment(f, pay)
+                                        : undefined,
+                                    onReject:
+                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
+                                        ? () => {
+                                            setRejectDialog(pay);
+                                            setRejectReason("");
+                                          }
+                                        : undefined,
+                                    onView: pay?.proof_url ? () => viewProof(pay.proof_url!) : undefined,
+                                  })
+                              : undefined
+                          }
+                        />
+                      );
+                    })}
+                  </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
@@ -6111,6 +6345,51 @@ export function PagamentosFinanceHub({
                   <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
                 ) : filteredEnrollmentFees.length === 0 ? (
                   <p className="text-center py-10 text-muted-foreground">Sem custos de matrícula a apresentar.</p>
+                ) : native ? (
+                  <div className="flex flex-col gap-3">
+                    {enPage.paged.map((f) => {
+                      const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
+                      const pay = latestPaymentByEnrollmentFee.get(f.id);
+                      const pendingValidation = !!pay && pay.status === "pendente";
+                      const rejected = !!pay && pay.status === "rejeitado";
+                      const status = f.is_paid
+                        ? tuitionT("status_paid")
+                        : pendingValidation
+                          ? tuitionT("status_pending_validation")
+                          : rejected
+                            ? tuitionT("status_rejected")
+                            : overdue
+                              ? tuitionT("status_overdue")
+                              : tuitionT("status_pending");
+                      return (
+                        <NativeListRow
+                          key={f.id}
+                          title={f.student?.full_name ?? "—"}
+                          detail={[f.fee_type === "RENEWAL" ? "Renovação" : "Matrícula", status, fmtAOA(Number(f.amount_due))].filter(Boolean).join(" · ")}
+                          onClick={
+                            (pendingValidation && pay && !isParent && canValidatePaymentProofs) || pay?.proof_url
+                              ? () =>
+                                  setNativeCharge({
+                                    title: f.student?.full_name ?? "—",
+                                    onValidate:
+                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
+                                        ? () => validateEnrollmentPayment(f, pay)
+                                        : undefined,
+                                    onReject:
+                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
+                                        ? () => {
+                                            setRejectDialog(pay);
+                                            setRejectReason("");
+                                          }
+                                        : undefined,
+                                    onView: pay?.proof_url ? () => viewProof(pay.proof_url!) : undefined,
+                                  })
+                              : undefined
+                          }
+                        />
+                      );
+                    })}
+                  </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
@@ -6793,6 +7072,30 @@ export function PagamentosFinanceHub({
       </>
       )}
 
+      <Dialog open={!!nativeCharge} onOpenChange={(o) => { if (!o) setNativeCharge(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{nativeCharge?.title}</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-2">
+            {nativeCharge?.onValidate && (
+              <Button type="button" onClick={() => { nativeCharge.onValidate?.(); setNativeCharge(null); }}>
+                {tuitionT("validate")}
+              </Button>
+            )}
+            {nativeCharge?.onView && (
+              <Button type="button" variant="outline" onClick={() => { nativeCharge.onView?.(); setNativeCharge(null); }}>
+                {tuitionT("view_proof")}
+              </Button>
+            )}
+            {nativeCharge?.onReject && (
+              <Button type="button" variant="outline" className="text-destructive" onClick={() => { nativeCharge.onReject?.(); setNativeCharge(null); }}>
+                {tuitionT("reject")}
+              </Button>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
       <Dialog open={!!rejectDialog} onOpenChange={(o) => { if (!o) { setRejectDialog(null); setRejectReason(""); } }}>
         <DialogContent>
           <DialogHeader>

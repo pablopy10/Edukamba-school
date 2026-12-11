@@ -15,6 +15,8 @@ import {
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
+import { NativeListRow } from "@/components/native/NativeListRow";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { showPageKpiCards, isNativeMobileApp, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
@@ -86,6 +88,7 @@ const Pedidos = () => {
   const [dateFrom, setDateFrom] = useState<string>("");
   const [dateTo, setDateTo] = useState<string>("");
   const [search, setSearch] = useState("");
+  const [opened, setOpened] = useState<Row | null>(null);
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Row | null>(null);
@@ -310,118 +313,17 @@ const Pedidos = () => {
                 {loading && (
                   <p className="py-12 text-center text-sm text-muted-foreground">{t("loading")}</p>
                 )}
-                {!loading && paged.map((r, idx) => {
-                  const meta = reasonMeta[(r.reason as Reason) ?? "outro"];
-                  const Icon = meta.icon;
+                {!loading && paged.map((r) => {
                   const status = (r.status as StatusDB) ?? "PENDING";
                   const name = r.profile?.full_name ?? t("em_dash");
-                  const isOwner = r.requester_id === userId;
-                  const canEditRow = isAdmin || (isOwner && status === "PENDING");
-                  const canDeleteRow = isAdmin || (isOwner && status === "PENDING");
-                  const showInlineOwnerActions =
-                    native && r.requester_id === userId && canEditRow && canDeleteRow;
+                  const reason = (r.reason as Reason) ?? "outro";
                   return (
-                    <div key={r.id} className="rounded-xl border border-border bg-background p-4 shadow-soft">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold", avatarColors[idx % avatarColors.length])}>
-                            {initials(name)}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="font-semibold text-foreground">{name}</p>
-                            <p className="text-xs text-muted-foreground">{profileRoleLabel(r.profile?.role)}</p>
-                          </div>
-                        </div>
-                        <span className={cn("shrink-0 rounded-full px-3 py-1 text-xs font-semibold", statusMeta[status].color)}>
-                          {t(`statuses.${status}`)}
-                        </span>
-                      </div>
-                      <div className="mt-3 flex flex-wrap items-center gap-2">
-                        <span className={cn("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium", meta.color)}>
-                          <Icon className="h-3 w-3" />{t(`reasons.${(r.reason as Reason) ?? "outro"}`)}
-                        </span>
-                      </div>
-                      <div className="mt-3 flex flex-col gap-1 text-sm">
-                        <span className="inline-flex items-center gap-1 font-medium text-foreground">
-                          <CalendarDays className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                          {formatDateLong(r.start_date)} – {formatDateLong(r.end_date)}
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          {(() => {
-                            const n = daysBetween(r.start_date, r.end_date);
-                            return t(n === 1 ? "days_one" : "days_other", { count: n });
-                          })()}
-                        </span>
-                      </div>
-                      {r.description ? (
-                        <p className="mt-3 text-sm text-muted-foreground">{r.description}</p>
-                      ) : null}
-                      <div className="mt-4 flex flex-wrap items-center gap-2">
-                        {isAdmin && status === "PENDING" && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => updateStatus(r.id, "APPROVED")}
-                              className="inline-flex h-9 items-center gap-1 rounded-full bg-pastel-green px-3 text-xs font-semibold text-pastel-green-foreground transition-opacity hover:opacity-90"
-                            ><Check className="h-3.5 w-3.5" />{t("approve")}</button>
-                            <button
-                              type="button"
-                              onClick={() => updateStatus(r.id, "REJECTED")}
-                              className="inline-flex h-9 items-center gap-1 rounded-full bg-pastel-pink px-3 text-xs font-semibold text-pastel-pink-foreground transition-opacity hover:opacity-90"
-                            ><X className="h-3.5 w-3.5" />{t("reject")}</button>
-                          </>
-                        )}
-                        {showInlineOwnerActions && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditing(r);
-                                setDialogOpen(true);
-                              }}
-                              className="inline-flex h-9 items-center gap-1 rounded-full bg-muted px-3 text-xs font-semibold text-foreground transition-opacity hover:bg-accent"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                              {t("edit")}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDelete(r)}
-                              className="inline-flex h-9 items-center gap-1 rounded-full bg-destructive/15 px-3 text-xs font-semibold text-destructive transition-opacity hover:bg-destructive/25"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              {t("remove")}
-                            </button>
-                          </>
-                        )}
-                        {(canEditRow || canDeleteRow) && !showInlineOwnerActions && (
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <button type="button" className="inline-flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-                                <MoreHorizontal className="h-4 w-4" />
-                              </button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              {canEditRow && (
-                                <DropdownMenuItem onClick={() => { setEditing(r); setDialogOpen(true); }}>
-                                  <Pencil className="mr-2 h-4 w-4" />{t("edit")}
-                                </DropdownMenuItem>
-                              )}
-                              {isAdmin && status !== "PENDING" && (
-                                <DropdownMenuItem onClick={() => updateStatus(r.id, "PENDING")}>
-                                  <Clock className="mr-2 h-4 w-4" />{t("mark_pending")}
-                                </DropdownMenuItem>
-                              )}
-                              {canDeleteRow && (
-                                <DropdownMenuItem className="text-destructive" onClick={() => setConfirmDelete(r)}>
-                                  <Trash2 className="mr-2 h-4 w-4" />{t("remove")}
-                                </DropdownMenuItem>
-                              )}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        )}
-                      </div>
-                    </div>
+                    <NativeListRow
+                      key={r.id}
+                      title={name}
+                      detail={`${t(`reasons.${reason}`)} · ${formatDateLong(r.start_date)} – ${formatDateLong(r.end_date)} · ${t(`statuses.${status}`)}`}
+                      onClick={() => setOpened(r)}
+                    />
                   );
                 })}
                 {!loading && filtered.length === 0 && (
@@ -584,6 +486,55 @@ const Pedidos = () => {
         initial={editing}
       />
 
+      <Dialog open={!!opened} onOpenChange={(o) => !o && setOpened(null)}>
+        <DialogContent className="max-w-md">
+          {opened && (() => {
+            const status = (opened.status as StatusDB) ?? "PENDING";
+            const isOwner = opened.requester_id === userId;
+            const canEditRow = isAdmin || (isOwner && status === "PENDING");
+            const canDeleteRow = isAdmin || (isOwner && status === "PENDING");
+            const name = opened.profile?.full_name ?? t("em_dash");
+            return (
+              <>
+                <DialogHeader>
+                  <DialogTitle>{name}</DialogTitle>
+                </DialogHeader>
+                <p className="text-sm text-muted-foreground">
+                  {t(`reasons.${(opened.reason as Reason) ?? "outro"}`)} · {formatDateLong(opened.start_date)} – {formatDateLong(opened.end_date)}
+                </p>
+                {opened.description ? <p className="text-sm text-foreground">{opened.description}</p> : null}
+                <div className="flex flex-col gap-2">
+                  {isAdmin && status === "PENDING" && (
+                    <>
+                      <Button type="button" className="bg-pastel-green text-pastel-green-foreground hover:bg-pastel-green/80" onClick={() => { updateStatus(opened.id, "APPROVED"); setOpened(null); }}>
+                        <Check className="h-4 w-4" />{t("approve")}
+                      </Button>
+                      <Button type="button" variant="outline" className="text-destructive" onClick={() => { updateStatus(opened.id, "REJECTED"); setOpened(null); }}>
+                        <X className="h-4 w-4" />{t("reject")}
+                      </Button>
+                    </>
+                  )}
+                  {canEditRow && (
+                    <Button type="button" variant="outline" onClick={() => { setEditing(opened); setDialogOpen(true); setOpened(null); }}>
+                      <Pencil className="h-4 w-4" />{t("edit")}
+                    </Button>
+                  )}
+                  {isAdmin && status !== "PENDING" && (
+                    <Button type="button" variant="outline" onClick={() => { updateStatus(opened.id, "PENDING"); setOpened(null); }}>
+                      <Clock className="h-4 w-4" />{t("mark_pending")}
+                    </Button>
+                  )}
+                  {canDeleteRow && (
+                    <Button type="button" variant="outline" className="text-destructive" onClick={() => { setConfirmDelete(opened); setOpened(null); }}>
+                      <Trash2 className="h-4 w-4" />{t("remove")}
+                    </Button>
+                  )}
+                </div>
+              </>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
       <AlertDialog open={!!confirmDelete} onOpenChange={(o) => !o && setConfirmDelete(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>

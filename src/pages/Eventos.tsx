@@ -28,6 +28,7 @@ import { EventFormDialog, type EventRow } from "@/components/eventos/EventFormDi
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
 import { showPageKpiCards, isNativeMobileApp, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
+import { NativeListRow } from "@/components/native/NativeListRow";
 import {
   isSchoolManagementOrTeacher,
   isSchoolManagementRole,
@@ -1342,41 +1343,13 @@ const CalendarView = ({
         <div className="flex flex-col gap-3">
           {selectedEvents.map((e) => {
             const meta = typeMeta[e.type as EventType] ?? typeMeta.academico;
-            const Icon = meta.icon;
             return (
-              <div key={e.id} className="rounded-xl border border-border bg-background p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className={cn("flex h-8 w-8 items-center justify-center rounded-full", meta.color)}>
-                      <Icon className="h-4 w-4" strokeWidth={2} />
-                    </span>
-                    <div>
-                      <p className="text-sm font-bold text-foreground">{e.title}</p>
-                      {e.organizer && <p className="text-xs text-muted-foreground">{e.organizer}</p>}
-                    </div>
-                  </div>
-                  <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-semibold", meta.color)}>
-                    {meta.label}
-                  </span>
-                </div>
-                <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                  {(e.start_time || e.end_time) && (
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3 w-3" strokeWidth={1.75} />
-                      {formatTime(e.start_time)}{e.end_time ? ` – ${formatTime(e.end_time)}` : ""}
-                    </span>
-                  )}
-                  {e.location && (
-                    <span className="inline-flex items-center gap-1">
-                      <MapPin className="h-3 w-3" strokeWidth={1.75} />
-                      {e.location}
-                    </span>
-                  )}
-                </div>
-                <p className="mt-2 text-[11px] text-muted-foreground">
-                  {t("audience_prefix")}{" "}
-                  <span className="font-medium text-foreground">{formatEventAudienceSummary(e.audience, audienceRoomNames)}</span>
-                </p>
+              <div key={e.id} className="flex flex-col gap-2">
+                <NativeListRow
+                  title={e.title}
+                  detail={[meta.label, e.location, formatTime(e.start_time)].filter(Boolean).join(" · ")}
+                  onClick={canMutateEvent(e) ? () => onEdit(e) : undefined}
+                />
                 {parentPresence && (
                   <EventParentPresence event={e} layout="card" bundle={parentPresence} />
                 )}
@@ -1400,20 +1373,13 @@ const CalendarView = ({
                   />
                 )}
                 {canMutateEvent(e) && (
-                  <div className="mt-3 flex gap-2">
-                    <button
-                      onClick={() => onEdit(e)}
-                      className="inline-flex h-7 items-center gap-1 rounded-full bg-muted px-3 text-[11px] font-medium text-foreground hover:bg-accent"
-                    >
-                      <Pencil className="h-3 w-3" /> {t("edit")}
-                    </button>
-                    <button
-                      onClick={() => onDelete(e.id)}
-                      className="inline-flex h-7 items-center gap-1 rounded-full bg-destructive/10 px-3 text-[11px] font-medium text-destructive hover:bg-destructive/20"
-                    >
-                      <Trash2 className="h-3 w-3" /> {t("remove")}
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onDelete(e.id)}
+                    className="self-start px-4 text-xs font-semibold text-destructive"
+                  >
+                    {t("remove")}
+                  </button>
                 )}
               </div>
             );

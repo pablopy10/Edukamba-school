@@ -1,4 +1,6 @@
 import { NavLink } from "react-router-dom";
+import { useUserRole } from "@/hooks/useUserRole";
+import { isNativeManagerPathAllowed, isNativeMobileApp, isNativeOpsManager } from "@/lib/nativeApp";
 import { FileText, TrendingUp, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useModules } from "@/context/ModulesContext";
@@ -42,12 +44,15 @@ const LINKS: {
 export function FinanceiroSubnav() {
   const { modules } = useModules();
   const { canReadModule } = useSchoolPermissionMatrix();
+  const { role, loading: roleLoading } = useUserRole();
+  const nativeDesk = isNativeMobileApp() && (roleLoading || isNativeOpsManager(role));
 
-  const visible = LINKS.filter((link) =>
-    link.moduleKeys.some((k) => modules[k] && canReadModule(k as PermissionModuleKey)),
-  );
+  const visible = LINKS.filter((link) => {
+    if (nativeDesk && !isNativeManagerPathAllowed(link.to)) return false;
+    return link.moduleKeys.some((k) => modules[k] && canReadModule(k as PermissionModuleKey));
+  });
 
-  if (visible.length === 0) return null;
+  if (visible.length === 0 || (nativeDesk && visible.length === 1)) return null;
 
   return (
     <nav className="flex flex-wrap gap-2" aria-label="Navegação do hub Financeiro">

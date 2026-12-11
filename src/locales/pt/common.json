@@ -15,6 +15,7 @@
     "session_ended": "Sessão terminada",
     "dashboard": "Painel de controlo",
     "dashboard_short": "Painel",
+    "today": "Hoje",
     "teachers": "Professores",
     "students": "Alunos",
     "enrollments": "Matrículas",
@@ -47,6 +48,7 @@
     "settings": "Definições",
     "modules": "Módulos",
     "chat": "Mensagens",
+    "notifications": "Notificações",
     "super_dashboard": "Dashboard de gestão"
   },
   "auth": {
@@ -159,8 +161,27 @@
     "trial_days_one": "{{count}} dia de trial",
     "trial_days_other": "{{count}} dias de trial"
   },
+  "nativeDesktop": {
+    "title": "Continua no computador",
+    "body": "Configuração, estrutura da escola e contabilidade fazem-se no site. A app fica para o que se resolve hoje.",
+    "open": "Abrir no computador",
+    "back": "Voltar a Hoje"
+  },
   "dashboard": {
     "sr_title": "Painel Edukamba",
+    "today": {
+      "title": "Hoje",
+      "attendance": "Presenças por fechar",
+      "attendance_clear": "Sem aulas por fechar",
+      "proofs": "Comprovativos por validar",
+      "proofs_clear": "Sem comprovativos à espera",
+      "requests": "Pedidos por decidir",
+      "requests_clear": "Sem pedidos pendentes",
+      "complaints": "Reclamações em aberto",
+      "complaints_clear": "Sem reclamações em aberto",
+      "agenda": "Agenda",
+      "pending": "{{count}} por tratar"
+    },
     "stats": {
       "students": "Alunos",
       "teachers": "Professores",

@@ -15,6 +15,7 @@
     "session_ended": "Session fermée",
     "dashboard": "Tableau de bord",
     "dashboard_short": "Accueil",
+    "today": "Aujourd'hui",
     "teachers": "Enseignants",
     "students": "Élèves",
     "enrollments": "Inscriptions",
@@ -47,6 +48,7 @@
     "settings": "Paramètres",
     "modules": "Modules",
     "chat": "Messages",
+    "notifications": "Notifications",
     "super_dashboard": "Administration plateforme"
   },
   "auth": {
@@ -159,8 +161,27 @@
     "trial_days_one": "{{count}} jour d’essai restant",
     "trial_days_other": "{{count}} jours d’essai restants"
   },
+  "nativeDesktop": {
+    "title": "Continuez sur l’ordinateur",
+    "body": "La configuration, la structure de l’école et la comptabilité restent sur le site. L’app sert à ce qui se règle aujourd’hui.",
+    "open": "Ouvrir sur l’ordinateur",
+    "back": "Retour à Aujourd’hui"
+  },
   "dashboard": {
     "sr_title": "Tableau de bord Edukamba",
+    "today": {
+      "title": "Aujourd’hui",
+      "attendance": "Présences à clôturer",
+      "attendance_clear": "Aucun cours à clôturer",
+      "proofs": "Justificatifs à valider",
+      "proofs_clear": "Aucun justificatif en attente",
+      "requests": "Demandes à trancher",
+      "requests_clear": "Aucune demande en attente",
+      "complaints": "Réclamations ouvertes",
+      "complaints_clear": "Aucune réclamation ouverte",
+      "agenda": "Agenda",
+      "pending": "{{count}} à traiter"
+    },
     "stats": {
       "students": "Élèves",
       "teachers": "Enseignants",

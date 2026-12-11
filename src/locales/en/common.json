@@ -15,6 +15,7 @@
     "session_ended": "Signed out",
     "dashboard": "Dashboard",
     "dashboard_short": "Home",
+    "today": "Today",
     "teachers": "Teachers",
     "students": "Students",
     "enrollments": "Enrolments",
@@ -47,6 +48,7 @@
     "settings": "Settings",
     "modules": "Modules",
     "chat": "Messages",
+    "notifications": "Notifications",
     "super_dashboard": "Platform admin"
   },
   "auth": {
@@ -159,8 +161,27 @@
     "trial_days_one": "{{count}} day left in trial",
     "trial_days_other": "{{count}} days left in trial"
   },
+  "nativeDesktop": {
+    "title": "Continue on a computer",
+    "body": "Setup, school structure and accounting stay on the website. The app is for what you can finish today.",
+    "open": "Open on a computer",
+    "back": "Back to Today"
+  },
   "dashboard": {
     "sr_title": "Edukamba dashboard",
+    "today": {
+      "title": "Today",
+      "attendance": "Attendance still open",
+      "attendance_clear": "No classes left to close",
+      "proofs": "Receipts to check",
+      "proofs_clear": "No receipts waiting",
+      "requests": "Requests to decide",
+      "requests_clear": "No pending requests",
+      "complaints": "Open complaints",
+      "complaints_clear": "No open complaints",
+      "agenda": "Agenda",
+      "pending": "{{count}} to handle"
+    },
     "stats": {
       "students": "Students",
       "teachers": "Teachers",
