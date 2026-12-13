@@ -1,7 +1,7 @@
 import { NavLink } from "react-router-dom";
 import { useUserRole } from "@/hooks/useUserRole";
 import { isNativeManagerPathAllowed, isNativeMobileApp, isNativeOpsManager } from "@/lib/nativeApp";
-import { FileText, TrendingUp, Wallet } from "lucide-react";
+import { FileText, TrendingUp, Wallet, ShoppingCart, Landmark, PenLine } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useModules } from "@/context/ModulesContext";
 import { useSchoolPermissionMatrix } from "@/hooks/useSchoolPermissionMatrix";
@@ -26,6 +26,24 @@ const LINKS: {
     label: "Documentos fiscais",
     icon: FileText,
     moduleKeys: ["documentos_fiscais"],
+  },
+  {
+    to: "/financeiro/faturas",
+    label: "Faturas",
+    icon: PenLine,
+    moduleKeys: ["documentos_fiscais", "cobrancas"],
+  },
+  {
+    to: "/financeiro/pos",
+    label: "Balcão POS",
+    icon: ShoppingCart,
+    moduleKeys: ["documentos_fiscais", "cobrancas", "propinas"],
+  },
+  {
+    to: "/financeiro/tesouraria",
+    label: "Tesouraria",
+    icon: Landmark,
+    moduleKeys: ["documentos_fiscais", "financas", "cobrancas"],
   },
   {
     to: "/financas",

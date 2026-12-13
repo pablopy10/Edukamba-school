@@ -826,6 +826,8 @@ export function buildInvoicePdf(opts: FiscalInvoicePdfInput): jsPDF {
       ? "NOTA DE DÉBITO"
       : docTypeUpper === "RC"
       ? "RECIBO"
+      : docTypeUpper === "RE"
+      ? "ESTORNO (RE)"
       : "FATURA / RECIBO";
 
   doc.setFont("helvetica", "bold");

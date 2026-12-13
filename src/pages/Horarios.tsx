@@ -16,6 +16,10 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScheduleFormDialog, type ScheduleRecord } from "@/components/horarios/ScheduleFormDialog";
 import { TimeSlotsDialog } from "@/components/horarios/TimeSlotsDialog";
+import { SchoolRoomsPanel } from "@/components/horarios/SchoolRoomsPanel";
+import { TeacherAvailabilityPanel } from "@/components/horarios/TeacherAvailabilityPanel";
+import { GenerateTimetablePanel } from "@/components/horarios/GenerateTimetablePanel";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -779,6 +783,29 @@ const Horarios = () => {
           </div>
           )}
         </div>
+
+        {!isParent && !isStudent && isAdmin && (
+          <Tabs defaultValue="gerar" className="w-full">
+            <TabsList>
+              <TabsTrigger value="gerar">Gerador</TabsTrigger>
+              <TabsTrigger value="salas">Salas / Labs</TabsTrigger>
+              <TabsTrigger value="disp">Disponibilidade</TabsTrigger>
+            </TabsList>
+            <TabsContent value="gerar" className="mt-4">
+              <GenerateTimetablePanel
+                schoolId={schoolId}
+                classrooms={classrooms}
+                onGenerated={refetchHorarios}
+              />
+            </TabsContent>
+            <TabsContent value="salas" className="mt-4">
+              <SchoolRoomsPanel schoolId={schoolId} />
+            </TabsContent>
+            <TabsContent value="disp" className="mt-4">
+              <TeacherAvailabilityPanel schoolId={schoolId} />
+            </TabsContent>
+          </Tabs>
+        )}
 
         {/* Filters */}
         {!isParent && (

@@ -19,7 +19,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import {
   Loader2, Plus, Pencil, Trash2, PlayCircle, Bell, Search, CheckCircle2, XCircle, Eye, FileText, Upload, Bus,
-  GraduationCap, FileDown, Utensils, CalendarDays, MoreVertical, Ban, Receipt, ExternalLink,
+  GraduationCap, FileDown, Utensils, CalendarDays, MoreVertical, Ban, Receipt, ExternalLink, Wallet,
 } from "lucide-react";
 import { FinanceiroModuleChargesBanner } from "@/components/finance/FinanceiroModuleChargesBanner";
 import { canOpenFinanceiroPage } from "@/lib/staffNavAccess";
@@ -60,6 +60,10 @@ import { sendNotificationWithPush } from "@/lib/notifications/sendNotificationWi
 import { chargePortalAbsoluteUrl } from "@/lib/chargePortalLinks";
 import { downloadFiscalInvoicePdfById, openFiscalInvoicePdfInNewTab } from "@/lib/fiscal/downloadFiscalInvoicePdf";
 import { invokeCancelFiscalInvoice } from "@/lib/fiscal/invokeCancelFiscalInvoice";
+import { invokeEstornoRE } from "@/lib/fiscal/invokeEstornoRE";
+import { suggestDocTypeForPayment } from "@/lib/fiscal/fiscalGuards";
+import { payLegacyFeeViaLedger } from "@/lib/fiscal/payLegacyFeeViaLedger";
+import { downloadFiscalInvoicePdfById } from "@/lib/fiscal/downloadFiscalInvoicePdf";
 import { invokeCreditNote } from "@/lib/fiscal/invokeCreditNote";
 import { downloadCreditNotePdfById } from "@/lib/fiscal/downloadCreditNotePdf";
 import { CreditNoteBadge, CreditNoteAmountDisplay } from "@/components/fiscal/CreditNoteBadge";
@@ -150,6 +154,8 @@ type FeeListRow = {
   month_index: number | null;
   student_id: string | null;
   academic_year_id: string | null;
+  late_fee_amount?: number | null;
+  interest_amount?: number | null;
   student?: {
     id: string;
     full_name: string;
@@ -158,6 +164,10 @@ type FeeListRow = {
     classroom?: { id: string; name: string } | null;
   } | null;
 };
+
+function feeTotalDue(fee: { amount_due: number; late_fee_amount?: number | null; interest_amount?: number | null }) {
+  return (Number(fee.amount_due) || 0) + (Number(fee.late_fee_amount) || 0) + (Number(fee.interest_amount) || 0);
+}
 
 /** Alunos abrangidos por esta regra no ano lectivo seleccionado (pré-visualização; a RPC valida prioridade entre regras). */
 function studentsMatchingFeeRule(
@@ -451,7 +461,14 @@ export function PagamentosFinanceHub({
       tPages(`pagamentos.fiscal_invoice.${key}`, options ?? ({} as Record<string, unknown>)),
     [tPages],
   );
-  const { isParent, childIds, classroomIds: parentClassroomIds, loading: parentLoading } = useParentChildren();
+  const {
+    isParent,
+    childIds,
+    allChildIds,
+    children: parentChildren,
+    classroomIds: parentClassroomIds,
+    loading: parentLoading,
+  } = useParentChildren();
   const { selectedYearId: globalAcademicYearId } = useAcademicYear();
   const [searchParams] = useSearchParams();
   const [tuitionTab, setTuitionTab] = useState<"fees" | "rules">("fees");
@@ -638,6 +655,15 @@ export function PagamentosFinanceHub({
   const [recordNotes, setRecordNotes] = useState("");
   const [recordUploading, setRecordUploading] = useState(false);
 
+  /** Encarregado: pagar todas as propinas pendentes de todos os filhos numa só operação. */
+  const [familyPayAllOpen, setFamilyPayAllOpen] = useState(false);
+  const [familyPayAllFees, setFamilyPayAllFees] = useState<FeeListRow[]>([]);
+  const [familyPayAllLoading, setFamilyPayAllLoading] = useState(false);
+  const [familyPayAllFile, setFamilyPayAllFile] = useState<File | null>(null);
+  const [familyPayAllMethod, setFamilyPayAllMethod] = useState("transferencia");
+  const [familyPayAllNotes, setFamilyPayAllNotes] = useState("");
+  const [familyPayAllUploading, setFamilyPayAllUploading] = useState(false);
+
   // Status change dialog
   const [statusChangeDialog, setStatusChangeDialog] = useState<
     | { kind: "fee"; fee: FeeListRow; payment: PaymentListRow | null }
@@ -803,7 +829,7 @@ export function PagamentosFinanceHub({
   const openRecordForFee = (fee: FeeListRow) => {
     setRecordDialog({ kind: "fee", fee });
     setRecordFile(null);
-    setRecordAmount(String(fee.amount_due));
+    setRecordAmount(String(feeTotalDue(fee)));
     setRecordMethod("transferencia");
     setRecordNotes("");
   };
@@ -841,6 +867,100 @@ export function PagamentosFinanceHub({
     setRecordAmount(String(fee.amount_due));
     setRecordMethod("transferencia");
     setRecordNotes("");
+  };
+
+  const openFamilyPayAll = async () => {
+    if (!isParent || allChildIds.length === 0) return;
+    setFamilyPayAllOpen(true);
+    setFamilyPayAllFile(null);
+    setFamilyPayAllMethod("transferencia");
+    setFamilyPayAllNotes("");
+    setFamilyPayAllLoading(true);
+    const { data, error } = await supabase
+      .from("student_fees")
+      .select(
+        "id, amount_due, due_date, is_paid, month_index, student_id, academic_year_id, late_fee_amount, interest_amount, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name))",
+      )
+      .in("student_id", allChildIds)
+      .eq("is_paid", false)
+      .order("due_date", { ascending: true });
+    setFamilyPayAllLoading(false);
+    if (error) {
+      toast({ title: "Erro a carregar pendentes", description: error.message, variant: "destructive" });
+      setFamilyPayAllFees([]);
+      return;
+    }
+    setFamilyPayAllFees((data as unknown as FeeListRow[]) ?? []);
+  };
+
+  const submitFamilyPayAll = async () => {
+    if (!schoolId || familyPayAllFees.length === 0) return;
+    if (usarAnexoEncarregado && !familyPayAllFile) {
+      toast({ title: "Selecione um ficheiro", description: "É necessário anexar o comprovativo.", variant: "destructive" });
+      return;
+    }
+    const { data: userRes } = await supabase.auth.getUser();
+    const userId = userRes.user?.id;
+    if (!userId) {
+      toast({ title: "Sessão expirada", variant: "destructive" });
+      return;
+    }
+    setFamilyPayAllUploading(true);
+    let proofPath: string | null = null;
+    if (familyPayAllFile) {
+      try {
+        proofPath = await uploadFileToR2(familyPayAllFile, { prefix: "payment-proofs" });
+      } catch (e) {
+        setFamilyPayAllUploading(false);
+        const msg = e instanceof R2UploadError ? e.message : e instanceof Error ? e.message : "Upload failed";
+        toast({ title: "Erro a enviar ficheiro", description: msg, variant: "destructive" });
+        return;
+      }
+    }
+    const paymentMethodUpper =
+      familyPayAllMethod === "multicaixa"
+        ? "MULTICAIXA_EXPRESS"
+        : familyPayAllMethod === "numerario"
+          ? "NUMERARIO"
+          : "TRANSFERENCIA";
+    const noteBase = familyPayAllNotes?.trim()
+      ? familyPayAllNotes.trim()
+      : `Pagamento família (${familyPayAllFees.length} cobranças)`;
+    let ok = 0;
+    let fail = 0;
+    for (const fee of familyPayAllFees) {
+      const amount = Number(fee.amount_due) || 0;
+      const parentId = fee.student?.parent_id ?? userId;
+      const { error: insErr } = await supabase.from("payments").insert({
+        amount,
+        amount_paid: amount,
+        student_id: fee.student_id,
+        payer_id: parentId,
+        payment_method: paymentMethodUpper,
+        method: familyPayAllMethod,
+        proof_url: proofPath,
+        status: "pendente",
+        submitted_by: userId,
+        school_id: schoolId,
+        notes: noteBase,
+        student_fee_id: fee.id,
+        activity_fee_id: null,
+        transport_fee_id: null,
+        meal_fee_id: null,
+        event_fee_id: null,
+        enrollment_fee_id: null,
+      });
+      if (insErr) fail += 1;
+      else ok += 1;
+    }
+    setFamilyPayAllUploading(false);
+    setFamilyPayAllOpen(false);
+    toast({
+      title: ok > 0 ? "Comprovativos enviados para validação" : "Falha ao submeter",
+      description: fail > 0 ? `${ok} ok, ${fail} com erro.` : `${ok} cobrança(s) de ${parentChildren.length} filho(s).`,
+      variant: fail > 0 && ok === 0 ? "destructive" : undefined,
+    });
+    await fetchAll();
   };
 
   const submitStaffPayment = async () => {
@@ -1182,7 +1302,7 @@ export function PagamentosFinanceHub({
         ] = await Promise.all([
           supabase
             .from("student_fees")
-            .select("id, amount_due, due_date, is_paid, month_index, student_id, academic_year_id, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name))")
+            .select("id, amount_due, due_date, is_paid, month_index, student_id, academic_year_id, late_fee_amount, interest_amount, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name))")
             .in("student_id", scopedStudentIds)
             .order("due_date", { ascending: true }),
           supabase.from("activity_fees").select(actSelect).eq("school_id", sId).order("due_date", { ascending: true }),
@@ -1247,7 +1367,7 @@ export function PagamentosFinanceHub({
       } else if (tuitionOnly) {
         const { data: feesData } = await supabase
           .from("student_fees")
-          .select("id, amount_due, due_date, is_paid, month_index, student_id, academic_year_id, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name))")
+          .select("id, amount_due, due_date, is_paid, month_index, student_id, academic_year_id, late_fee_amount, interest_amount, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name))")
           .in("student_id", scopedStudentIds)
           .order("due_date", { ascending: true });
         setAllFees((feesData ?? []) as unknown as FeeListRow[]);
@@ -1918,10 +2038,11 @@ export function PagamentosFinanceHub({
     const now = Date.now();
     let paid = 0, pending = 0, overdue = 0;
     allFees.forEach((f) => {
-      if (f.is_paid) paid += Number(f.amount_due);
+      const due = feeTotalDue(f);
+      if (f.is_paid) paid += due;
       else {
-        pending += Number(f.amount_due);
-        if (new Date(f.due_date).getTime() < now) overdue += Number(f.amount_due);
+        pending += due;
+        if (new Date(f.due_date).getTime() < now) overdue += due;
       }
     });
     return { paid, pending, overdue };
@@ -3570,6 +3691,26 @@ export function PagamentosFinanceHub({
     }
     setCancellingInvoiceId(cancelInvoiceDialog.invoiceId);
     const fx = await invokeCancelFiscalInvoice(cancelInvoiceDialog.invoiceId, reasonText);
+    if (!fx.ok && fx.requireNcOrRe) {
+      const re = await invokeEstornoRE(cancelInvoiceDialog.invoiceId, reasonText);
+      setCancellingInvoiceId(null);
+      if (!re.ok) {
+        toast({
+          title: fiscalT("cancel_error_title"),
+          description: fx.message ?? re.message ?? fiscalT("cancel_error_generic"),
+          variant: "destructive",
+        });
+        return;
+      }
+      toast({
+        title: "Estorno RE emitido",
+        description: re.document_number || "Documento comunicado à AGT — emitido RE em vez de anulação directa.",
+      });
+      setCancelInvoiceDialog(null);
+      setCancelReasonOther("");
+      setCancelReasonCode("data_error_nif");
+      return;
+    }
     setCancellingInvoiceId(null);
     if (!fx.ok) {
       toast({
@@ -3693,27 +3834,46 @@ export function PagamentosFinanceHub({
       let invId: string | null = null;
       let docNum: string | null = null;
 
+      // Travas FT/FR/RC: se já existir FT aberta, sugere RC e bloqueia FR/FT duplicada
+      const suggestion = await suggestDocTypeForPayment({
+        paymentId: payId,
+        isImmediateSettlement: true,
+      });
+      if (suggestion.blocked) {
+        throw new Error(suggestion.reason || suggestion.hint);
+      }
+      const emitDocType = suggestion.docType === "RC" ? "RC" : suggestion.docType === "FR" ? "FR" : "FT";
+
       // 1. Edge Function RSA-SHA1 + RPC atómica (assinatura AGT real)
-      const signed = await invokeIssueFiscalDocumentForPayment(payId, { doc_type: "FT" });
+      const signed = await invokeIssueFiscalDocumentForPayment(payId, { doc_type: emitDocType });
       if (signed.ok && signed.invoice_id) {
         invId = signed.invoice_id;
-        docNum = signed.document_number ?? "FT";
+        docNum = signed.document_number ?? emitDocType;
       }
 
       // 2. Fallback: emissão directa no cliente (também assina RSA-SHA1).
       // Não usar validate_and_invoice_payment — gera hash falso e descrição "Propina" para matrículas.
       if (!invId) {
-        const fallbackRes = await emitFiscalInvoiceDirect(payId);
-        if (fallbackRes.ok && fallbackRes.invoice_id) {
-          invId = fallbackRes.invoice_id;
-          docNum = fallbackRes.document_number ?? "FT";
+        if (emitDocType === "FR" || emitDocType === "FT") {
+          const fallbackRes = await emitFiscalInvoiceDirect(payId);
+          if (fallbackRes.ok && fallbackRes.invoice_id) {
+            invId = fallbackRes.invoice_id;
+            docNum = fallbackRes.document_number ?? emitDocType;
+          } else {
+            throw new Error(
+              signed.error ||
+                fallbackRes.message ||
+                "Não foi possível emitir a fatura fiscal.",
+            );
+          }
         } else {
-          throw new Error(
-            signed.error ||
-              fallbackRes.message ||
-              "Não foi possível emitir a fatura fiscal.",
-          );
+          throw new Error(signed.error || suggestion.hint || "Não foi possível emitir o documento fiscal.");
         }
+      }
+
+      if (invId && schoolId) {
+        const { submitInvoiceToAgtFe } = await import("@/lib/fiscal/feSubmitGate");
+        await submitInvoiceToAgtFe({ schoolId, invoiceId: invId, strict: false });
       }
 
       const invItem = {
@@ -3983,12 +4143,19 @@ export function PagamentosFinanceHub({
               </Button>
             )}
             {isParent && (
-              <Button variant="outline" size="sm" className="gap-2" asChild>
-                <Link to="/propinas/historico">
-                  <FileText className="h-4 w-4" />{" "}
-                  {tuitionOnly ? tuitionT("history_invoices_link") : tPages("pagamentos.parent_history_invoices")}
-                </Link>
-              </Button>
+              <>
+                {allChildIds.length > 0 && (
+                  <Button variant="default" size="sm" className="gap-2" onClick={() => void openFamilyPayAll()}>
+                    <Wallet className="h-4 w-4" /> Pagar todos os pendentes
+                  </Button>
+                )}
+                <Button variant="outline" size="sm" className="gap-2" asChild>
+                  <Link to="/propinas/historico">
+                    <FileText className="h-4 w-4" />{" "}
+                    {tuitionOnly ? tuitionT("history_invoices_link") : tPages("pagamentos.parent_history_invoices")}
+                  </Link>
+                </Button>
+              </>
             )}
           </div>
         </div>
@@ -4445,6 +4612,34 @@ export function PagamentosFinanceHub({
                                       {(!isParent || usarAnexoEncarregado) && (
                                         <Button size="sm" variant="outline" className="gap-2" onClick={() => openRecordForFee(f)}>
                                           <Upload className="h-3.5 w-3.5" /> {isParent ? tuitionT("attach_proof") : tuitionT("record_payment")}
+                                        </Button>
+                                      )}
+                                      {!isParent && (
+                                        <Button
+                                          size="sm"
+                                          variant="secondary"
+                                          className="gap-1"
+                                          title="1-clique: liquidar via ledger (FR)"
+                                          onClick={() => {
+                                            void (async () => {
+                                              const fx = await payLegacyFeeViaLedger("student_fees", f.id);
+                                              if (!fx.ok) {
+                                                toast({ title: "Ledger", description: fx.message, variant: "destructive" });
+                                                return;
+                                              }
+                                              toast({ title: "FR emitida", description: fx.documentNumber });
+                                              if (fx.invoiceId) {
+                                                try {
+                                                  await downloadFiscalInvoicePdfById(fx.invoiceId);
+                                                } catch {
+                                                  /* ignore */
+                                                }
+                                              }
+                                              await fetchAll();
+                                            })();
+                                          }}
+                                        >
+                                          FR
                                         </Button>
                                       )}
                                       {isParent && !usarAnexoEncarregado && (
@@ -7113,6 +7308,98 @@ export function PagamentosFinanceHub({
             <Button variant="destructive" onClick={confirmReject} disabled={!!validatingId} className="gap-2">
               {validatingId ? <Loader2 className="h-4 w-4 animate-spin" /> : <XCircle className="h-4 w-4" />}
               Rejeitar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* FAMILY PAY-ALL (parent: all children unpaid tuition in one submission) */}
+      <Dialog
+        open={familyPayAllOpen}
+        onOpenChange={(o) => {
+          if (!o && !familyPayAllUploading) setFamilyPayAllOpen(false);
+        }}
+      >
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Pagar todos os pendentes</DialogTitle>
+            <DialogDescription>
+              Submete um único comprovativo para as propinas em aberto de todos os seus filhos
+              ({parentChildren.length}). Ficam pendentes até a escola validar.
+            </DialogDescription>
+          </DialogHeader>
+          {familyPayAllLoading ? (
+            <div className="flex justify-center py-8">
+              <Loader2 className="h-6 w-6 animate-spin" />
+            </div>
+          ) : familyPayAllFees.length === 0 ? (
+            <p className="py-4 text-sm text-muted-foreground">Não há propinas pendentes na conta família.</p>
+          ) : (
+            <div className="grid gap-3">
+              <ul className="max-h-48 space-y-2 overflow-y-auto rounded-lg border border-border p-3 text-sm">
+                {familyPayAllFees.map((f) => (
+                  <li key={f.id} className="flex justify-between gap-2">
+                    <span className="truncate">
+                      {f.student?.full_name ?? "Aluno"} · {new Date(f.due_date).toLocaleDateString("pt-PT")}
+                    </span>
+                    <span className="shrink-0 font-medium">{fmtAOA(Number(f.amount_due))}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-sm font-semibold">
+                Total: {fmtAOA(familyPayAllFees.reduce((s, f) => s + Number(f.amount_due || 0), 0))}
+              </p>
+              {usarAnexoEncarregado && (
+                <div className="grid gap-2">
+                  <Label htmlFor="family-pay-file">Comprovativo (PDF ou imagem)</Label>
+                  <Input
+                    id="family-pay-file"
+                    type="file"
+                    accept="image/*,application/pdf"
+                    onChange={(e) => setFamilyPayAllFile(e.target.files?.[0] ?? null)}
+                  />
+                </div>
+              )}
+              <div className="grid gap-2">
+                <Label>Método</Label>
+                <Select value={familyPayAllMethod} onValueChange={setFamilyPayAllMethod}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="transferencia">Transferência</SelectItem>
+                    <SelectItem value="multicaixa">Multicaixa Express</SelectItem>
+                    <SelectItem value="numerario">Numerário</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="family-pay-notes">Notas (opcional)</Label>
+                <Textarea
+                  id="family-pay-notes"
+                  rows={2}
+                  value={familyPayAllNotes}
+                  onChange={(e) => setFamilyPayAllNotes(e.target.value)}
+                />
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setFamilyPayAllOpen(false)} disabled={familyPayAllUploading}>
+              Cancelar
+            </Button>
+            <Button
+              onClick={() => void submitFamilyPayAll()}
+              disabled={
+                familyPayAllUploading ||
+                familyPayAllLoading ||
+                familyPayAllFees.length === 0 ||
+                (usarAnexoEncarregado && !familyPayAllFile)
+              }
+              className="gap-2"
+            >
+              {familyPayAllUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+              Submeter família
             </Button>
           </DialogFooter>
         </DialogContent>

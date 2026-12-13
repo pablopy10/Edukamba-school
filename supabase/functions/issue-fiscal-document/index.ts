@@ -17,7 +17,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-type DocType = "FT" | "FR" | "NC" | "ND" | "RC";
+type DocType = "FT" | "FR" | "NC" | "ND" | "RC" | "RE";
 
 type IssueBody = {
   school_id: string;
@@ -186,7 +186,7 @@ Deno.serve(async (req) => {
     }
 
     const docType = String(body.doc_type || "").toUpperCase() as DocType;
-    if (!["FT", "FR", "NC", "ND", "RC"].includes(docType)) {
+    if (!["FT", "FR", "NC", "ND", "RC", "RE"].includes(docType)) {
       return corsJson({ ok: false, error: `doc_type inválido: ${body.doc_type}` }, 400);
     }
     if (!body.school_id) {
@@ -337,9 +337,9 @@ Deno.serve(async (req) => {
       exemption_reason:
         body.exemption_reason || (tax > 0 ? null : "Isenção no domínio da educação"),
       payment_method: body.payment_method || null,
-      payment_date: body.payment_date || (docType === "FR" || docType === "RC" ? invoiceDate : null),
+      payment_date: body.payment_date || (docType === "FR" || docType === "RC" || docType === "RE" ? invoiceDate : null),
       settlement_amount:
-        body.settlement_amount ?? (docType === "FR" || docType === "RC" ? gross : 0),
+        body.settlement_amount ?? (docType === "FR" || docType === "RC" || docType === "RE" ? gross : 0),
       original_invoice_id: body.original_invoice_id || null,
       credit_reason: body.credit_reason || null,
       agt_signing_plaintext: plaintext,

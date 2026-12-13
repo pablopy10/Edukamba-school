@@ -161,6 +161,15 @@ export class BillingEngineService {
     if (!schoolId) return { ok: false, message: "schoolId é obrigatório" };
     if (!params.lines?.length) return { ok: false, message: "Pelo menos uma linha de serviço/produto é obrigatória" };
 
+    if (params.paymentId) {
+      try {
+        const { assertCanIssueFr } = await import("../fiscalGuards");
+        await assertCanIssueFr(params.paymentId);
+      } catch (e) {
+        return { ok: false, message: e instanceof Error ? e.message : String(e) };
+      }
+    }
+
     const seriesCode = params.seriesCode?.trim() || "EDK";
     const currentFiscalYear = new Date().getFullYear();
     const invoiceDate = formatInvoiceDate(params.paymentDate || new Date());

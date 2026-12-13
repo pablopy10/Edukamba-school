@@ -10,9 +10,12 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { CourseFormDialog, CourseRow } from "@/components/cursos/CourseFormDialog";
+import { CurriculumMatrixPanel } from "@/components/cursos/CurriculumMatrixPanel";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
 import { showPageKpiCards, isNativeMobileApp, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 
 type CourseWithStats = CourseRow & {
   classroomCount: number;
@@ -47,10 +50,20 @@ const Cursos = () => {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<CourseRow | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [schoolId, setSchoolId] = useState<string | null>(null);
+  const [pageTab, setPageTab] = useState<"catalogo" | "curriculo">("catalogo");
 
   const load = async () => {
     setLoading(true);
     try {
+      const { data: userRes } = await supabase.auth.getUser();
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("school_id, support_context_school_id, role")
+        .eq("id", userRes.user?.id ?? "")
+        .maybeSingle();
+      setSchoolId(effectiveSchoolIdFromProfile(profile));
+
       const { data: cs, error } = await supabase
         .from("courses")
         .select("id, name, type, description, school_id")
@@ -188,6 +201,16 @@ const Cursos = () => {
             )}
           </div>
         </div>
+
+        <Tabs value={pageTab} onValueChange={(v) => setPageTab(v as "catalogo" | "curriculo")}>
+          <TabsList>
+            <TabsTrigger value="catalogo">Catálogo</TabsTrigger>
+            <TabsTrigger value="curriculo">Currículo MED</TabsTrigger>
+          </TabsList>
+          <TabsContent value="curriculo" className="mt-4">
+            <CurriculumMatrixPanel schoolId={schoolId} />
+          </TabsContent>
+          <TabsContent value="catalogo" className="mt-4 space-y-6">
 
         {showPageKpiCards() && (
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -350,6 +373,8 @@ const Cursos = () => {
             </div>
           </div>
         )}
+          </TabsContent>
+        </Tabs>
       </div>
 
       {native && (

@@ -26,6 +26,7 @@ import { useAcademicYear } from "@/context/AcademicYearContext";
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { PautasMedPanel } from "@/components/relatorios/PautasMedPanel";
 import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { dateLocaleTag } from "@/lib/i18nDateLocale";
@@ -577,6 +578,8 @@ const Relatorios = () => {
           </button>
         </div>
       </div>
+
+      <PautasMedPanel schoolId={schoolId} schoolName={schoolName} />
 
       {/* Report selector cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-5">

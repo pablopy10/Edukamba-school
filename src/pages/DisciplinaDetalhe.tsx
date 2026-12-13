@@ -40,6 +40,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { LessonLogFormDialog, type LessonLogRow } from "@/components/disciplinas/LessonLogFormDialog";
+import { ProgramCoveragePanel } from "@/components/disciplinas/ProgramCoveragePanel";
 import {
   SubjectClassroomMaterialFormDialog,
   type SubjectClassroomMaterialRow,
@@ -456,6 +457,7 @@ const DisciplinaDetalhe = () => {
           ) : null}
           <TabsTrigger value="sumarios">{t("tab_lessons")}</TabsTrigger>
           <TabsTrigger value="materiais">{t("tab_materials")}</TabsTrigger>
+          {!isFamilyViewer ? <TabsTrigger value="programa">Programa</TabsTrigger> : null}
         </TabsList>
 
         {!isFamilyViewer ? (
@@ -735,6 +737,17 @@ const DisciplinaDetalhe = () => {
             </div>
           )}
         </TabsContent>
+
+        {!isFamilyViewer && subject ? (
+          <TabsContent value="programa" className="mt-4">
+            <ProgramCoveragePanel
+              schoolId={subject.school_id}
+              subjectId={subject.id}
+              classroomId={logsClassroomFilter !== "all" ? logsClassroomFilter : null}
+              canEdit={canManageLogs || isSchoolManagementRole(role)}
+            />
+          </TabsContent>
+        ) : null}
       </Tabs>
 
       {canManageLogs && subject && (

@@ -21,15 +21,17 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  Ban, FileDown, FileText, Loader2, MoreVertical, Receipt, RefreshCw, Search,
+  Ban, FileDown, FileText, Loader2, MoreVertical, Printer, Receipt, RefreshCw, Search,
 } from "lucide-react";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { FinanceiroSubnav } from "@/components/finance/FinanceiroSubnav";
 import { SaftExportCard } from "@/components/fiscal/SaftExportCard";
 import { CreditNoteModal } from "@/components/fiscal/CreditNoteModal";
-import { downloadFiscalInvoicePdfById } from "@/lib/fiscal/downloadFiscalInvoicePdf";
+import { downloadFiscalInvoicePdfById, downloadThermalInvoicePdfById } from "@/lib/fiscal/downloadFiscalInvoicePdf";
 import { invokeCancelFiscalInvoice } from "@/lib/fiscal/invokeCancelFiscalInvoice";
+import { invokeEstornoRE } from "@/lib/fiscal/invokeEstornoRE";
+import { settleFtWithReceipt, creditAndReopenBilling } from "@/lib/fiscal/billingLedgerService";
 import {
   FISCAL_CANCELLATION_REASON_CODES,
   FISCAL_CANCELLATION_REASON_LABELS_PT,
@@ -182,6 +184,27 @@ export default function FinanceiroDocumentos() {
     }
     setCancellingId(cancelDialog.invoiceId);
     const fx = await invokeCancelFiscalInvoice(cancelDialog.invoiceId, reasonText);
+    if (!fx.ok && fx.requireNcOrRe) {
+      const re = await invokeEstornoRE(cancelDialog.invoiceId, reasonText);
+      setCancellingId(null);
+      if (!re.ok) {
+        toast({
+          title: "Use NC ou RE",
+          description: fx.message + (re.message ? ` Estorno: ${re.message}` : ""),
+          variant: "destructive",
+        });
+        return;
+      }
+      toast({
+        title: "Estorno RE emitido",
+        description: re.document_number || "Documento comunicado — cancelamento directo bloqueado; emitido RE.",
+      });
+      setCancelDialog(null);
+      setCancelReasonOther("");
+      setCancelReasonCode("data_error_nif");
+      void loadInvoices();
+      return;
+    }
     setCancellingId(null);
     if (!fx.ok) {
       toast({ title: "Não foi possível anular", description: fx.message, variant: "destructive" });
@@ -205,7 +228,7 @@ export default function FinanceiroDocumentos() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Documentos fiscais</h1>
           <p className="text-sm text-muted-foreground">
-            FT, FR, RC e NC certificados pela AGT. Para rectificar valores use Nota de Crédito; a anulação formal é rara e irreversível.
+            FT, FR, RC, NC e RE certificados pela AGT. Documentos já comunicados à FE só se rectificam via NC ou estorno RE.
           </p>
         </div>
         <FinanceiroSubnav />
@@ -361,11 +384,69 @@ export default function FinanceiroDocumentos() {
                                     onClick={() => void handleDownloadInvoice(inv.id, inv.document_number)}
                                   >
                                     <FileDown className="h-4 w-4" />
-                                    Descarregar PDF
+                                    Descarregar PDF A4
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    className="cursor-pointer gap-2"
+                                    onClick={() => {
+                                      void (async () => {
+                                        setDownloadingInvId(inv.id);
+                                        try {
+                                          await downloadThermalInvoicePdfById(inv.id, 80);
+                                          toast({ title: "Ticket 80mm descarregado" });
+                                        } catch (e: unknown) {
+                                          toast({
+                                            title: "Erro térmico",
+                                            description: e instanceof Error ? e.message : String(e),
+                                            variant: "destructive",
+                                          });
+                                        } finally {
+                                          setDownloadingInvId(null);
+                                        }
+                                      })();
+                                    }}
+                                  >
+                                    <Printer className="h-4 w-4" />
+                                    PDF térmico 80mm
                                   </DropdownMenuItem>
                                   {canCancel && (
                                     <>
                                       <DropdownMenuSeparator />
+                                      {(inv.doc_type || "").toUpperCase() === "FT" && !blockFiscalActions && (
+                                        <DropdownMenuItem
+                                          className="cursor-pointer gap-2"
+                                          onClick={() => {
+                                            void (async () => {
+                                              if (!schoolId) return;
+                                              setCancellingId(inv.id);
+                                              const fx = await settleFtWithReceipt({
+                                                ftInvoiceId: inv.id,
+                                                amountPaid: Number(inv.gross_total || 0),
+                                                schoolId,
+                                                customerName: inv.cliente_nome,
+                                                customerNif: inv.cliente_nif,
+                                              });
+                                              setCancellingId(null);
+                                              if (!fx.ok) {
+                                                toast({
+                                                  title: "RC",
+                                                  description: fx.message,
+                                                  variant: "destructive",
+                                                });
+                                                return;
+                                              }
+                                              toast({
+                                                title: "Recibo emitido",
+                                                description: fx.documentNumber || "FT liquidada via RC; lançamentos PAID.",
+                                              });
+                                              void loadInvoices();
+                                            })();
+                                          }}
+                                        >
+                                          <Receipt className="h-4 w-4" />
+                                          Liquidar com RC
+                                        </DropdownMenuItem>
+                                      )}
                                       <DropdownMenuItem
                                         className="cursor-pointer gap-2 text-amber-700 focus:text-amber-700 dark:text-amber-400"
                                         disabled={blockFiscalActions}
@@ -380,7 +461,37 @@ export default function FinanceiroDocumentos() {
                                         }}
                                       >
                                         <Receipt className="h-4 w-4" />
-                                        Emitir nota de crédito
+                                        Emitir nota de crédito (NC)
+                                      </DropdownMenuItem>
+                                      <DropdownMenuItem
+                                        className="cursor-pointer gap-2 text-amber-800"
+                                        disabled={blockFiscalActions}
+                                        onClick={() => {
+                                          if (blockFiscalActions) return;
+                                          void (async () => {
+                                            const reason = window.prompt("Motivo do estorno RE (mín. 6 caracteres):");
+                                            if (!reason || reason.trim().length < 6) return;
+                                            setCancellingId(inv.id);
+                                            const fx = await creditAndReopenBilling({
+                                              invoiceId: inv.id,
+                                              reason: reason.trim(),
+                                              mode: "RE",
+                                            });
+                                            setCancellingId(null);
+                                            if (!fx.ok) {
+                                              toast({ title: "RE", description: fx.message, variant: "destructive" });
+                                              return;
+                                            }
+                                            toast({
+                                              title: "Estorno RE",
+                                              description: fx.documentNumber || "Lançamentos reabertos no ledger.",
+                                            });
+                                            void loadInvoices();
+                                          })();
+                                        }}
+                                      >
+                                        <Ban className="h-4 w-4" />
+                                        Estorno RE + reabrir ledger
                                       </DropdownMenuItem>
                                       <DropdownMenuSeparator />
                                       <DropdownMenuItem
@@ -510,8 +621,15 @@ export default function FinanceiroDocumentos() {
           grossTotal={creditNoteTarget.grossTotal}
           alreadyCredited={creditNoteTarget.alreadyCredited}
           onSuccess={() => {
+            const invId = creditNoteTarget.invoiceId;
             setCreditNoteTarget(null);
-            void loadInvoices();
+            void (async () => {
+              await supabase.rpc("reopen_billing_items_after_credit", {
+                p_original_invoice_id: invId,
+                p_full: true,
+              });
+              void loadInvoices();
+            })();
           }}
         />
       )}

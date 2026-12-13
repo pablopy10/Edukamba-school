@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { resolveEnrollmentLineDescription } from "@/lib/fiscal/enrollmentLineDescription";
 
-export type IssueFiscalDocType = "FT" | "FR" | "NC" | "ND" | "RC";
+export type IssueFiscalDocType = "FT" | "FR" | "NC" | "ND" | "RC" | "RE";
 
 export type IssueFiscalDocumentInput = {
   school_id: string;

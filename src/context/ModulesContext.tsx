@@ -51,7 +51,7 @@ export const moduleMeta: Record<ModuleKey, { label: string; description: string;
   material: { label: "Material", description: "Stock e pedidos de material escolar.", path: "/material" },
   propinas: { label: "Propinas", description: "Regras de cobrança, lista de propinas, validação e lembretes.", path: "/propinas" },
   cobrancas: { label: "Cobranças", description: "Hub de cobranças por origem (propinas, matrículas, transportes, refeições e mais).", path: "/financeiro/cobrancas" },
-  documentos_fiscais: { label: "Documentos fiscais", description: "Faturas, recibos e documentos fiscais AGT.", path: "/financeiro/documentos" },
+  documentos_fiscais: { label: "Documentos fiscais", description: "Faturas (compositor manual), recibos e documentos fiscais AGT.", path: "/financeiro/documentos" },
   financas: { label: "Finanças", description: "Despesas, receitas e visão financeira geral.", path: "/financas" },
   orcamentos: { label: "Orçamentos", description: "Criação e gestão de orçamentos e propostas comerciais.", path: "/orcamentos" },
   relatorios: { label: "Relatórios", description: "Exportações e análises da escola.", path: "/relatorios" },

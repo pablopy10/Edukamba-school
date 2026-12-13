@@ -33,6 +33,8 @@ const ALLOWED_PREFIXES = new Set([
   "invoice-proofs",
   "school-invoice-proofs",
   "exports",
+  "application-documents",
+  "student-pickups",
 ]);
 
 /** Prefixos permitidos antes de existir escola no perfil (ex.: onboarding). */
@@ -42,6 +44,8 @@ interface PresignRequest {
   fileName?: string;
   fileType?: string;
   prefix?: string;
+  /** Public pre-enrollment application token (anon upload). */
+  applicationToken?: string;
 }
 
 function corsJson(body: Record<string, unknown>, status = 200) {
@@ -118,45 +122,8 @@ Deno.serve(async (req) => {
 
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
     const ANON = Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? Deno.env.get("SUPABASE_ANON_KEY")!;
-
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader) {
-      return corsJson({ error: "Missing authorization" }, 401);
-    }
-
-    const userClient = createClient(SUPABASE_URL, ANON, {
-      global: { headers: { Authorization: authHeader } },
-    });
-    const { data: userData, error: userErr } = await userClient.auth.getUser();
-    if (userErr || !userData.user) {
-      return corsJson({ error: "Unauthorized" }, 401);
-    }
-
-    const admin = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-    const { data: profile, error: profErr } = await admin
-      .from("profiles")
-      .select("school_id, is_active")
-      .eq("id", userData.user.id)
-      .maybeSingle();
-
-    if (profErr) {
-      return corsJson({ error: "Invalid profile" }, 403);
-    }
-
     const body = (await req.json()) as PresignRequest;
     const prefixEarly = (body.prefix?.trim() || "documents").replace(/^\/+|\/+$/g, "");
-
-    const schoolId =
-      profile?.school_id ??
-      (PREFIXES_WITHOUT_SCHOOL.has(prefixEarly) ? "onboarding" : null);
-
-    if (!schoolId) {
-      return corsJson({ error: "School required for this upload" }, 403);
-    }
-    if (profile?.is_active === false) {
-      return corsJson({ error: "Account inactive" }, 403);
-    }
-
     const fileName = body.fileName?.trim();
     const fileType = body.fileType?.trim() || "application/octet-stream";
     const prefix = prefixEarly;
@@ -171,10 +138,62 @@ Deno.serve(async (req) => {
       return corsJson({ error: "fileType too long" }, 400);
     }
 
+    let schoolId: string | null = null;
+    let userIdForKey = "anon";
+
+    // Public pré-inscrição: authorize via application public_token (no user session).
+    if (body.applicationToken && prefix === "application-documents") {
+      const admin = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      const { data: resolved, error: resolveErr } = await admin.rpc("resolve_application_upload_token", {
+        p_token: body.applicationToken,
+      });
+      if (resolveErr || !resolved?.school_id) {
+        return corsJson({ error: "Invalid or expired application token" }, 403);
+      }
+      schoolId = String(resolved.school_id);
+      userIdForKey = String(resolved.application_id || "application");
+    } else {
+      const authHeader = req.headers.get("Authorization");
+      if (!authHeader) {
+        return corsJson({ error: "Missing authorization" }, 401);
+      }
+
+      const userClient = createClient(SUPABASE_URL, ANON, {
+        global: { headers: { Authorization: authHeader } },
+      });
+      const { data: userData, error: userErr } = await userClient.auth.getUser();
+      if (userErr || !userData.user) {
+        return corsJson({ error: "Unauthorized" }, 401);
+      }
+
+      const admin = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      const { data: profile, error: profErr } = await admin
+        .from("profiles")
+        .select("school_id, is_active")
+        .eq("id", userData.user.id)
+        .maybeSingle();
+
+      if (profErr) {
+        return corsJson({ error: "Invalid profile" }, 403);
+      }
+
+      schoolId =
+        profile?.school_id ??
+        (PREFIXES_WITHOUT_SCHOOL.has(prefixEarly) ? "onboarding" : null);
+
+      if (!schoolId) {
+        return corsJson({ error: "School required for this upload" }, 403);
+      }
+      if (profile?.is_active === false) {
+        return corsJson({ error: "Account inactive" }, 403);
+      }
+      userIdForKey = userData.user.id;
+    }
+
     const key = buildObjectKey({
       prefix,
       schoolId,
-      userId: userData.user.id,
+      userId: userIdForKey,
       fileName,
       fileType,
     });

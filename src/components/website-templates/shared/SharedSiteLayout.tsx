@@ -521,8 +521,15 @@ export function SharedSiteLayout({ payload, preview, previewDevice }: Props) {
           <div>
             <h2 className={cn("text-2xl font-bold @md:text-3xl", isClassic && "font-serif")}>Admissões</h2>
             <p className={cn("mt-2 text-sm", isTech ? "text-white/60" : "text-slate-500")}>
-              Peça informações ou agende uma visita presencial.
+              Peça informações, agende uma visita ou faça a pré-inscrição online pelo telemóvel.
             </p>
+            <a
+              href={`/s/${website.slug}/pre-matricula`}
+              className="mt-3 inline-flex min-h-11 items-center justify-center rounded-full px-5 text-sm font-semibold text-white"
+              style={{ background: primary }}
+            >
+              Pré-inscrição online
+            </a>
             <div className="mt-5 grid w-full grid-cols-2 gap-1 rounded-2xl border border-black/10 bg-white p-1 text-slate-800 @sm:inline-flex @sm:w-auto @sm:rounded-full">
               <button
                 type="button"

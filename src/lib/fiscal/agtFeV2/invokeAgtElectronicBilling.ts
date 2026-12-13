@@ -32,7 +32,7 @@ export async function submitInvoicesToAgt(schoolId: string, invoiceIds: string[]
 export async function requestAgtSeriesForYear(
   schoolId: string,
   fiscalYear: number,
-  documentTypes: string[] = ["FT", "FR", "RC", "NC", "ND"],
+  documentTypes: string[] = ["FT", "FR", "RC", "NC", "ND", "RE"],
 ) {
   return invokeAgtElectronicBilling("ensureYearSeries", {
     school_id: schoolId,

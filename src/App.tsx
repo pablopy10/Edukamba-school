@@ -42,6 +42,9 @@ import HistoricoPagamentosEncarregado from "./pages/HistoricoPagamentosEncarrega
 import Financas from "./pages/Financas.tsx";
 import FinanceiroCobrancas from "./pages/FinanceiroCobrancas.tsx";
 import FinanceiroDocumentos from "./pages/FinanceiroDocumentos.tsx";
+import FinanceiroPos from "./pages/FinanceiroPos.tsx";
+import FinanceiroTesouraria from "./pages/FinanceiroTesouraria.tsx";
+import FinanceiroFaturas from "./pages/FinanceiroFaturas.tsx";
 import Relatorios from "./pages/Relatorios.tsx";
 import Timesheet from "./pages/Timesheet.tsx";
 import Perfil from "./pages/Perfil.tsx";
@@ -63,6 +66,8 @@ import SuperAudit from "@/pages/super/SuperAudit.tsx";
 import Orcamentos from "./pages/Orcamentos.tsx";
 import FaturaPublica from "./pages/FaturaPublica.tsx";
 import SchoolPublicSite from "./pages/SchoolPublicSite.tsx";
+import PreEnrollmentPortal from "./pages/PreEnrollmentPortal.tsx";
+import VerificarDocumento from "./pages/VerificarDocumento.tsx";
 import WebsiteStudio from "./pages/WebsiteStudio.tsx";
 import LeadsCrm from "./pages/LeadsCrm.tsx";
 import { ModulesProvider } from "./context/ModulesContext";
@@ -138,6 +143,27 @@ function GatedFinanceiroDocumentosRoute() {
   return <FinanceiroDocumentos />;
 }
 
+function GatedFinanceiroPosRoute() {
+  const { role, loading } = useUserRole();
+  if (loading) return <RouteSpinner />;
+  if (!canOpenFinanceiroPage(role)) return <Navigate to="/dashboard" replace />;
+  return <FinanceiroPos />;
+}
+
+function GatedFinanceiroTesourariaRoute() {
+  const { role, loading } = useUserRole();
+  if (loading) return <RouteSpinner />;
+  if (!canOpenFinanceiroPage(role)) return <Navigate to="/dashboard" replace />;
+  return <FinanceiroTesouraria />;
+}
+
+function GatedFinanceiroFaturasRoute() {
+  const { role, loading } = useUserRole();
+  if (loading) return <RouteSpinner />;
+  if (!canOpenFinanceiroPage(role)) return <Navigate to="/dashboard" replace />;
+  return <FinanceiroFaturas />;
+}
+
 /** Admin/Director gerem; outros membros só vêem as próprias (deep-link de notificação). */
 function GatedReclamacoesRoute() {
   const { role, loading } = useUserRole();
@@ -176,7 +202,9 @@ const App = () => (
                     <Route path="/termos" element={<Termos />} />
                     <Route path="/privacidade" element={<Privacidade />} />
                     <Route path="/fatura/:invoiceId" element={<FaturaPublica />} />
+                    <Route path="/verificar/:code" element={<VerificarDocumento />} />
                     <Route path="/s/:slug" element={<SchoolPublicSite />} />
+                    <Route path="/s/:slug/pre-matricula" element={<PreEnrollmentPortal />} />
 
                     <Route element={<ProtectedRoute />}>
                       <Route path="/onboarding" element={<Onboarding />} />
@@ -217,6 +245,9 @@ const App = () => (
                         <Route path="/propinas/historico" element={<GatedHistoricoPagamentosRoute />} />
                         <Route path="/financeiro/cobrancas" element={<GatedFinanceiroCobrancasRoute />} />
                         <Route path="/financeiro/documentos" element={<GatedFinanceiroDocumentosRoute />} />
+                        <Route path="/financeiro/pos" element={<GatedFinanceiroPosRoute />} />
+                        <Route path="/financeiro/tesouraria" element={<GatedFinanceiroTesourariaRoute />} />
+                        <Route path="/financeiro/faturas" element={<GatedFinanceiroFaturasRoute />} />
                         <Route path="/financas" element={<Financas />} />
                         <Route path="/relatorios" element={<Relatorios />} />
                         <Route path="/timesheet" element={<Timesheet />} />

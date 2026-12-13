@@ -21,6 +21,9 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EnrollmentChargeRulesPanel } from "@/components/finance/EnrollmentChargeRulesPanel";
 import { ModuleAuthorizationsPanel } from "@/components/authorizations/ModuleAuthorizationsPanel";
+import { ApplicationsPanel } from "@/components/matriculas/ApplicationsPanel";
+import { BatchPromotePanel } from "@/components/matriculas/BatchPromotePanel";
+import { AcademicDocumentsPanel } from "@/components/matriculas/AcademicDocumentsPanel";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { canValidateSchoolPaymentProofs, isSchoolManagementRole } from "@/lib/schoolStaffRoles";
 import { intlLocaleTagFromLng } from "@/lib/intlLocale";
@@ -28,7 +31,7 @@ import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 
 type EnrollmentFeeStatus = "paid" | "pending" | "none";
-type MatriculasTab = "lista" | "regras" | "autorizacoes";
+type MatriculasTab = "lista" | "regras" | "autorizacoes" | "candidaturas" | "promocao" | "documentos";
 
 type Opt = { id: string; name: string };
 type YearOpt = { id: string; label: string; is_active: boolean | null };
@@ -125,6 +128,9 @@ const Matriculas = () => {
     }
     if (tab === "autorizacoes") setMatriculasTab("autorizacoes");
     else if (tab === "regras") setMatriculasTab("regras");
+    else if (tab === "candidaturas") setMatriculasTab("candidaturas");
+    else if (tab === "promocao") setMatriculasTab("promocao");
+    else if (tab === "documentos") setMatriculasTab("documentos");
     else if (tab === "lista") setMatriculasTab("lista");
   }, [searchParams, navigate]);
 
@@ -440,6 +446,13 @@ const Matriculas = () => {
               <FileSignature className="mr-2 h-4 w-4" />
               {t("matriculas.tab_authorisations")}
             </TabsTrigger>
+            {canManageChargeRules && (
+              <>
+                <TabsTrigger value="candidaturas">Pré-inscrições</TabsTrigger>
+                <TabsTrigger value="promocao">Promoção em lote</TabsTrigger>
+                <TabsTrigger value="documentos">Docs académicos</TabsTrigger>
+              </>
+            )}
             {!isParent && (
               <Button asChild variant="outline" size="sm" className="h-9 gap-1.5">
                 <Link to="/financeiro/cobrancas?origem=matriculas">
@@ -736,9 +749,20 @@ const Matriculas = () => {
           </TabsContent>
 
           {canManageChargeRules && (
-            <TabsContent value="regras" className="mt-4 border-0 bg-transparent p-0 shadow-none">
-              <EnrollmentChargeRulesPanel schoolId={schoolId} role={role} />
-            </TabsContent>
+            <>
+              <TabsContent value="regras" className="mt-4 border-0 bg-transparent p-0 shadow-none">
+                <EnrollmentChargeRulesPanel schoolId={schoolId} role={role} />
+              </TabsContent>
+              <TabsContent value="candidaturas" className="mt-4 border-0 bg-transparent p-0 shadow-none">
+                <ApplicationsPanel schoolId={schoolId} />
+              </TabsContent>
+              <TabsContent value="promocao" className="mt-4 border-0 bg-transparent p-0 shadow-none">
+                <BatchPromotePanel schoolId={schoolId} />
+              </TabsContent>
+              <TabsContent value="documentos" className="mt-4 border-0 bg-transparent p-0 shadow-none">
+                <AcademicDocumentsPanel schoolId={schoolId} />
+              </TabsContent>
+            </>
           )}
 
           <TabsContent value="autorizacoes" className="mt-4 border-0 bg-transparent p-0 shadow-none">

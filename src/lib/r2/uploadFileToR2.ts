@@ -40,6 +40,8 @@ export type UploadFileToR2Options = {
   prefix?: string;
   /** Progresso 0–100 (usa XHR). */
   onProgress?: (percent: number) => void;
+  /** Token público de candidatura (pré-inscrição anon). */
+  applicationToken?: string;
 };
 
 export class R2UploadError extends Error {
@@ -72,12 +74,17 @@ async function parseInvokeError(error: unknown): Promise<string> {
   return "Erro desconhecido no upload";
 }
 
-async function requestPresignedUrl(file: File, prefix: string): Promise<R2PresignResponse> {
+async function requestPresignedUrl(
+  file: File,
+  prefix: string,
+  applicationToken?: string,
+): Promise<R2PresignResponse> {
   const { data, error } = await supabase.functions.invoke<R2PresignResponse>("get-r2-upload-url", {
     body: {
       fileName: file.name,
       fileType: file.type || "application/octet-stream",
       prefix,
+      ...(applicationToken ? { applicationToken } : {}),
     },
   });
 
@@ -229,9 +236,10 @@ async function uploadViaPresignedUrl(
   file: File,
   prefix: string,
   onProgress?: (percent: number) => void,
+  applicationToken?: string,
 ): Promise<string> {
   onProgress?.(0);
-  const { uploadUrl, publicUrl } = await requestPresignedUrl(file, prefix);
+  const { uploadUrl, publicUrl } = await requestPresignedUrl(file, prefix, applicationToken);
   await putFileWithXHR(uploadUrl, file, (pct) => {
     onProgress?.(Math.min(100, Math.max(5, pct)));
   });
@@ -262,11 +270,12 @@ export async function uploadFileToR2(
 ): Promise<string> {
   const prefix = options?.prefix ?? "documents";
   const onProgress = options?.onProgress;
+  const applicationToken = options?.applicationToken;
   const prepared = await prepareFileForUpload(file);
-  const canUseEdgeFallback = prepared.size <= EDGE_UPLOAD_MAX_BYTES;
+  const canUseEdgeFallback = !applicationToken && prepared.size <= EDGE_UPLOAD_MAX_BYTES;
 
   try {
-    return await uploadViaPresignedUrl(prepared, prefix, onProgress);
+    return await uploadViaPresignedUrl(prepared, prefix, onProgress, applicationToken);
   } catch (presignErr) {
     if (canUseEdgeFallback && shouldFallbackToEdgeUpload(presignErr)) {
       try {

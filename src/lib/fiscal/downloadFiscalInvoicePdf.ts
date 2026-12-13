@@ -2,6 +2,8 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { buildInvoicePdf, resolveFiscalInvoicePdfInput } from "./invoicePdf";
 import { buildProformaInvoicePdf, type ProformaInvoicePdfInput } from "./proformaInvoicePdf";
+import { downloadThermalReceiptPdf } from "./thermalPdf";
+import { generateAgtQrDataUrl } from "./qr/agtQrCode";
 
 const fmtAOA = (n: number) =>
   new Intl.NumberFormat("pt-AO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n || 0) + " Kz";
@@ -12,6 +14,55 @@ export async function downloadFiscalInvoicePdfFromInvoice(invoice: Tables<"invoi
   const doc = buildInvoicePdf(payload);
   const base = invoice.document_number?.trim()?.replace(/\s+/g, "_") || invoice.id.slice(0, 8);
   doc.save(`${base}.pdf`);
+}
+
+/** Ticket térmico 80mm a partir do id da fatura. */
+export async function downloadThermalInvoicePdfById(invoiceId: string, widthMm: 58 | 80 = 80): Promise<void> {
+  const id = invoiceId?.trim();
+  if (!id) throw new Error("Identificador de fatura inválido.");
+  const { data: inv, error } = await supabase.from("invoices").select("*").eq("id", id).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!inv) throw new Error("Fatura não encontrada ou sem permissão.");
+
+  let schoolName = "Escola";
+  let schoolNif: string | null = null;
+  if (inv.school_id) {
+    const { data: school } = await supabase.from("schools").select("name, nif").eq("id", inv.school_id).maybeSingle();
+    if (school?.name) schoolName = school.name;
+    schoolNif = school?.nif ?? null;
+  }
+
+  let qrDataUrl: string | null = null;
+  try {
+    if (inv.qr_code_payload) qrDataUrl = await generateAgtQrDataUrl(inv.qr_code_payload);
+  } catch {
+    /* ignore */
+  }
+
+  const gross = Number(inv.gross_total) || 0;
+  downloadThermalReceiptPdf({
+    schoolName,
+    schoolNif,
+    documentNumber: inv.document_number || id.slice(0, 8),
+    docType: inv.doc_type || undefined,
+    invoiceDateYYYYMMDD: inv.invoice_date || new Date().toISOString().slice(0, 10),
+    clienteNome: inv.cliente_nome || "Consumidor Final",
+    clienteNif: inv.cliente_nif || "999999999",
+    lines: [
+      {
+        description: inv.line_description || "Serviços escolares",
+        qty: 1,
+        unitPrice: gross,
+        total: gross,
+      },
+    ],
+    grossTotal: gross,
+    taxPayable: Number(inv.tax_payable) || 0,
+    paymentMethod: inv.payment_method,
+    hashControl: inv.hash_control,
+    qrDataUrl,
+    widthMm,
+  });
 }
 
 /** Carrega `invoices` pelo id e transfere o PDF. */

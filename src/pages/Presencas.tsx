@@ -67,6 +67,7 @@ import {
 import { supabaseRestTable } from "@/lib/supabaseRestUrls";
 import { isNativeMobileApp, showPageKpiCards } from "@/lib/nativeApp";
 import { useTranslation } from "react-i18next";
+import { uploadFileToR2 } from "@/lib/r2/uploadFileToR2";
 
 type Status = AttendanceStatus;
 
@@ -318,6 +319,9 @@ const Presencas = () => {
   const [justifyTarget, setJustifyTarget] = useState<{ student: Student; date: Date; row: AttendanceRow | null } | null>(null);
   const [justifyText, setJustifyText] = useState("");
   const [justifySaving, setJustifySaving] = useState(false);
+  const [justifyFile, setJustifyFile] = useState<File | null>(null);
+  const [periodScheduleId, setPeriodScheduleId] = useState<string>("");
+  const [daySchedules, setDaySchedules] = useState<Array<{ id: string; label: string }>>([]);
   const [nativeSelectedDay, setNativeSelectedDay] = useState(() => {
     const t = new Date();
     t.setHours(0, 0, 0, 0);
@@ -695,6 +699,37 @@ const Presencas = () => {
     optimisticTempId?: string;
   };
 
+  useEffect(() => {
+    if (!classroomId || classroomId === "all" || !resolvedSchoolId) {
+      setDaySchedules([]);
+      setPeriodScheduleId("");
+      return;
+    }
+    void (async () => {
+      const { data } = await supabase
+        .from("schedules")
+        .select("id, day_of_week, start_time, end_time, subjects(name)")
+        .eq("classroom_id", classroomId)
+        .eq("school_id", resolvedSchoolId)
+        .order("day_of_week")
+        .order("start_time");
+      const rows = (data ?? []) as Array<{
+        id: string;
+        day_of_week: number;
+        start_time: string;
+        end_time: string;
+        subjects: { name: string } | null;
+      }>;
+      const dowNames = ["", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
+      setDaySchedules(
+        rows.map((r) => ({
+          id: r.id,
+          label: `${dowNames[r.day_of_week] ?? r.day_of_week} ${String(r.start_time).slice(0, 5)} · ${r.subjects?.name ?? "Aula"}`,
+        })),
+      );
+    })();
+  }, [classroomId, resolvedSchoolId]);
+
   const applyStatusMutation = useMutation({
     networkMode: "always",
     gcTime: QUERY_DAY_MS * 14,
@@ -702,6 +737,7 @@ const Presencas = () => {
       const { student, date, next, cellKey } = vars;
       const attendanceBase = supabaseRestTable("attendance");
       const existing = vars.existingBefore;
+      const schedulePayload = periodScheduleId ? { schedule_id: periodScheduleId } : {};
 
       const offlineToast = () => {
         toast.message(t("toast_pending_send_title"), {
@@ -739,6 +775,7 @@ const Presencas = () => {
             school_id: resolvedSchoolId!,
             classroom_id: student.classroom_id,
             teacher_id: user?.id ?? null,
+            ...schedulePayload,
           }),
         });
         offlineToast();
@@ -754,7 +791,10 @@ const Presencas = () => {
       }
 
       if (existing) {
-        const { error } = await supabase.from("attendance").update({ status: next }).eq("id", existing.id);
+        const { error } = await supabase
+          .from("attendance")
+          .update({ status: next, ...schedulePayload })
+          .eq("id", existing.id);
         if (error) throw error;
         return "online";
       }
@@ -768,6 +808,7 @@ const Presencas = () => {
           school_id: resolvedSchoolId!,
           classroom_id: student.classroom_id,
           teacher_id: user?.id ?? null,
+          ...schedulePayload,
         })
         .select("id, student_id, date, status, notes")
         .single();
@@ -909,6 +950,10 @@ const Presencas = () => {
     try {
       const attendanceBase = supabaseRestTable("attendance");
       const mapKey = `${student.id}__${fmtISO(date)}`;
+      let fileUrl: string | null = null;
+      if (justifyFile && isOnline) {
+        fileUrl = await uploadFileToR2(justifyFile, { prefix: "attendance-justifications" });
+      }
 
       if (!isOnline) {
         if (row) {
@@ -938,6 +983,7 @@ const Presencas = () => {
               school_id: resolvedSchoolId,
               classroom_id: student.classroom_id,
               teacher_id: user?.id ?? null,
+              ...(periodScheduleId ? { schedule_id: periodScheduleId } : {}),
             }),
           });
           const tempId = `offline-${crypto.randomUUID()}`;
@@ -957,6 +1003,7 @@ const Presencas = () => {
         });
         setJustifyTarget(null);
         setJustifyText("");
+        setJustifyFile(null);
         return;
       }
 
@@ -965,7 +1012,12 @@ const Presencas = () => {
         const newStatus: Status = canEdit ? row.status : "JUSTIFIED";
         const { error } = await supabase
           .from("attendance")
-          .update({ notes: text, status: newStatus })
+          .update({
+            notes: text,
+            status: newStatus,
+            ...(fileUrl ? { justification_file_url: fileUrl } : {}),
+            ...(periodScheduleId ? { schedule_id: periodScheduleId } : {}),
+          } as never)
           .eq("id", row.id);
         if (error) throw error;
         patchAttendanceMap((prev) => ({
@@ -988,7 +1040,9 @@ const Presencas = () => {
             school_id: resolvedSchoolId,
             classroom_id: student.classroom_id,
             teacher_id: user?.id ?? null,
-          })
+            ...(fileUrl ? { justification_file_url: fileUrl } : {}),
+            ...(periodScheduleId ? { schedule_id: periodScheduleId } : {}),
+          } as never)
           .select("id, student_id, date, status, notes")
           .single();
         if (error) throw error;
@@ -997,6 +1051,7 @@ const Presencas = () => {
       toast.success(t("toast_justify_saved"));
       setJustifyTarget(null);
       setJustifyText("");
+      setJustifyFile(null);
     } catch (e: any) {
       toast.error(t("toast_justify_save_error"), { description: e.message });
     } finally {
@@ -1321,6 +1376,26 @@ const Presencas = () => {
                     ))}
                   </SelectContent>
                 </Select>
+
+                {/* Tempo letivo (opcional) */}
+                {canEdit && daySchedules.length > 0 && (
+                  <Select
+                    value={periodScheduleId || "none"}
+                    onValueChange={(v) => setPeriodScheduleId(v === "none" ? "" : v)}
+                  >
+                    <SelectTrigger className="w-[220px] rounded-full bg-card">
+                      <SelectValue placeholder="Tempo letivo" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Chamada diária</SelectItem>
+                      {daySchedules.map((s) => (
+                        <SelectItem key={s.id} value={s.id}>
+                          {s.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
               </div>
             </div>
 
@@ -1518,7 +1593,16 @@ const Presencas = () => {
         )}
 
         {/* Justification dialog */}
-        <Dialog open={!!justifyTarget} onOpenChange={(o) => { if (!o) { setJustifyTarget(null); setJustifyText(""); } }}>
+        <Dialog
+          open={!!justifyTarget}
+          onOpenChange={(o) => {
+            if (!o) {
+              setJustifyTarget(null);
+              setJustifyText("");
+              setJustifyFile(null);
+            }
+          }}
+        >
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle>{t("dialog_justify_title")}</DialogTitle>
@@ -1540,8 +1624,25 @@ const Presencas = () => {
               rows={5}
               readOnly={justifyReadOnly}
             />
+            {!justifyReadOnly && (
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-muted-foreground">Atestado / anexo médico (opcional)</p>
+                <Input
+                  type="file"
+                  accept="image/*,application/pdf"
+                  onChange={(e) => setJustifyFile(e.target.files?.[0] ?? null)}
+                />
+              </div>
+            )}
             <DialogFooter>
-              <Button variant="outline" onClick={() => { setJustifyTarget(null); setJustifyText(""); }}>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setJustifyTarget(null);
+                  setJustifyText("");
+                  setJustifyFile(null);
+                }}
+              >
                 {t("dialog_close")}
               </Button>
               {!justifyReadOnly && (

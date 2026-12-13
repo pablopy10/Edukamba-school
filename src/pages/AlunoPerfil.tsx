@@ -12,6 +12,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CreateStudentAccessDialog, ELIGIBLE_GRADES } from "@/components/alunos/CreateStudentAccessDialog";
+import { StudentHealthPortariaPanel } from "@/components/alunos/StudentHealthPortariaPanel";
+import { StudentDisciplinePanel } from "@/components/alunos/StudentDisciplinePanel";
 import { KeyRound, ShieldCheck } from "lucide-react";
 import { useUserRole } from "@/hooks/useUserRole";
 import { uploadFileToR2, R2UploadError } from "@/lib/r2/uploadFileToR2";
@@ -75,6 +77,7 @@ interface StudentRow {
   classroom_id: string | null;
   parent_id: string | null;
   user_id: string | null;
+  school_id: string | null;
   created_at: string | null;
   classrooms?: { id: string; name: string; grade_level?: string | null; courses?: { name: string } | null } | null;
 }
@@ -207,7 +210,7 @@ const AlunoPerfil = () => {
       setLoading(true);
       const { data: s } = await supabase
         .from("students")
-        .select("id, full_name, email, phone, birth_date, gender, enrollment_number, avatar_color, classroom_id, parent_id, user_id, created_at, classrooms(id, name, grade_level, courses(name))")
+        .select("id, full_name, email, phone, birth_date, gender, enrollment_number, avatar_color, classroom_id, parent_id, user_id, school_id, created_at, classrooms(id, name, grade_level, courses(name))")
         .eq("id", id)
         .maybeSingle();
       if (cancelled) return;
@@ -868,6 +871,32 @@ const AlunoPerfil = () => {
               </table>
             </div>
           )}
+        </div>
+
+        {/* Saúde / Portaria (ficha 360º) */}
+        <div className="rounded-2xl bg-card shadow-card">
+          <div className="flex items-center gap-2 border-b border-border p-5">
+            <AlertCircle className="h-5 w-5 text-pastel-pink-foreground" strokeWidth={1.75} />
+            <h2 className="text-lg font-bold text-foreground">Saúde e Portaria</h2>
+          </div>
+          <StudentHealthPortariaPanel
+            studentId={student.id}
+            schoolId={student.school_id}
+            canEdit={!isTeacher}
+          />
+        </div>
+
+        {/* Disciplina / faltas */}
+        <div className="rounded-2xl bg-card shadow-card">
+          <div className="flex items-center gap-2 border-b border-border p-5">
+            <ClipboardList className="h-5 w-5 text-pastel-lilac-foreground" strokeWidth={1.75} />
+            <h2 className="text-lg font-bold text-foreground">Ocorrências e risco de faltas</h2>
+          </div>
+          <StudentDisciplinePanel
+            studentId={student.id}
+            schoolId={student.school_id}
+            canEdit={!isTeacher && !isParent}
+          />
         </div>
 
         {/* Pagamentos */}
