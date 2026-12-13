@@ -165,7 +165,7 @@ export async function payBillingItemNow(
   if (error || !item) return { ok: false, message: error?.message || "Lançamento não encontrado." };
   if (item.status !== "PENDING") return { ok: false, message: "Lançamento não está PENDING." };
 
-  const amount = opts?.amount ?? Number(item.total_amount) || 0;
+  const amount = opts?.amount ?? (Number(item.total_amount) || 0);
   return checkoutBillingItems({
     itemIds: [itemId],
     mode: "FR",
