@@ -40,6 +40,8 @@ type Props = {
   subjects: Option[];
   teachers: Option[];
   timeSlots: TimeSlotOption[];
+  /** Salas já usadas noutros horários (sugestões; o campo continua texto livre). */
+  knownRooms?: string[];
   initial?: Partial<ScheduleRecord> | null;
   onSaved: () => void;
 };
@@ -53,6 +55,7 @@ export const ScheduleFormDialog = ({
   subjects,
   teachers,
   timeSlots,
+  knownRooms = [],
   initial,
   onSaved,
 }: Props) => {
@@ -171,7 +174,7 @@ export const ScheduleFormDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[85vh] max-w-2xl flex-col">
+      <DialogContent className="flex max-h-[85vh] max-w-lg flex-col">
         <DialogHeader>
           <DialogTitle>{form.id ? t("title_edit") : t("title_create")}</DialogTitle>
         </DialogHeader>
@@ -248,8 +251,23 @@ export const ScheduleFormDialog = ({
           </div>
 
           <div className="space-y-2">
-            <Label>{t("room_label")}</Label>
-            <Input value={form.room ?? ""} onChange={(e) => update("room", e.target.value)} placeholder={t("room_placeholder")} />
+            <Label htmlFor="schedule-room">{t("room_label")}</Label>
+            <Input
+              id="schedule-room"
+              list="schedule-known-rooms"
+              value={form.room ?? ""}
+              onChange={(e) => update("room", e.target.value)}
+              placeholder={t("room_placeholder")}
+              autoComplete="off"
+            />
+            {knownRooms.length > 0 ? (
+              <datalist id="schedule-known-rooms">
+                {knownRooms.map((r) => (
+                  <option key={r} value={r} />
+                ))}
+              </datalist>
+            ) : null}
+            <p className="text-xs text-muted-foreground">{t("room_hint")}</p>
           </div>
 
           {slotsForShift.length > 0 && (

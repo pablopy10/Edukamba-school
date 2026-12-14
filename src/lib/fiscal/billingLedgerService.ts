@@ -73,23 +73,39 @@ export async function checkoutBillingItems(opts: {
 
   const gross = Number(prep.gross_total) || 0;
   const lines = prep.lines || [];
+  // Separador ";" — alinhado com o parser do PDF / SAF-T (não usar "|").
   const lineDescription = lines
-    .map((l) => `${l.description}:${Number(l.amount).toFixed(2)}:0_${l.tax_exemption_reason || "M11"}`)
-    .join("|")
+    .map((l) => {
+      const ex = String(l.tax_exemption_reason || "M11").replace(/^0_/, "") || "M11";
+      return `${l.description}:${Number(l.amount).toFixed(2)}:0_${ex}`;
+    })
+    .join("; ")
     .slice(0, 1800) || "Serviços escolares";
 
-  let clienteNome = opts.customerName?.trim() || "Consumidor Final";
-  let clienteNif = opts.customerNif?.trim() || "999999999";
+  let clienteNome = opts.customerName?.trim() || "";
+  let clienteNif = opts.customerNif?.trim() || "";
 
-  if ((!opts.customerName || !opts.customerNif) && prep.guardian_id) {
+  // Preferir encarregado; se não houver, usar o aluno da cobrança.
+  if ((!clienteNome || !clienteNif) && prep.guardian_id) {
     const { data: parent } = await supabase
       .from("profiles")
       .select("full_name, tax_id")
       .eq("id", prep.guardian_id)
       .maybeSingle();
-    if (parent?.full_name) clienteNome = parent.full_name;
-    if (parent?.tax_id?.trim()) clienteNif = parent.tax_id.trim();
+    if (!clienteNome && parent?.full_name) clienteNome = parent.full_name;
+    if (!clienteNif && parent?.tax_id?.trim()) clienteNif = parent.tax_id.trim();
   }
+  if ((!clienteNome || !clienteNif) && prep.student_id) {
+    const { data: stud } = await supabase
+      .from("students")
+      .select("full_name, tax_id")
+      .eq("id", prep.student_id)
+      .maybeSingle();
+    if (!clienteNome && stud?.full_name) clienteNome = stud.full_name;
+    if (!clienteNif && stud?.tax_id?.trim()) clienteNif = stud.tax_id.trim();
+  }
+  if (!clienteNome) clienteNome = "Consumidor Final";
+  if (!clienteNif) clienteNif = "999999999";
 
   const today = new Date().toISOString().slice(0, 10);
   const signed = await invokeIssueFiscalDocument({
@@ -174,8 +190,18 @@ export async function payBillingItemNow(
 }
 
 /** Emitir FT (pagar depois) para um ou mais itens. */
-export async function invoiceBillingItemsLater(itemIds: string[]): Promise<CheckoutBillingResult> {
-  return checkoutBillingItems({ itemIds, mode: "FT", tenders: [] });
+export async function invoiceBillingItemsLater(
+  itemIds: string[],
+  opts?: { customerName?: string | null; customerNif?: string | null; paymentMethod?: string },
+): Promise<CheckoutBillingResult> {
+  return checkoutBillingItems({
+    itemIds,
+    mode: "FT",
+    tenders: [],
+    customerName: opts?.customerName,
+    customerNif: opts?.customerNif,
+    paymentMethod: opts?.paymentMethod,
+  });
 }
 
 /** Liquidar FT existente com RC e marcar billing_items PAID. */

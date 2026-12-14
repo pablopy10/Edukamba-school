@@ -5,6 +5,7 @@ import { toast } from "@/hooks/use-toast";
 import { dateLocaleTag } from "@/lib/i18nDateLocale";
 import { backfillDomainFeesForRuleClient } from "@/lib/finance/backfillRecurringCharges";
 import { ChargeRulePeriodFields } from "@/components/finance/ChargeRulePeriodFields";
+import { ChargeRuleExceptStudentsField } from "@/components/finance/ChargeRuleExceptStudentsField";
 import {
   billingMonthKeysFromRule,
   defaultBillingMonthKeys,
@@ -65,6 +66,7 @@ type ActivityRuleRow = {
   notes: string | null;
   activity_charge_rule_classrooms?: { classroom_id: string }[] | null;
   activity_charge_rule_students?: { student_id: string }[] | null;
+  activity_charge_rule_except_students?: { student_id: string }[] | null;
 };
 
 type TransportRuleRow = {
@@ -85,6 +87,7 @@ type TransportRuleRow = {
   notes: string | null;
   transport_charge_rule_classrooms?: { classroom_id: string }[] | null;
   transport_charge_rule_students?: { student_id: string }[] | null;
+  transport_charge_rule_except_students?: { student_id: string }[] | null;
 };
 
 type MealRuleRow = {
@@ -105,6 +108,7 @@ type MealRuleRow = {
   notes: string | null;
   meal_charge_rule_classrooms?: { classroom_id: string }[] | null;
   meal_charge_rule_students?: { student_id: string }[] | null;
+  meal_charge_rule_except_students?: { student_id: string }[] | null;
 };
 
 type EventRuleRow = {
@@ -125,6 +129,7 @@ type EventRuleRow = {
   notes: string | null;
   event_charge_rule_classrooms?: { classroom_id: string }[] | null;
   event_charge_rule_students?: { student_id: string }[] | null;
+  event_charge_rule_except_students?: { student_id: string }[] | null;
 };
 
 type RuleRow = ActivityRuleRow | TransportRuleRow | MealRuleRow | EventRuleRow;
@@ -230,6 +235,7 @@ export function DomainChargeRulesPanel({ variant, schoolId, role }: Props) {
     target_scope: "all_enrolled" as ChargeTargetScope,
     classroom_ids: [] as string[],
     student_ids: [] as string[],
+    except_student_ids: [] as string[],
     monthly_amount: "0",
     recurrence: "monthly" as FeeRecurrence,
     due_day: "10",
@@ -303,7 +309,7 @@ export function DomainChargeRulesPanel({ variant, schoolId, role }: Props) {
         supabase.from("extracurricular_activities").select("id, name").eq("school_id", schoolId).order("name"),
         supabase
           .from("activity_charge_rules")
-          .select("*, activity_charge_rule_classrooms(classroom_id), activity_charge_rule_students(student_id)")
+          .select("*, activity_charge_rule_classrooms(classroom_id), activity_charge_rule_students(student_id), activity_charge_rule_except_students(student_id)")
           .eq("school_id", schoolId)
           .order("created_at", { ascending: false }),
       ]);
@@ -314,7 +320,7 @@ export function DomainChargeRulesPanel({ variant, schoolId, role }: Props) {
         supabase.from("transport_routes").select("id, name").eq("school_id", schoolId).order("name"),
         supabase
           .from("transport_charge_rules")
-          .select("*, transport_charge_rule_classrooms(classroom_id), transport_charge_rule_students(student_id)")
+          .select("*, transport_charge_rule_classrooms(classroom_id), transport_charge_rule_students(student_id), transport_charge_rule_except_students(student_id)")
           .eq("school_id", schoolId)
           .order("created_at", { ascending: false }),
       ]);
@@ -330,7 +336,7 @@ export function DomainChargeRulesPanel({ variant, schoolId, role }: Props) {
           .limit(300),
         supabase
           .from("event_charge_rules")
-          .select("*, event_charge_rule_classrooms(classroom_id), event_charge_rule_students(student_id)")
+          .select("*, event_charge_rule_classrooms(classroom_id), event_charge_rule_students(student_id), event_charge_rule_except_students(student_id)")
           .eq("school_id", schoolId)
           .order("created_at", { ascending: false }),
       ]);
@@ -345,7 +351,7 @@ export function DomainChargeRulesPanel({ variant, schoolId, role }: Props) {
         supabase.from("meal_programs").select("id, name").eq("school_id", schoolId).order("name"),
         supabase
           .from("meal_charge_rules")
-          .select("*, meal_charge_rule_classrooms(classroom_id), meal_charge_rule_students(student_id)")
+          .select("*, meal_charge_rule_classrooms(classroom_id), meal_charge_rule_students(student_id), meal_charge_rule_except_students(student_id)")
           .eq("school_id", schoolId)
           .order("created_at", { ascending: false }),
       ]);
@@ -543,6 +549,7 @@ export function DomainChargeRulesPanel({ variant, schoolId, role }: Props) {
       target_scope: "all_enrolled",
       classroom_ids: [],
       student_ids: [],
+      except_student_ids: [],
       monthly_amount: "0",
       recurrence: "monthly",
       due_day: "10",
@@ -561,22 +568,27 @@ export function DomainChargeRulesPanel({ variant, schoolId, role }: Props) {
     let entityId = "";
     let classroomIds: string[] = [];
     let studentIds: string[] = [];
+    let exceptIds: string[] = [];
     if ("activity_id" in r) {
       entityId = r.activity_id;
       classroomIds = (r.activity_charge_rule_classrooms ?? []).map((x) => x.classroom_id);
       studentIds = (r.activity_charge_rule_students ?? []).map((x) => x.student_id);
+      exceptIds = (r.activity_charge_rule_except_students ?? []).map((x) => x.student_id);
     } else if ("route_id" in r) {
       entityId = r.route_id;
       classroomIds = (r.transport_charge_rule_classrooms ?? []).map((x) => x.classroom_id);
       studentIds = (r.transport_charge_rule_students ?? []).map((x) => x.student_id);
+      exceptIds = (r.transport_charge_rule_except_students ?? []).map((x) => x.student_id);
     } else if ("meal_program_id" in r) {
       entityId = r.meal_program_id;
       classroomIds = (r.meal_charge_rule_classrooms ?? []).map((x) => x.classroom_id);
       studentIds = (r.meal_charge_rule_students ?? []).map((x) => x.student_id);
+      exceptIds = (r.meal_charge_rule_except_students ?? []).map((x) => x.student_id);
     } else if ("event_id" in r) {
       entityId = r.event_id;
       classroomIds = (r.event_charge_rule_classrooms ?? []).map((x) => x.classroom_id);
       studentIds = (r.event_charge_rule_students ?? []).map((x) => x.student_id);
+      exceptIds = (r.event_charge_rule_except_students ?? []).map((x) => x.student_id);
     }
     const yearForRule = years.find((y) => y.id === (r.academic_year_id ?? activeYearId));
     const periodKeys = billingMonthKeysFromRule(r, yearForRule);
@@ -585,6 +597,7 @@ export function DomainChargeRulesPanel({ variant, schoolId, role }: Props) {
       target_scope: ts,
       classroom_ids: classroomIds,
       student_ids: studentIds,
+      except_student_ids: exceptIds,
       monthly_amount: String(r.monthly_amount),
       recurrence: (r.recurrence as FeeRecurrence) || "monthly",
       due_day: String(r.due_day),
@@ -699,6 +712,19 @@ export function DomainChargeRulesPanel({ variant, schoolId, role }: Props) {
           return;
         }
       }
+      await supabase.from("activity_charge_rule_except_students").delete().eq("charge_rule_id", ruleId);
+      {
+        const exceptIds = ruleForm.except_student_ids.filter((sid) => !ruleForm.student_ids.includes(sid));
+        if (exceptIds.length > 0) {
+          const { error: xe } = await supabase
+            .from("activity_charge_rule_except_students")
+            .insert(exceptIds.map((sid) => ({ charge_rule_id: ruleId, student_id: sid })));
+          if (xe) {
+            toast({ title: t("toast_save_students_error"), description: xe.message, variant: "destructive" });
+            return;
+          }
+        }
+      }
     } else if (variant === "transport") {
       const payload = { ...base, route_id: ruleForm.entity_id };
       if (editingRule && "route_id" in editingRule) {
@@ -734,6 +760,19 @@ export function DomainChargeRulesPanel({ variant, schoolId, role }: Props) {
         if (se) {
           toast({ title: t("toast_save_students_error"), description: se.message, variant: "destructive" });
           return;
+        }
+      }
+      await supabase.from("transport_charge_rule_except_students").delete().eq("charge_rule_id", ruleId);
+      {
+        const exceptIds = ruleForm.except_student_ids.filter((sid) => !ruleForm.student_ids.includes(sid));
+        if (exceptIds.length > 0) {
+          const { error: xe } = await supabase
+            .from("transport_charge_rule_except_students")
+            .insert(exceptIds.map((sid) => ({ charge_rule_id: ruleId, student_id: sid })));
+          if (xe) {
+            toast({ title: t("toast_save_students_error"), description: xe.message, variant: "destructive" });
+            return;
+          }
         }
       }
     } else if (variant === "event") {
@@ -773,6 +812,19 @@ export function DomainChargeRulesPanel({ variant, schoolId, role }: Props) {
           return;
         }
       }
+      await supabase.from("event_charge_rule_except_students").delete().eq("charge_rule_id", ruleId);
+      {
+        const exceptIds = ruleForm.except_student_ids.filter((sid) => !ruleForm.student_ids.includes(sid));
+        if (exceptIds.length > 0) {
+          const { error: xe } = await supabase
+            .from("event_charge_rule_except_students")
+            .insert(exceptIds.map((sid) => ({ charge_rule_id: ruleId, student_id: sid })));
+          if (xe) {
+            toast({ title: t("toast_save_students_error"), description: xe.message, variant: "destructive" });
+            return;
+          }
+        }
+      }
     } else {
       const payload = { ...base, meal_program_id: ruleForm.entity_id };
       if (editingRule && "meal_program_id" in editingRule) {
@@ -810,6 +862,19 @@ export function DomainChargeRulesPanel({ variant, schoolId, role }: Props) {
           return;
         }
       }
+      await supabase.from("meal_charge_rule_except_students").delete().eq("charge_rule_id", ruleId);
+      {
+        const exceptIds = ruleForm.except_student_ids.filter((sid) => !ruleForm.student_ids.includes(sid));
+        if (exceptIds.length > 0) {
+          const { error: xe } = await supabase
+            .from("meal_charge_rule_except_students")
+            .insert(exceptIds.map((sid) => ({ charge_rule_id: ruleId, student_id: sid })));
+          if (xe) {
+            toast({ title: t("toast_save_students_error"), description: xe.message, variant: "destructive" });
+            return;
+          }
+        }
+      }
     }
 
     toast({ title: editingRule ? t("toast_updated") : t("toast_created") });
@@ -819,10 +884,43 @@ export function DomainChargeRulesPanel({ variant, schoolId, role }: Props) {
       const domain =
         variant === "activity" ? "activity" : variant === "transport" ? "transport" : "meal";
       const yearStart = years.find((y) => y.id === activeYearId)?.start_date?.slice(0, 10);
+      const exceptRows = ruleForm.except_student_ids
+        .filter((sid) => !ruleForm.student_ids.includes(sid))
+        .map((student_id) => ({ student_id }));
       const savedRule = {
         id: ruleId,
         ...base,
         generate_all_upfront: base.generate_all_upfront,
+        activity_id: variant === "activity" ? ruleForm.entity_id : undefined,
+        route_id: variant === "transport" ? ruleForm.entity_id : undefined,
+        meal_program_id: variant === "meal" ? ruleForm.entity_id : undefined,
+        activity_charge_rule_students:
+          variant === "activity" && ruleForm.target_scope === "students"
+            ? ruleForm.student_ids.map((student_id) => ({ student_id }))
+            : [],
+        activity_charge_rule_classrooms:
+          variant === "activity" && ruleForm.target_scope === "classrooms"
+            ? ruleForm.classroom_ids.map((classroom_id) => ({ classroom_id }))
+            : [],
+        activity_charge_rule_except_students: variant === "activity" ? exceptRows : [],
+        transport_charge_rule_students:
+          variant === "transport" && ruleForm.target_scope === "students"
+            ? ruleForm.student_ids.map((student_id) => ({ student_id }))
+            : [],
+        transport_charge_rule_classrooms:
+          variant === "transport" && ruleForm.target_scope === "classrooms"
+            ? ruleForm.classroom_ids.map((classroom_id) => ({ classroom_id }))
+            : [],
+        transport_charge_rule_except_students: variant === "transport" ? exceptRows : [],
+        meal_charge_rule_students:
+          variant === "meal" && ruleForm.target_scope === "students"
+            ? ruleForm.student_ids.map((student_id) => ({ student_id }))
+            : [],
+        meal_charge_rule_classrooms:
+          variant === "meal" && ruleForm.target_scope === "classrooms"
+            ? ruleForm.classroom_ids.map((classroom_id) => ({ classroom_id }))
+            : [],
+        meal_charge_rule_except_students: variant === "meal" ? exceptRows : [],
       };
 
       const enrolledIds = await fetchEnrolledStudentIdsForDomainEntity(
@@ -1008,48 +1106,55 @@ export function DomainChargeRulesPanel({ variant, schoolId, role }: Props) {
       </Card>
 
       <Dialog open={ruleDialog} onOpenChange={setRuleDialog}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editingRule ? t("dialog_edit") : t("dialog_new")}</DialogTitle>
-            <DialogDescription>{t("dialog_desc")}</DialogDescription>
+            <DialogDescription>
+              Defina quem é cobrado, excepções, valor e calendário. O Excepto é opcional.
+            </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-3">
-            <div className="grid gap-2">
-              <Label>{entityLabel}</Label>
-              <Select
-                value={ruleForm.entity_id}
-                onValueChange={(v) => {
-                  setRuleForm((f) => ({ ...f, entity_id: v }));
-                  void loadDialogEnrolledStudents(v);
-                }}
-              >
-                <SelectTrigger><SelectValue placeholder={t("choose_entity", { entity: entityLabel })} /></SelectTrigger>
-                <SelectContent>
-                  {options.map((o) => (
-                    <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+          <div className="grid gap-4">
+            <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">1. Serviço</p>
+              <div className="grid gap-2">
+                <Label>{entityLabel}</Label>
+                <Select
+                  value={ruleForm.entity_id}
+                  onValueChange={(v) => {
+                    setRuleForm((f) => ({ ...f, entity_id: v }));
+                    void loadDialogEnrolledStudents(v);
+                  }}
+                >
+                  <SelectTrigger className="bg-background"><SelectValue placeholder={t("choose_entity", { entity: entityLabel })} /></SelectTrigger>
+                  <SelectContent>
+                    {options.map((o) => (
+                      <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
 
-            <div className="grid gap-2">
-              <Label>{t("charge_target")}</Label>
-              <Select value={ruleForm.target_scope} onValueChange={(v) => setRuleForm((f) => ({ ...f, target_scope: v as ChargeTargetScope }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all_enrolled">{t("target_all_enrolled_option")}</SelectItem>
-                  <SelectItem value="classrooms">{t("target_classrooms_option")}</SelectItem>
-                  <SelectItem value="students">{t("target_students_option")}</SelectItem>
-                </SelectContent>
-              </Select>
-              {ruleForm.target_scope === "all_enrolled" && variant !== "event" && (
-                <p className="rounded-md border border-border bg-muted/40 p-2 text-xs text-muted-foreground">
-                  {t("target_all_enrolled_hint", {
-                    defaultValue: `Cobrança aplicada exclusivamente a todos os alunos que estiverem com inscrição ativa nesta ${entityLabel.toLowerCase()}.`,
-                  })}
-                </p>
-              )}
-            </div>
+            <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">2. Quem cobrar</p>
+              <div className="grid gap-2">
+                <Label>{t("charge_target")}</Label>
+                <Select value={ruleForm.target_scope} onValueChange={(v) => setRuleForm((f) => ({ ...f, target_scope: v as ChargeTargetScope }))}>
+                  <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all_enrolled">{t("target_all_enrolled_option")}</SelectItem>
+                    <SelectItem value="classrooms">{t("target_classrooms_option")}</SelectItem>
+                    <SelectItem value="students">{t("target_students_option")}</SelectItem>
+                  </SelectContent>
+                </Select>
+                {ruleForm.target_scope === "all_enrolled" && variant !== "event" && (
+                  <p className="rounded-md border border-border bg-background/80 p-2 text-xs text-muted-foreground">
+                    {t("target_all_enrolled_hint", {
+                      defaultValue: `Cobrança aplicada a todos os alunos com inscrição ativa nesta ${entityLabel.toLowerCase()}.`,
+                    })}
+                  </p>
+                )}
+              </div>
 
             {ruleForm.target_scope === "classrooms" && (
               <div className="grid gap-2">
@@ -1130,15 +1235,13 @@ export function DomainChargeRulesPanel({ variant, schoolId, role }: Props) {
                   </div>
                 ) : (
                   <>
-                    {selectableStudents.length > 5 && (
-                      <Input
-                        type="search"
-                        placeholder={t("search_enrolled_placeholder", { defaultValue: "Pesquisar aluno inscrito..." })}
-                        value={studentSearch}
-                        onChange={(e) => setStudentSearch(e.target.value)}
-                        className="h-8 text-xs"
-                      />
-                    )}
+                    <Input
+                      type="search"
+                      placeholder={t("search_enrolled_placeholder", { defaultValue: "Pesquisar aluno…" })}
+                      value={studentSearch}
+                      onChange={(e) => setStudentSearch(e.target.value)}
+                      className="h-8 bg-background text-xs"
+                    />
                     <ScrollArea className="h-40 rounded-md border border-border p-3">
                       {filteredSelectableStudents.length === 0 ? (
                         <p className="py-4 text-center text-xs text-muted-foreground">
@@ -1165,51 +1268,67 @@ export function DomainChargeRulesPanel({ variant, schoolId, role }: Props) {
                 )}
               </div>
             )}
+            </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">3. Excepto</p>
+              <ChargeRuleExceptStudentsField
+                students={variant === "event" ? students : selectableStudents.length > 0 ? selectableStudents : students}
+                selectedIds={ruleForm.except_student_ids}
+                excludeFromListIds={ruleForm.target_scope === "students" ? ruleForm.student_ids : []}
+                onChange={(ids) => setRuleForm((f) => ({ ...f, except_student_ids: ids }))}
+              />
+            </div>
+
+            <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">4. Valor e calendário</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-2">
+                  <Label>{t("amount_per_period")}</Label>
+                  <Input type="number" min={0} className="bg-background" value={ruleForm.monthly_amount} onChange={(e) => setRuleForm((f) => ({ ...f, monthly_amount: e.target.value }))} />
+                </div>
+                <div className="grid gap-2">
+                  <Label>{t("due_day")}</Label>
+                  <Input type="number" min={1} max={28} className="bg-background" value={ruleForm.due_day} onChange={(e) => setRuleForm((f) => ({ ...f, due_day: e.target.value }))} />
+                </div>
+              </div>
+
               <div className="grid gap-2">
-                <Label>{t("amount_per_period")}</Label>
-                <Input type="number" min={0} value={ruleForm.monthly_amount} onChange={(e) => setRuleForm((f) => ({ ...f, monthly_amount: e.target.value }))} />
+                <Label>{t("recurrence_label")}</Label>
+                <Select value={ruleForm.recurrence} onValueChange={(v) => setRuleForm((f) => ({ ...f, recurrence: v as FeeRecurrence }))}>
+                  <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {(Object.keys(recurrenceLabels) as FeeRecurrence[]).map((k) => (
+                      <SelectItem key={k} value={k}>{recurrenceLabels[k]}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <ChargeRulePeriodFields
+                startValue={ruleForm.billing_period_start}
+                endValue={ruleForm.billing_period_end}
+                onStartChange={(v) => setRuleForm((f) => ({ ...f, billing_period_start: v }))}
+                onEndChange={(v) => setRuleForm((f) => ({ ...f, billing_period_end: v }))}
+                startLabel={t("billing_period_start")}
+                endLabel={t("billing_period_end")}
+                hint={t("periods_hint")}
+              />
+            </div>
+
+            <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">5. Opções</p>
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background p-3">
+                <div>
+                  <Label className="text-sm font-medium">{t("generate_all_upfront_label")}</Label>
+                  <p className="text-xs text-muted-foreground">{t("generate_all_upfront_hint")}</p>
+                </div>
+                <Switch checked={ruleForm.generate_all_upfront} onCheckedChange={(v) => setRuleForm((f) => ({ ...f, generate_all_upfront: v }))} />
               </div>
               <div className="grid gap-2">
-                <Label>{t("due_day")}</Label>
-                <Input type="number" min={1} max={28} value={ruleForm.due_day} onChange={(e) => setRuleForm((f) => ({ ...f, due_day: e.target.value }))} />
+                <Label>{t("notes_optional")}</Label>
+                <Textarea rows={2} className="bg-background" value={ruleForm.notes} onChange={(e) => setRuleForm((f) => ({ ...f, notes: e.target.value }))} />
               </div>
-            </div>
-
-            <div className="grid gap-2">
-              <Label>{t("recurrence_label")}</Label>
-              <Select value={ruleForm.recurrence} onValueChange={(v) => setRuleForm((f) => ({ ...f, recurrence: v as FeeRecurrence }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {(Object.keys(recurrenceLabels) as FeeRecurrence[]).map((k) => (
-                    <SelectItem key={k} value={k}>{recurrenceLabels[k]}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <ChargeRulePeriodFields
-              startValue={ruleForm.billing_period_start}
-              endValue={ruleForm.billing_period_end}
-              onStartChange={(v) => setRuleForm((f) => ({ ...f, billing_period_start: v }))}
-              onEndChange={(v) => setRuleForm((f) => ({ ...f, billing_period_end: v }))}
-              startLabel={t("billing_period_start")}
-              endLabel={t("billing_period_end")}
-              hint={t("periods_hint")}
-            />
-
-            <div className="flex items-center justify-between rounded-lg border border-border p-3">
-              <div>
-                <Label className="text-sm font-medium">{t("generate_all_upfront_label")}</Label>
-                <p className="text-xs text-muted-foreground">{t("generate_all_upfront_hint")}</p>
-              </div>
-              <Switch checked={ruleForm.generate_all_upfront} onCheckedChange={(v) => setRuleForm((f) => ({ ...f, generate_all_upfront: v }))} />
-            </div>
-
-            <div className="grid gap-2">
-              <Label>{t("notes_optional")}</Label>
-              <Textarea rows={2} value={ruleForm.notes} onChange={(e) => setRuleForm((f) => ({ ...f, notes: e.target.value }))} />
             </div>
           </div>
           <DialogFooter className="gap-2">

@@ -25,8 +25,16 @@
     "expenses": "Expenses",
     "recurring": "Recurring",
     "categories": "Categories",
+    "subscription": "Subscription",
     "erp_payments": "ERP payments",
     "saft": "SAF-T (AGT)"
+  },
+  "subscription": {
+    "title": "Edukamba subscription",
+    "subtitle": "School payments to the Edukamba platform (subscription invoices).",
+    "empty": "No subscription invoices yet.",
+    "load_error": "Could not load subscription invoices",
+    "manage_in_settings": "Manage in Settings"
   },
   "expenses": {
     "title": "Expense log",

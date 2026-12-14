@@ -533,10 +533,55 @@ export async function resolveFiscalInvoicePdfInput(
     }
   }
 
+  // Preferir invoice_lines (fonte de verdade pós-checkout); fallback a line_description.
+  const { data: dbLines } = await supabase
+    .from("invoice_lines")
+    .select(
+      "line_number, product_description, quantity, unit_price, credit_amount, debit_amount, tax_percentage, tax_exemption_code, tax_exemption_reason",
+    )
+    .eq("invoice_id", invoice.id)
+    .order("line_number", { ascending: true });
+
+  const parsedLinesFromDb: FiscalInvoiceLine[] | null = (() => {
+    if (!dbLines?.length) return null;
+    const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+    return dbLines.map((row, idx) => {
+      const qty = Number(row.quantity) || 1;
+      const unit = Number(row.unit_price) || 0;
+      const credit = Number(row.credit_amount) || 0;
+      const debit = Number(row.debit_amount) || 0;
+      const lineNet = credit > 0 ? credit : debit > 0 ? debit : Math.round(unit * qty * 100) / 100;
+      const pct = Number(row.tax_percentage) || 0;
+      const lineTotal = Math.round((lineNet + (lineNet * pct) / 100) * 100) / 100;
+      const desc = cap(String(row.product_description || "Serviço").trim());
+      const rule = getTaxRuleForLine(desc);
+      const exCode = row.tax_exemption_code || (pct === 0 ? rule.taxExemptionCode || "M11" : undefined);
+      const exReason =
+        row.tax_exemption_reason ||
+        (pct === 0 ? rule.taxExemptionReason || "Isenção no domínio da educação" : undefined);
+      return {
+        lineNumber: Number(row.line_number) || idx + 1,
+        description: desc,
+        quantity: qty,
+        unitPriceFmt: formatMoney(unit || lineNet),
+        totalAmountFmt: formatMoney(lineTotal),
+        totalNetFmt: formatMoney(lineNet),
+        taxPercentage: pct,
+        exemptionCode: pct === 0 ? exCode : undefined,
+        exemptionReason: pct === 0 ? exReason : undefined,
+        taxLabel: pct === 0 ? `Isento (${exCode || "M11"})` : `${pct}%`,
+      };
+    });
+  })();
+
   // Parse e classificação de linhas com regras tributárias educacionais
-  const parsedLines = (() => {
+  const parsedLines = parsedLinesFromDb ?? (() => {
     const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-    const parts = lineDescription.split(";").map((s) => s.trim()).filter(Boolean);
+    // Aceitar ";" (padrão) e "|" (checkout antigo do balcão).
+    const parts = lineDescription
+      .split(/[;|]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
 
     if (parts.length > 1) {
       return parts.map((part, idx) => {
@@ -666,14 +711,19 @@ export async function resolveFiscalInvoicePdfInput(
     }];
   })();
 
-  // Resumo de Impostos
+  // Resumo de Impostos — base por linha (total líquido da linha, não só preço unitário)
   const taxSummaryComputed = (() => {
     const taxGroups: Record<string, { base: number; iva: number; label: string }> = {};
     let subtotal = 0;
     let totalIva = 0;
+    const parseFmt = (s?: string) =>
+      parseFloat(String(s || "").replace(/[^\d.,-]/g, "").replace(",", ".")) || 0;
 
     for (const line of parsedLines) {
-      const val = parseFloat(line.unitPriceFmt.replace(/[^\d.,]/g, "").replace(",", ".")) || 0;
+      const qty = Number(line.quantity) || 1;
+      const unit = parseFmt(line.unitPriceFmt);
+      const netFromFmt = parseFmt(line.totalNetFmt);
+      const val = netFromFmt > 0 ? netFromFmt : Math.round(unit * qty * 100) / 100;
       const pct = line.taxPercentage ?? 0;
       const ivaAmt = Math.round(((val * pct) / 100) * 100) / 100;
       subtotal += val;
@@ -688,13 +738,25 @@ export async function resolveFiscalInvoicePdfInput(
       taxGroups[groupKey].iva += ivaAmt;
     }
 
+    // Fallback: parse antigo falhou (1 linha com valor << total) → usar totais do cabeçalho.
+    const invoiceNet = Number((invoice as { net_total?: number | null }).net_total);
+    const invoiceTax = Number((invoice as { tax_payable?: number | null }).tax_payable) || 0;
+    const grossSafe = Number.isFinite(gross) ? gross : 0;
+    const parseBroken =
+      Number.isFinite(invoiceNet) &&
+      invoiceNet > 0 &&
+      (subtotal <= 0 || (parsedLines.length === 1 && Math.abs(grossSafe - subtotal) > 1));
+
+    const finalSubtotal = parseBroken ? invoiceNet : subtotal;
+    const finalIva = parseBroken ? invoiceTax : totalIva;
+
     return {
-      subtotalFmt: formatMoney(subtotal),
-      ivaFmt: formatMoney(totalIva),
+      subtotalFmt: formatMoney(finalSubtotal),
+      ivaFmt: formatMoney(finalIva),
       taxSummary: Object.values(taxGroups).map((g) => ({
         label: g.label,
-        base: formatMoney(g.base),
-        iva: formatMoney(g.iva),
+        base: formatMoney(parseBroken && Object.keys(taxGroups).length === 1 ? finalSubtotal : g.base),
+        iva: formatMoney(parseBroken && Object.keys(taxGroups).length === 1 ? finalIva : g.iva),
       })),
     };
   })();

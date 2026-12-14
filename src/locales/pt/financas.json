@@ -25,8 +25,16 @@
     "expenses": "Despesas",
     "recurring": "Recorrentes",
     "categories": "Categorias",
+    "subscription": "Subscrição",
     "erp_payments": "Pagamentos ERP",
     "saft": "SAF-T (AGT)"
+  },
+  "subscription": {
+    "title": "Subscrição Edukamba",
+    "subtitle": "Pagamentos da escola à plataforma Edukamba (faturas de subscrição).",
+    "empty": "Sem faturas de subscrição registadas.",
+    "load_error": "Erro ao carregar faturas de subscrição",
+    "manage_in_settings": "Gerir em Definições"
   },
   "expenses": {
     "title": "Registo de despesas",

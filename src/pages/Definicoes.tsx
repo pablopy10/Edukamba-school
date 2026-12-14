@@ -54,6 +54,7 @@ import { PosTerminalsPanel } from "@/components/definicoes/PosTerminalsPanel";
 import { AuditLogsPanel } from "@/components/definicoes/AuditLogsPanel";
 import { InviteStaffUserDialog } from "@/components/definicoes/InviteStaffUserDialog";
 import { AgtFeV2SetupCard } from "@/components/fiscal/AgtFeV2SetupCard";
+import { FiscalSeriesPanel } from "@/components/fiscal/FiscalSeriesPanel";
 import { isSchoolSettingsAdmin } from "@/lib/schoolStaffRoles";
 import { isDefinicoesTabAllowed } from "@/lib/staffNavAccess";
 import { invokeAdminUpdateUserEmail } from "@/lib/admin/invokeAdminUpdateUserEmail";
@@ -2304,6 +2305,7 @@ const Definicoes = () => {
         {activeTab === "faturacao_eletronica" && schoolId && (
           <div className="flex flex-col gap-6">
             <AgtFeV2SetupCard schoolId={schoolId} schoolNif={school.nif} />
+            <FiscalSeriesPanel schoolId={schoolId} />
           </div>
         )}
 

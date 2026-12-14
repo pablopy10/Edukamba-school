@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { writeTabSearchParam } from "@/lib/syncTabSearchParam";
 import {
   Plus,
@@ -39,6 +39,7 @@ import { formatEventAudienceSummary, guardianInEducatorsAudience, audienceUsesPr
 import type { ParentChild } from "@/hooks/useParentChildren";
 import { useParentChildren } from "@/hooks/useParentChildren";
 import { DomainChargeRulesPanel } from "@/components/finance/DomainChargeRulesPanel";
+import { PagamentosFinanceHub } from "@/pages/Pagamentos";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { ModuleAuthorizationsPanel } from "@/components/authorizations/ModuleAuthorizationsPanel";
@@ -134,7 +135,6 @@ const makeRsvpKey = (eventId: string, studentId: string) => `${eventId}::${stude
 const Eventos = () => {
   const { t, formatDateLong, monthLabelsShort, weekdayLabelsMon, typeMeta } = useSchoolEventStrings();
   const native = isNativeMobileApp();
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { selectedYearId, selectedYear } = useAcademicYear();
   const [schoolId, setSchoolId] = useState<string | null>(null);
@@ -157,7 +157,7 @@ const Eventos = () => {
 
   const [audienceRoomNames, setAudienceRoomNames] = useState<Record<string, string>>({});
 
-  const [hubTab, setHubTab] = useState<"eventos" | "autorizacoes" | "regras">("eventos");
+  const [hubTab, setHubTab] = useState<"eventos" | "autorizacoes" | "regras" | "cobrancas">("eventos");
   const [rsvpMap, setRsvpMap] = useState<Record<string, RsvpResponse>>({});
   const [rsvpSavingKey, setRsvpSavingKey] = useState<string | null>(null);
   const [rosterStudentsForSchool, setRosterStudentsForSchool] = useState<StaffRosterStudent[]>([]);
@@ -227,16 +227,13 @@ const Eventos = () => {
 
   useEffect(() => {
     const tab = (searchParams.get("tab") || "").toLowerCase();
-    if (tab === "cobrancas" || tab === "pagamentos") {
-      navigate("/financeiro/cobrancas?origem=eventos", { replace: true });
-      return;
-    }
-    if (tab === "autorizacoes") setHubTab("autorizacoes");
+    if (tab === "cobrancas" || tab === "pagamentos") setHubTab("cobrancas");
+    else if (tab === "autorizacoes") setHubTab("autorizacoes");
     else if (tab === "regras") setHubTab("regras");
     else if (tab === "eventos") setHubTab("eventos");
-  }, [searchParams, navigate]);
+  }, [searchParams]);
 
-  const changeEventHubTab = (v: "eventos" | "autorizacoes" | "regras") => {
+  const changeEventHubTab = (v: "eventos" | "autorizacoes" | "regras" | "cobrancas") => {
     setHubTab(v);
     writeTabSearchParam(setSearchParams, v);
   };
@@ -742,41 +739,34 @@ const Eventos = () => {
       <Tabs
         value={hubTab}
         onValueChange={(v) =>
-          changeEventHubTab(v as "eventos" | "autorizacoes" | "regras")
+          changeEventHubTab(v as "eventos" | "autorizacoes" | "regras" | "cobrancas")
         }
-        className="flex flex-col gap-6"
+        className="w-full"
       >
-        <TabsList className="h-auto w-full flex-wrap justify-start gap-2 rounded-2xl border border-border bg-card p-2 shadow-soft">
-          <TabsTrigger value="eventos" className="rounded-full px-5">
-            {t("tab_events")}
+        <TabsList className="flex h-auto w-full flex-wrap gap-1">
+          <TabsTrigger value="eventos">{t("tab_events")}</TabsTrigger>
+          {canFinanceChargeRules && <TabsTrigger value="regras">{t("tab_charge_rules")}</TabsTrigger>}
+          <TabsTrigger value="cobrancas">
+            <Wallet className="mr-2 h-4 w-4" />
+            {t("tab_payments")}
           </TabsTrigger>
-          {canFinanceChargeRules && (
-            <TabsTrigger value="regras" className="rounded-full px-5">
-              {t("tab_charge_rules")}
-            </TabsTrigger>
-          )}
-          <TabsTrigger value="autorizacoes" className="rounded-full px-5">
-            <FileSignature className="mr-2 hidden h-4 w-4 sm:inline" strokeWidth={1.75} />
+          <TabsTrigger value="autorizacoes">
+            <FileSignature className="mr-2 h-4 w-4" />
             {t("tab_authorizations")}
           </TabsTrigger>
-          {!isParentRole && (
-            <Button asChild variant="outline" size="sm" className="ml-auto h-9 gap-1.5 rounded-full">
-              <Link to="/financeiro/cobrancas?origem=eventos">
-                <Wallet className="h-4 w-4" strokeWidth={1.75} />
-                {t("tab_payments")}
-              </Link>
-            </Button>
-          )}
         </TabsList>
-        <TabsContent value="eventos" className="mt-0 space-y-0 focus-visible:outline-none">
+        <TabsContent value="eventos" className="mt-4 space-y-0">
           {eventsTabBody}
         </TabsContent>
         {canFinanceChargeRules && (
-          <TabsContent value="regras" className="mt-0 focus-visible:outline-none">
+          <TabsContent value="regras" className="mt-4">
             <DomainChargeRulesPanel variant="event" schoolId={schoolId} role={role} />
           </TabsContent>
         )}
-        <TabsContent value="autorizacoes" className="mt-0 space-y-0 focus-visible:outline-none">
+        <TabsContent value="cobrancas" className="mt-4">
+          <PagamentosFinanceHub financePage="eventCharges" hidePageChrome />
+        </TabsContent>
+        <TabsContent value="autorizacoes" className="mt-4 space-y-0">
           <ModuleAuthorizationsPanel
             module="event"
             schoolId={schoolId}

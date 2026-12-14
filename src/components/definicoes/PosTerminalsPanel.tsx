@@ -17,7 +17,8 @@ type Terminal = {
 export function PosTerminalsPanel({ schoolId }: { schoolId: string | null }) {
   const [rows, setRows] = useState<Terminal[]>([]);
   const [loading, setLoading] = useState(false);
-  const [form, setForm] = useState({ code: "POS1", name: "Balcão 1", series_code: "EDK" });
+  const yearNow = new Date().getFullYear();
+  const [form, setForm] = useState({ code: "POS1", name: "Balcão 1", series_code: `FR${yearNow}` });
 
   const load = useCallback(async () => {
     if (!schoolId) return;
@@ -41,7 +42,7 @@ export function PosTerminalsPanel({ schoolId }: { schoolId: string | null }) {
       school_id: schoolId,
       code: form.code.trim().toUpperCase(),
       name: form.name.trim(),
-      series_code: form.series_code.trim().toUpperCase() || "EDK",
+      series_code: form.series_code.trim().toUpperCase() || `FR${yearNow}`,
       is_active: true,
     } as never);
     if (error) toast({ title: "Erro", description: error.message, variant: "destructive" });

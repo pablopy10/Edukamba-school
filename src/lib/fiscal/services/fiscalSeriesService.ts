@@ -16,8 +16,8 @@ export interface ReserveNumberResult {
 export class FiscalSeriesService {
   /**
    * Formata a numeração oficial no padrão AGT:
-   * {DocumentType} {Series}/{SequentialNumber}
-   * Ex: FT 2026/1, FR 2026/54, NC 2026/1, PF 2026/1
+   * - Série com tipo embutido (FR2026) → FR2026/1
+   * - Série legada (EDK) → FR EDK/1
    */
   static formatDocumentNumber(
     docType: FiscalDocType,
@@ -26,6 +26,9 @@ export class FiscalSeriesService {
   ): string {
     const type = docType.trim().toUpperCase();
     const series = seriesCode.trim().toUpperCase();
+    if (series.startsWith(type)) {
+      return `${series}/${sequentialNumber}`;
+    }
     return `${type} ${series}/${sequentialNumber}`;
   }
 

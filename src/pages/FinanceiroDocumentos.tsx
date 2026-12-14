@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -21,8 +20,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  Ban, FileDown, FileText, Loader2, MoreVertical, Printer, Receipt, RefreshCw, Search,
+  Ban, FileDown, FileText, Loader2, MoreVertical, PenLine, Printer, Receipt, RefreshCw, Search,
 } from "lucide-react";
+import { ManualInvoiceComposerPanel } from "@/components/finance/ManualInvoiceComposerPanel";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { FinanceiroSubnav } from "@/components/finance/FinanceiroSubnav";
@@ -64,7 +64,17 @@ type SchoolInvoiceItem = {
 const fmtAOA = (n: number) =>
   new Intl.NumberFormat("pt-PT", { style: "currency", currency: "AOA", maximumFractionDigits: 0 }).format(n || 0);
 
+type DocumentosTab = "invoices" | "emitir" | "saft";
+
+function parseDocumentosTab(raw: string | null): DocumentosTab {
+  if (raw === "emitir") return "emitir";
+  if (raw === "saft") return "saft";
+  return "invoices";
+}
+
 export default function FinanceiroDocumentos() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = parseDocumentosTab(searchParams.get("tab"));
   const native = isNativeMobileApp();
   const { role } = useUserRole();
   const canCancel = canCancelFiscalInvoice(role);
@@ -222,40 +232,66 @@ export default function FinanceiroDocumentos() {
     void loadInvoices();
   };
 
+  const setTab = (next: DocumentosTab) => {
+    const params = new URLSearchParams(searchParams);
+    if (next === "invoices") params.delete("tab");
+    else params.set("tab", next);
+    setSearchParams(params, { replace: true });
+  };
+
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Documentos fiscais</h1>
-          <p className="text-sm text-muted-foreground">
-            FT, FR, RC, NC e RE certificados pela AGT. Documentos já comunicados à FE só se rectificam via NC ou estorno RE.
-          </p>
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Documentos</h1>
+            <p className="text-sm text-muted-foreground">
+              {tab === "emitir"
+                ? "Emitir uma fatura manual (serviço avulso)."
+                : tab === "saft"
+                  ? "Exportação SAF-T e séries fiscais."
+                  : "Histórico de faturas e recibos emitidos."}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {tab !== "invoices" ? (
+              <Button type="button" variant="outline" onClick={() => setTab("invoices")}>
+                Voltar ao histórico
+              </Button>
+            ) : (
+              <>
+                {canSaft && schoolId ? (
+                  <Button type="button" variant="outline" className="gap-1.5" onClick={() => setTab("saft")}>
+                    <FileText className="h-4 w-4" />
+                    SAF-T
+                  </Button>
+                ) : null}
+                <Button type="button" className="gap-1.5" onClick={() => setTab("emitir")}>
+                  <PenLine className="h-4 w-4" />
+                  Emitir fatura
+                </Button>
+              </>
+            )}
+          </div>
         </div>
         <FinanceiroSubnav />
       </div>
 
-      <Tabs defaultValue="invoices" className="w-full">
-        <TabsList className="flex h-auto flex-wrap gap-1">
-          <TabsTrigger value="invoices" className="gap-1.5">
-            <Receipt className="h-3.5 w-3.5" /> Documentos emitidos
-          </TabsTrigger>
-          {canSaft && schoolId && (
-            <TabsTrigger value="saft" className="gap-1.5">
-              <FileText className="h-3.5 w-3.5" /> SAF-T / Séries
-            </TabsTrigger>
-          )}
-        </TabsList>
-
-        <TabsContent value="invoices" className="space-y-4">
+      {tab === "emitir" ? (
+        <ManualInvoiceComposerPanel />
+      ) : tab === "saft" && canSaft && schoolId ? (
+        <SaftExportCard schoolId={schoolId} />
+      ) : (
+        <div className="space-y-4">
           <Card>
             <CardHeader className="flex flex-col gap-4">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <CardTitle className="flex items-center gap-2">
-                    <Receipt className="h-5 w-5 text-primary" /> Documentos emitidos (AGT)
+                    <Receipt className="h-5 w-5 text-primary" /> Emitidos
                   </CardTitle>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Pesquisa por número, NIF ou adquirente. PDF oficial com QR AGT.
+                    Pesquisa por número, NIF ou adquirente.
                   </p>
                 </div>
                 <Button
@@ -537,14 +573,8 @@ export default function FinanceiroDocumentos() {
               )}
             </CardContent>
           </Card>
-        </TabsContent>
-
-        {canSaft && schoolId && (
-          <TabsContent value="saft" className="space-y-4">
-            <SaftExportCard schoolId={schoolId} />
-          </TabsContent>
-        )}
-      </Tabs>
+        </div>
+      )}
 
       <Dialog
         open={!!cancelDialog}

@@ -205,7 +205,7 @@ const Cursos = () => {
         <Tabs value={pageTab} onValueChange={(v) => setPageTab(v as "catalogo" | "curriculo")}>
           <TabsList>
             <TabsTrigger value="catalogo">Catálogo</TabsTrigger>
-            <TabsTrigger value="curriculo">Currículo MED</TabsTrigger>
+            <TabsTrigger value="curriculo">Currículo</TabsTrigger>
           </TabsList>
           <TabsContent value="curriculo" className="mt-4">
             <CurriculumMatrixPanel schoolId={schoolId} />

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { useTranslation } from "react-i18next";
@@ -19,7 +19,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Loader2, Plus, Pencil, Trash2, TrendingUp, TrendingDown, Wallet, AlertCircle, RefreshCw, Repeat, Power, FileSpreadsheet } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, TrendingUp, TrendingDown, Wallet, AlertCircle, RefreshCw, Repeat, Power, CreditCard } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -31,15 +31,7 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
   LineChart, Line,
 } from "recharts";
-import { useUserRole } from "@/hooks/useUserRole";
-import { isSchoolManagementOrTeacher } from "@/lib/schoolStaffRoles";
-import {
-  enrichErpPaymentsWithStudentNames,
-  fetchValidatedPaymentsForErpYear,
-  resolveStudentsForPayments,
-  runErpExcelExport,
-  type ErpPaymentExportRow,
-} from "@/lib/erpExport";
+import { SchoolSubscriptionInvoicesPanel } from "@/components/finance/SchoolSubscriptionInvoicesPanel";
 
 type Expense = {
   id: string;
@@ -145,16 +137,6 @@ const Financas = () => {
   const [deleteRec, setDeleteRec] = useState<string | null>(null);
   const [generatingId, setGeneratingId] = useState<string | null>(null);
 
-  const { role } = useUserRole();
-  const staffCanExportErp = isSchoolManagementOrTeacher(role);
-
-  type ErpPaymentLine = ErpPaymentExportRow & { studentName: string };
-
-  const [erpPaymentLines, setErpPaymentLines] = useState<ErpPaymentLine[]>([]);
-  const [erpLoading, setErpLoading] = useState(false);
-  const [erpExportFilter, setErpExportFilter] = useState<"all" | "pending" | "exported">("all");
-  const [erpExporting, setErpExporting] = useState(false);
-
   const fetchAll = async () => {
     setLoading(true);
     const { data: profile } = await supabase
@@ -206,73 +188,9 @@ const Financas = () => {
 
   useEffect(() => { fetchAll(); /* eslint-disable-next-line */ }, [year]);
 
-  const loadErpPayments = useCallback(async () => {
-    if (!schoolId || !staffCanExportErp || native) {
-      setErpPaymentLines([]);
-      return;
-    }
-    setErpLoading(true);
-    const { data, error } = await fetchValidatedPaymentsForErpYear(supabase, schoolId, year);
-    if (error) {
-      toast({ title: t("toast.load_payments_error"), description: error.message, variant: "destructive" });
-      setErpLoading(false);
-      return;
-    }
-    const rows = data ?? [];
-    const studentMap = await resolveStudentsForPayments(supabase, rows);
-    setErpPaymentLines(enrichErpPaymentsWithStudentNames(rows, studentMap));
-    setErpLoading(false);
-  }, [schoolId, year, staffCanExportErp, native, t]);
-
-  useEffect(() => {
-    loadErpPayments();
-  }, [loadErpPayments]);
-
-  const filteredErpPayments = useMemo(() => {
-    if (erpExportFilter === "pending") {
-      return erpPaymentLines.filter((p) => !p.erp_exported_at);
-    }
-    if (erpExportFilter === "exported") {
-      return erpPaymentLines.filter((p) => !!p.erp_exported_at);
-    }
-    return erpPaymentLines;
-  }, [erpPaymentLines, erpExportFilter]);
-
   const expensesPagination = useClientPagination(expenses, String(year));
   const recurringPagination = useClientPagination(recurring, "recurring");
   const categoriesPagination = useClientPagination(categories, "categories");
-  const erpPagination = useClientPagination(filteredErpPayments, [erpExportFilter, String(year)].join("|"));
-
-  const exportPaymentsToErp = async () => {
-    if (!schoolId || filteredErpPayments.length === 0) {
-      toast({ title: t("toast.nothing_to_export"), description: t("toast.nothing_to_export_filter"), variant: "destructive" });
-      return;
-    }
-    setErpExporting(true);
-    const paymentsPayload = filteredErpPayments.map(({ studentName: _, ...row }) => row);
-    const result = await runErpExcelExport({
-      supabase,
-      schoolId,
-      payments: paymentsPayload,
-      filenameYearSegment: year,
-      markAsExported: true,
-    });
-    setErpExporting(false);
-    if (result.empty) {
-      toast({ title: t("toast.nothing_to_export"), variant: "destructive" });
-      return;
-    }
-    if (result.exportMarkedError) {
-      toast({ title: t("toast.export_mark_error"), description: result.exportMarkedError, variant: "destructive" });
-      await loadErpPayments();
-      return;
-    }
-    toast({
-      title: t("toast.export_done"),
-      description: t("toast.export_done_desc", { count: result.count }),
-    });
-    await loadErpPayments();
-  };
 
   const expByMonth = useMemo(() => {
     const map: Record<number, number> = {};
@@ -616,9 +534,9 @@ const Financas = () => {
             <TabsTrigger value="expenses">{t("tabs.expenses")}</TabsTrigger>
             <TabsTrigger value="recurring">{t("tabs.recurring")}</TabsTrigger>
             <TabsTrigger value="categories">{t("tabs.categories")}</TabsTrigger>
-            {staffCanExportErp && !native && (
-              <TabsTrigger value="erp-payments" className="gap-1.5">
-                <FileSpreadsheet className="h-3.5 w-3.5" /> {t("tabs.erp_payments")}
+            {!native && (
+              <TabsTrigger value="subscription" className="gap-1.5">
+                <CreditCard className="h-3.5 w-3.5" /> {t("tabs.subscription")}
               </TabsTrigger>
             )}
           </TabsList>
@@ -830,107 +748,9 @@ const Financas = () => {
             </Card>
           </TabsContent>
 
-          {staffCanExportErp && !native && (
-            <TabsContent value="erp-payments" className="space-y-4">
-              <Card>
-                <CardHeader className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-                  <div>
-                    <CardTitle>{t("erp.title")}</CardTitle>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {t("erp.subtitle", { year })}
-                    </p>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      {t("erp.config_hint")}
-                    </p>
-                  </div>
-                  <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-                    <Select value={erpExportFilter} onValueChange={(v) => setErpExportFilter(v as typeof erpExportFilter)}>
-                      <SelectTrigger className="w-full sm:w-[220px]">
-                        <SelectValue placeholder={t("erp.filter_placeholder")} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">{t("erp.filter_all")}</SelectItem>
-                        <SelectItem value="pending">{t("erp.filter_pending")}</SelectItem>
-                        <SelectItem value="exported">{t("erp.filter_exported")}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <Button
-                      type="button"
-                      className="gap-2"
-                      disabled={erpExporting || filteredErpPayments.length === 0}
-                      onClick={exportPaymentsToErp}
-                    >
-                      {erpExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
-                      {t("erp.export_button")}
-                    </Button>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  {erpLoading ? (
-                    <div className="flex justify-center py-12">
-                      <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-                    </div>
-                  ) : filteredErpPayments.length === 0 ? (
-                    <p className="py-10 text-center text-muted-foreground">
-                      {t("erp.empty")}
-                    </p>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm">
-                        <thead>
-                          <tr className="border-b text-left text-muted-foreground">
-                            <th className="py-2 px-2">{t("erp.col_date")}</th>
-                            <th className="py-2 px-2">{t("erp.col_student")}</th>
-                            <th className="py-2 px-2">{t("erp.col_amount")}</th>
-                            <th className="py-2 px-2">{t("erp.col_method")}</th>
-                            <th className="py-2 px-2">{t("erp.col_export_status")}</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {erpPagination.paged.map((p) => (
-                            <tr key={p.id} className="border-b hover:bg-muted/30">
-                              <td className="py-2 px-2 whitespace-nowrap font-mono text-xs">
-                                {p.payment_date ? p.payment_date.slice(0, 10) : t("common.em_dash")}
-                              </td>
-                              <td className="py-2 px-2 font-medium">{p.studentName}</td>
-                              <td className="py-2 px-2">{fmtAOA(Number(p.amount_paid))}</td>
-                              <td className="py-2 px-2">{p.method ?? t("common.em_dash")}</td>
-                              <td className="py-2 px-2">
-                                {p.erp_exported_at ? (
-                                  <Badge variant="secondary" className="font-normal">
-                                    {t("erp.badge_exported")}{" "}
-                                    {new Date(p.erp_exported_at).toLocaleString("pt-PT", {
-                                      dateStyle: "short",
-                                      timeStyle: "short",
-                                    })}
-                                  </Badge>
-                                ) : (
-                                  <Badge variant="outline" className="border-amber-500/50 text-amber-800 dark:text-amber-200">
-                                    {t("erp.badge_pending")}
-                                  </Badge>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                  {!erpLoading && filteredErpPayments.length > 0 && (
-                    <ListPaginationFooter
-                      pageFrom={erpPagination.pageFrom}
-                      pageTo={erpPagination.pageTo}
-                      total={filteredErpPayments.length}
-                      currentPage={erpPagination.page}
-                      totalPages={erpPagination.totalPages}
-                      onPrev={erpPagination.goPrev}
-                      onNext={erpPagination.goNext}
-                      canPrev={erpPagination.canPrev}
-                      canNext={erpPagination.canNext}
-                    />
-                  )}
-                </CardContent>
-              </Card>
+          {!native && (
+            <TabsContent value="subscription" className="space-y-4">
+              <SchoolSubscriptionInvoicesPanel schoolId={schoolId} />
             </TabsContent>
           )}
         </Tabs>

@@ -1,7 +1,7 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { useUserRole } from "@/hooks/useUserRole";
 import { isNativeManagerPathAllowed, isNativeMobileApp, isNativeOpsManager } from "@/lib/nativeApp";
-import { FileText, TrendingUp, Wallet, ShoppingCart, Landmark, PenLine } from "lucide-react";
+import { FileText, TrendingUp, Wallet, Landmark } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useModules } from "@/context/ModulesContext";
 import { useSchoolPermissionMatrix } from "@/hooks/useSchoolPermissionMatrix";
@@ -11,55 +11,46 @@ import type { ModuleKey } from "@/context/ModulesContext";
 const LINKS: {
   to: string;
   label: string;
+  hint: string;
   icon: typeof Wallet;
   moduleKeys: ModuleKey[];
   match?: (pathname: string) => boolean;
 }[] = [
   {
     to: "/financeiro/cobrancas",
-    label: "Cobranças",
+    label: "Receber",
+    hint: "Cobranças e balcão",
     icon: Wallet,
     moduleKeys: ["cobrancas", "propinas"],
+    match: (path) => path.startsWith("/financeiro/cobrancas") || path.startsWith("/financeiro/pos"),
   },
   {
     to: "/financeiro/documentos",
-    label: "Documentos fiscais",
+    label: "Documentos",
+    hint: "Faturas e recibos",
     icon: FileText,
     moduleKeys: ["documentos_fiscais"],
-  },
-  {
-    to: "/financeiro/faturas",
-    label: "Faturas",
-    icon: PenLine,
-    moduleKeys: ["documentos_fiscais", "cobrancas"],
-  },
-  {
-    to: "/financeiro/pos",
-    label: "Balcão POS",
-    icon: ShoppingCart,
-    moduleKeys: ["documentos_fiscais", "cobrancas", "propinas"],
+    match: (path) => path.startsWith("/financeiro/documentos") || path.startsWith("/financeiro/faturas"),
   },
   {
     to: "/financeiro/tesouraria",
-    label: "Tesouraria",
+    label: "Acordos",
+    hint: "Pagamentos parcelados",
     icon: Landmark,
     moduleKeys: ["documentos_fiscais", "financas", "cobrancas"],
   },
   {
     to: "/financas",
-    label: "Finanças",
+    label: "Despesas",
+    hint: "Gastos da escola",
     icon: TrendingUp,
     moduleKeys: ["financas"],
-  },
-  {
-    to: "/orcamentos",
-    label: "Orçamentos",
-    icon: FileText,
-    moduleKeys: ["orcamentos"],
   },
 ];
 
 export function FinanceiroSubnav() {
+  const location = useLocation();
+  const pathname = location.pathname;
   const { modules } = useModules();
   const { canReadModule } = useSchoolPermissionMatrix();
   const { role, loading: roleLoading } = useUserRole();
@@ -73,25 +64,30 @@ export function FinanceiroSubnav() {
   if (visible.length === 0 || (nativeDesk && visible.length === 1)) return null;
 
   return (
-    <nav className="flex flex-wrap gap-2" aria-label="Navegação do hub Financeiro">
-      {visible.map(({ to, label, icon: Icon }) => (
-        <NavLink
-          key={to}
-          to={to}
-          end={to !== "/financeiro/cobrancas"}
-          className={({ isActive }) =>
-            cn(
-              "inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors",
-              isActive
-                ? "border-primary bg-primary/10 text-primary"
-                : "border-border text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-            )
-          }
-        >
-          <Icon className="h-4 w-4" />
-          {label}
-        </NavLink>
-      ))}
+    <nav
+      className="flex gap-1 overflow-x-auto border-b border-border pb-px"
+      aria-label="Áreas do Financeiro"
+    >
+      {visible.map(({ to, label, hint, icon: Icon, match }) => {
+        const active = match ? match(pathname) : pathname === to || pathname.startsWith(`${to}/`);
+        return (
+          <NavLink
+            key={to}
+            to={to}
+            end={to === "/financas"}
+            title={hint}
+            className={cn(
+              "inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors",
+              active
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",
+            )}
+          >
+            <Icon className="h-4 w-4" />
+            {label}
+          </NavLink>
+        );
+      })}
     </nav>
   );
 }

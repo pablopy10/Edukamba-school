@@ -26,8 +26,6 @@ export type AssessmentRecord = {
   weight: number;
   description: string | null;
   term_id: string | null;
-  /** MED component: MAC · NPP · NPT · EXAM · RECUPERACAO · ESPECIAL */
-  med_component?: string | null;
 };
 
 type Option = { id: string; name: string };
@@ -72,7 +70,6 @@ const empty: AssessmentRecord = {
   weight: 0,
   description: "",
   term_id: null,
-  med_component: null,
 };
 
 export const AssessmentFormDialog = ({
@@ -115,7 +112,6 @@ export const AssessmentFormDialog = ({
       weight: Number(initial?.weight ?? 0),
       description: initial?.description ?? "",
       term_id: initial?.term_id ?? null,
-      med_component: initial?.med_component ?? null,
     });
   }, [open, initial, lockTeacherId, lockSubjectId]);
 
@@ -284,7 +280,6 @@ export const AssessmentFormDialog = ({
       weight: Number(form.weight) || 0,
       description: form.description?.trim() || null,
       term_id: form.term_id,
-      med_component: form.med_component || null,
     };
 
     const { error } = form.id
@@ -408,27 +403,6 @@ export const AssessmentFormDialog = ({
           <div className="space-y-2">
             <Label>{t("weight_label")}</Label>
             <Input type="number" min={0} max={100} value={form.weight} onChange={(e) => update("weight", Number(e.target.value))} />
-          </div>
-
-          <div className="space-y-2">
-            <Label>Componente MED</Label>
-            <Select
-              value={form.med_component ?? "auto"}
-              onValueChange={(v) => update("med_component", v === "auto" ? null : v)}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="auto">Auto (pelo tipo)</SelectItem>
-                <SelectItem value="MAC">MAC</SelectItem>
-                <SelectItem value="NPP">NPP</SelectItem>
-                <SelectItem value="NPT">NPT</SelectItem>
-                <SelectItem value="EXAM">Exame</SelectItem>
-                <SelectItem value="RECUPERACAO">Recurso</SelectItem>
-                <SelectItem value="ESPECIAL">Exame especial</SelectItem>
-              </SelectContent>
-            </Select>
           </div>
 
           <div className="space-y-2 sm:col-span-2">

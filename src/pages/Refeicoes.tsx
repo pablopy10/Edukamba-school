@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { writeTabSearchParam } from "@/lib/syncTabSearchParam";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,13 +39,14 @@ import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { canValidateSchoolPaymentProofs, isSchoolManagementRole } from "@/lib/schoolStaffRoles";
 import { useParentChildren } from "@/hooks/useParentChildren";
 import { DomainChargeRulesPanel } from "@/components/finance/DomainChargeRulesPanel";
+import { PagamentosFinanceHub } from "@/pages/Pagamentos";
 import { useHomeroomStudentIds } from "@/hooks/useHomeroomStudentIds";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { ModuleAuthorizationsPanel } from "@/components/authorizations/ModuleAuthorizationsPanel";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 
-type MealTab = "planos" | "inscricoes" | "regras" | "autorizacoes";
+type MealTab = "planos" | "inscricoes" | "regras" | "autorizacoes" | "cobrancas";
 type EnrollmentFeeStatus = "paid" | "pending" | "none";
 
 type MealProgramRow = {
@@ -74,7 +75,6 @@ type MealEnrollmentRow = {
 const Refeicoes = () => {
   const { t, i18n } = useTranslation("pages", { keyPrefix: "refeicoes" });
   const locale = i18n.language?.startsWith("fr") ? "fr-FR" : i18n.language?.startsWith("en") ? "en-GB" : "pt-PT";
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const native = isNativeMobileApp();
   const { selectedYearId, schoolId: aySchoolId } = useAcademicYear();
@@ -142,15 +142,12 @@ const Refeicoes = () => {
 
   useEffect(() => {
     const q = (searchParams.get("tab") || "").toLowerCase();
-    if (q === "cobrancas" || q === "pagamentos") {
-      navigate("/financeiro/cobrancas?origem=refeicoes", { replace: true });
-      return;
-    }
-    if (q === "autorizacoes") setTab("autorizacoes");
+    if (q === "cobrancas" || q === "pagamentos") setTab("cobrancas");
+    else if (q === "autorizacoes") setTab("autorizacoes");
     else if (q === "planos" && canManageMealFinance) setTab("planos");
     else if (q === "regras" && canManageChargeRules) setTab("regras");
     else if (q === "inscricoes") setTab("inscricoes");
-  }, [searchParams, canManageMealFinance, canManageChargeRules, navigate]);
+  }, [searchParams, canManageMealFinance, canManageChargeRules]);
 
   useEffect(() => {
     if (tab === "regras" && !canManageChargeRules) setTab("inscricoes");
@@ -396,18 +393,14 @@ const Refeicoes = () => {
               {t("tab_enrollments")}
             </TabsTrigger>
             {canManageChargeRules && <TabsTrigger value="regras">{t("tab_rules")}</TabsTrigger>}
+            <TabsTrigger value="cobrancas">
+              <Wallet className="mr-2 h-4 w-4" />
+              {t("tab_payments")}
+            </TabsTrigger>
             <TabsTrigger value="autorizacoes">
               <FileSignature className="mr-2 h-4 w-4" />
               {t("tab_authorizations")}
             </TabsTrigger>
-            {!isParent && (
-              <Button asChild variant="outline" size="sm" className="ml-auto h-9 gap-1.5">
-                <Link to="/financeiro/cobrancas?origem=refeicoes">
-                  <Wallet className="h-4 w-4" />
-                  {t("tab_payments")}
-                </Link>
-              </Button>
-            )}
           </TabsList>
 
           {canManageMealFinance && (
@@ -547,7 +540,7 @@ const Refeicoes = () => {
                               </Badge>
                             </TableCell>
                             <TableCell className="text-right">
-                              <Button size="sm" variant="ghost" onClick={() => navigate("/financeiro/cobrancas?origem=refeicoes")} title={t("view_charges")}>
+                              <Button size="sm" variant="ghost" onClick={() => changeMealTab("cobrancas")} title={t("view_charges")}>
                                 <Wallet className="h-4 w-4" />
                               </Button>
                               {(canManageMealFinance || role === "TEACHER") && (
@@ -576,6 +569,10 @@ const Refeicoes = () => {
                 )}
               </Card>
             )}
+          </TabsContent>
+
+          <TabsContent value="cobrancas" className="mt-4">
+            <PagamentosFinanceHub financePage="mealCharges" hidePageChrome />
           </TabsContent>
 
           <TabsContent value="autorizacoes" className="mt-4">

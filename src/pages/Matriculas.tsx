@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { writeTabSearchParam } from "@/lib/syncTabSearchParam";
-import { Search, Plus, Pencil, Trash2, Loader2, CheckCircle2, FileSignature, Wallet } from "lucide-react";
+import { Search, Plus, Pencil, Trash2, Loader2, CheckCircle2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { EnrollmentFormDialog, EnrollmentRow } from "@/components/matriculas/EnrollmentFormDialog";
@@ -19,19 +19,16 @@ import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPor
 import { isNativeMobileApp, showPageKpiCards, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { EnrollmentChargeRulesPanel } from "@/components/finance/EnrollmentChargeRulesPanel";
-import { ModuleAuthorizationsPanel } from "@/components/authorizations/ModuleAuthorizationsPanel";
 import { ApplicationsPanel } from "@/components/matriculas/ApplicationsPanel";
 import { BatchPromotePanel } from "@/components/matriculas/BatchPromotePanel";
-import { AcademicDocumentsPanel } from "@/components/matriculas/AcademicDocumentsPanel";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
-import { canValidateSchoolPaymentProofs, isSchoolManagementRole } from "@/lib/schoolStaffRoles";
+import { canValidateSchoolPaymentProofs } from "@/lib/schoolStaffRoles";
 import { intlLocaleTagFromLng } from "@/lib/intlLocale";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 
 type EnrollmentFeeStatus = "paid" | "pending" | "none";
-type MatriculasTab = "lista" | "regras" | "autorizacoes" | "candidaturas" | "promocao" | "documentos";
+type MatriculasTab = "lista" | "candidaturas" | "promocao";
 
 type Opt = { id: string; name: string };
 type YearOpt = { id: string; label: string; is_active: boolean | null };
@@ -77,7 +74,6 @@ const Matriculas = () => {
   const showEnrollmentRowActions = !isParent && !enrollmentReadOnly;
   const canManageChargeRules = !isParent && canValidateSchoolPaymentProofs(role);
   const enrollmentTableColSpan = showEnrollmentRowActions ? 7 : 6;
-  const canManageAuthorizations = isSchoolManagementRole(role);
   const [matriculasTab, setMatriculasTab] = useState<MatriculasTab>("lista");
   const [enrollments, setEnrollments] = useState<EnrollmentRow[]>([]);
   const [feeStatusByEnrollment, setFeeStatusByEnrollment] = useState<Record<string, EnrollmentFeeStatus>>({});
@@ -126,12 +122,9 @@ const Matriculas = () => {
       navigate("/financeiro/cobrancas?origem=matriculas", { replace: true });
       return;
     }
-    if (tab === "autorizacoes") setMatriculasTab("autorizacoes");
-    else if (tab === "regras") setMatriculasTab("regras");
-    else if (tab === "candidaturas") setMatriculasTab("candidaturas");
+    if (tab === "candidaturas") setMatriculasTab("candidaturas");
     else if (tab === "promocao") setMatriculasTab("promocao");
-    else if (tab === "documentos") setMatriculasTab("documentos");
-    else if (tab === "lista") setMatriculasTab("lista");
+    else setMatriculasTab("lista");
   }, [searchParams, navigate]);
 
   useEffect(() => {
@@ -437,31 +430,13 @@ const Matriculas = () => {
         </div>
 
         <Tabs value={matriculasTab} onValueChange={(v) => changeMatriculasTab(v as MatriculasTab)} className="w-full">
-          <TabsList className="flex h-auto w-full flex-wrap gap-1">
-            <TabsTrigger value="lista">{t("matriculas.tab_list")}</TabsTrigger>
-            {canManageChargeRules && (
-              <TabsTrigger value="regras">{t("matriculas.tab_charge_rules")}</TabsTrigger>
-            )}
-            <TabsTrigger value="autorizacoes">
-              <FileSignature className="mr-2 h-4 w-4" />
-              {t("matriculas.tab_authorisations")}
-            </TabsTrigger>
-            {canManageChargeRules && (
-              <>
-                <TabsTrigger value="candidaturas">Pré-inscrições</TabsTrigger>
-                <TabsTrigger value="promocao">Promoção em lote</TabsTrigger>
-                <TabsTrigger value="documentos">Docs académicos</TabsTrigger>
-              </>
-            )}
-            {!isParent && (
-              <Button asChild variant="outline" size="sm" className="h-9 gap-1.5">
-                <Link to="/financeiro/cobrancas?origem=matriculas">
-                  <Wallet className="h-4 w-4" />
-                  {t("matriculas.tab_payments")}
-                </Link>
-              </Button>
-            )}
-          </TabsList>
+          {canManageChargeRules && (
+            <TabsList className="flex h-auto w-full flex-wrap gap-1">
+              <TabsTrigger value="lista">{t("matriculas.tab_list")}</TabsTrigger>
+              <TabsTrigger value="candidaturas">Pré-inscrições</TabsTrigger>
+              <TabsTrigger value="promocao">Promoção em lote</TabsTrigger>
+            </TabsList>
+          )}
 
           <TabsContent value="lista" className="mt-4 border-0 bg-transparent p-0 shadow-none">
             <div className="flex flex-col gap-6">
@@ -750,32 +725,14 @@ const Matriculas = () => {
 
           {canManageChargeRules && (
             <>
-              <TabsContent value="regras" className="mt-4 border-0 bg-transparent p-0 shadow-none">
-                <EnrollmentChargeRulesPanel schoolId={schoolId} role={role} />
-              </TabsContent>
               <TabsContent value="candidaturas" className="mt-4 border-0 bg-transparent p-0 shadow-none">
                 <ApplicationsPanel schoolId={schoolId} />
               </TabsContent>
               <TabsContent value="promocao" className="mt-4 border-0 bg-transparent p-0 shadow-none">
                 <BatchPromotePanel schoolId={schoolId} />
               </TabsContent>
-              <TabsContent value="documentos" className="mt-4 border-0 bg-transparent p-0 shadow-none">
-                <AcademicDocumentsPanel schoolId={schoolId} />
-              </TabsContent>
             </>
           )}
-
-          <TabsContent value="autorizacoes" className="mt-4 border-0 bg-transparent p-0 shadow-none">
-            <ModuleAuthorizationsPanel
-              module="enrollment"
-              schoolId={schoolId}
-              userId={user?.id ?? null}
-              role={role}
-              isParent={isParent}
-              childIds={childIds}
-              canManageTemplates={canManageAuthorizations}
-            />
-          </TabsContent>
         </Tabs>
 
         {native && allowEnrollmentMutations && matriculasTab === "lista" && (

@@ -170,7 +170,7 @@ export class BillingEngineService {
       }
     }
 
-    const seriesCode = params.seriesCode?.trim() || "EDK";
+    const seriesCode = params.seriesCode?.trim() || "DEFAULT";
     const currentFiscalYear = new Date().getFullYear();
     const invoiceDate = formatInvoiceDate(params.paymentDate || new Date());
     const issuedAt = new Date().toISOString();
@@ -387,7 +387,7 @@ export class BillingEngineService {
     if (!schoolId) return { ok: false, message: "schoolId é obrigatório" };
     if (!params.lines?.length) return { ok: false, message: "Pelo menos uma linha de serviço/produto é obrigatória" };
 
-    const seriesCode = params.seriesCode?.trim() || "EDK";
+    const seriesCode = params.seriesCode?.trim() || "DEFAULT";
     const currentFiscalYear = new Date().getFullYear();
     const invoiceDate = formatInvoiceDate(new Date());
     const dueDate = formatInvoiceDate(params.dueDate || new Date());
@@ -604,7 +604,7 @@ export class BillingEngineService {
     }
 
     const schoolId = ft.school_id;
-    const seriesCode = params.seriesCode?.trim() || "EDK";
+    const seriesCode = params.seriesCode?.trim() || "DEFAULT";
     const currentFiscalYear = new Date().getFullYear();
     const invoiceDate = formatInvoiceDate(params.paymentDate || new Date());
     const issuedAt = new Date().toISOString();
@@ -790,7 +790,7 @@ export class BillingEngineService {
     if (!schoolId) return { ok: false, message: "schoolId é obrigatório" };
     if (!params.lines?.length) return { ok: false, message: "Pelo menos uma linha de serviço/produto é obrigatória" };
 
-    const seriesCode = params.seriesCode?.trim() || "EDK";
+    const seriesCode = params.seriesCode?.trim() || "DEFAULT";
     const invoiceDate = formatInvoiceDate(new Date());
     const dueDate = formatInvoiceDate(params.dueDate || new Date());
     const issuedAt = new Date().toISOString();
@@ -1065,7 +1065,7 @@ export class BillingEngineService {
     }
 
     const schoolId = orig.school_id;
-    const seriesCode = params.seriesCode?.trim() || "EDK";
+    const seriesCode = params.seriesCode?.trim() || "DEFAULT";
     const currentFiscalYear = new Date().getFullYear();
     const invoiceDate = formatInvoiceDate(new Date());
     const issuedAt = new Date().toISOString();

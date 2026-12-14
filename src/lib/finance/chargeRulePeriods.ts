@@ -105,11 +105,27 @@ export type DomainChargeRuleRow = ChargeRulePeriodShape & {
   meal_program_id?: string;
   activity_charge_rule_classrooms?: { classroom_id: string }[] | null;
   activity_charge_rule_students?: { student_id: string }[] | null;
+  activity_charge_rule_except_students?: { student_id: string }[] | null;
   transport_charge_rule_classrooms?: { classroom_id: string }[] | null;
   transport_charge_rule_students?: { student_id: string }[] | null;
+  transport_charge_rule_except_students?: { student_id: string }[] | null;
   meal_charge_rule_classrooms?: { classroom_id: string }[] | null;
   meal_charge_rule_students?: { student_id: string }[] | null;
+  meal_charge_rule_except_students?: { student_id: string }[] | null;
+  event_charge_rule_except_students?: { student_id: string }[] | null;
 };
+
+function exceptStudentIds(rule: DomainChargeRuleRow): Set<string> {
+  return new Set(
+    (
+      rule.activity_charge_rule_except_students ??
+      rule.transport_charge_rule_except_students ??
+      rule.meal_charge_rule_except_students ??
+      rule.event_charge_rule_except_students ??
+      []
+    ).map((x) => x.student_id),
+  );
+}
 
 export type StudentLite = { id: string; full_name: string; classroom_id: string | null };
 export type ClassroomLite = { id: string; name: string; academic_year_id?: string | null };
@@ -156,6 +172,13 @@ function ruleTargetsStudent(rule: DomainChargeRuleRow, student: StudentLite, roo
   return false;
 }
 
+function ruleAppliesToStudent(rule: DomainChargeRuleRow, student: StudentLite, roomList: ClassroomLite[]): boolean {
+  if (exceptStudentIds(rule).has(student.id)) return false;
+  const ts = rule.target_scope || "all_enrolled";
+  if (ts === "all_enrolled") return true;
+  return ruleTargetsStudent(rule, student, roomList);
+}
+
 function chooseBestRuleForStudent(
   rules: DomainChargeRuleRow[],
   student: StudentLite,
@@ -163,20 +186,22 @@ function chooseBestRuleForStudent(
   roomList: ClassroomLite[],
 ): DomainChargeRuleRow | null {
   const studentRules = rules.filter(
-    (r) => r.target_scope === "students" && ruleTargetsStudent(r, student, roomList),
+    (r) => r.target_scope === "students" && ruleAppliesToStudent(r, student, roomList),
   );
   if (studentRules.length > 0) {
     return studentRules.find((r) => r.academic_year_id === yearId) ?? studentRules[0];
   }
 
   const classroomRules = rules.filter(
-    (r) => r.target_scope === "classrooms" && ruleTargetsStudent(r, student, roomList),
+    (r) => r.target_scope === "classrooms" && ruleAppliesToStudent(r, student, roomList),
   );
   if (classroomRules.length > 0) {
     return classroomRules.find((r) => r.academic_year_id === yearId) ?? classroomRules[0];
   }
 
-  const allRules = rules.filter((r) => r.target_scope === "all_enrolled");
+  const allRules = rules.filter(
+    (r) => r.target_scope === "all_enrolled" && ruleAppliesToStudent(r, student, roomList),
+  );
   if (allRules.length > 0) {
     return allRules.find((r) => r.academic_year_id === yearId) ?? allRules[0];
   }
@@ -204,7 +229,10 @@ export function studentsMatchingDomainChargeRule(
     (r) => chargeRuleEntityId(r) === entityId && (r.academic_year_id === yearId || r.academic_year_id == null),
   );
 
+  const exceptIds = exceptStudentIds(rule);
+
   const studentsForRule = enrolled.filter((student) => {
+    if (exceptIds.has(student.id)) return false;
     if (ts === "students") {
       if (!ruleTargetsStudent(rule, student, roomList)) return false;
     } else if (ts === "classrooms") {

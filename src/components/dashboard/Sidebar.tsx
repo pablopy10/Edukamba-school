@@ -137,14 +137,13 @@ const sections: NavSection[] = [
         labelKey: "nav.tuition",
         to: "/propinas",
         moduleKey: "propinas",
-        parentOnly: true,
       },
       {
         icon: TrendingUp,
         labelKey: "nav.finance_hub",
         to: "/financeiro/cobrancas",
         hideForParent: true,
-        anyModuleKeys: ["cobrancas", "documentos_fiscais", "financas", "orcamentos", "propinas"],
+        anyModuleKeys: ["cobrancas", "documentos_fiscais", "financas", "orcamentos"],
       },
     ],
   },
@@ -155,7 +154,7 @@ const other: NavItem[] = [
   { icon: Settings, labelKey: "nav.settings", to: "/definicoes" },
 ];
 
-const FINANCEIRO_PATHS = ["/financeiro", "/financas", "/orcamentos", "/propinas"];
+const FINANCEIRO_PATHS = ["/financeiro", "/financas", "/orcamentos"];
 
 function routeMatchesSidebar(pathname: string, to: string): boolean {
   if (to === "/dashboard") return pathname === "/dashboard" || pathname === "/";

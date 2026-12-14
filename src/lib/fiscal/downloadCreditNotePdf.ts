@@ -21,7 +21,7 @@ type ParsedItem = {
 
 /** Parseia o line_description no formato "Desc:Valor:IvaPct; Desc2:Valor2:IvaPct2" */
 function parseLineDescription(lineDesc: string): ParsedItem[] {
-  const parts = lineDesc.split(";").map((s) => s.trim()).filter(Boolean);
+  const parts = lineDesc.split(/[;|]/).map((s) => s.trim()).filter(Boolean);
   const items: ParsedItem[] = [];
 
   for (const part of parts) {

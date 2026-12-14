@@ -17,7 +17,7 @@ export function chargePortalPath(kind: ChargeLinkKind): string {
     case "event":
       return "/eventos?tab=cobrancas";
     case "enrollment":
-      return "/matriculas?tab=cobrancas";
+      return "/financeiro/cobrancas?origem=matriculas";
     default:
       return "/financeiro/cobrancas";
   }

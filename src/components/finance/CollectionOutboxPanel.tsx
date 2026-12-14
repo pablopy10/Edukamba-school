@@ -18,6 +18,11 @@ type OutboxRow = {
 };
 
 const TEMPLATE_LABELS: Record<string, string> = {
+  debt_agreement_created: "Acordo criado",
+  debt_d_minus_5: "Acordo D-5",
+  debt_d0: "Acordo D0",
+  debt_d_plus_7: "Acordo atraso D+7",
+  debt_d_plus_15: "Acordo atraso D+15",
   tuition_d_minus_5: "Propina D-5",
   tuition_d0: "Propina D0 (vence hoje)",
   tuition_d_plus_7: "Atraso D+7",

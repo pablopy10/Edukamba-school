@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2, Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -12,16 +12,22 @@ type Classroom = { id: string; name: string };
 export function GenerateTimetablePanel({
   schoolId,
   classrooms,
+  initialClassroomId,
   onGenerated,
 }: {
   schoolId: string | null;
   classrooms: Classroom[];
+  initialClassroomId?: string;
   onGenerated: () => void;
 }) {
   const { selectedYearId } = useAcademicYear();
-  const [classroomId, setClassroomId] = useState("");
-  const [overwrite, setOverwrite] = useState(false);
+  const [classroomId, setClassroomId] = useState(initialClassroomId ?? "");
+  const [overwrite, setOverwrite] = useState(true);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (initialClassroomId) setClassroomId(initialClassroomId);
+  }, [initialClassroomId]);
 
   const run = async () => {
     if (!classroomId) {
@@ -36,13 +42,13 @@ export function GenerateTimetablePanel({
     } as never);
     setBusy(false);
     if (error) {
-      toast({ title: "Erro no gerador", description: error.message, variant: "destructive" });
+      toast({ title: "Não foi possível gerar", description: error.message, variant: "destructive" });
       return;
     }
-    const res = data as { created?: number; skipped?: number; errors?: unknown[] };
+    const res = data as { created?: number };
     toast({
-      title: "Horário gerado",
-      description: `Criadas ${res.created ?? 0} aulas. Ignoradas: ${res.skipped ?? 0}. Avisos: ${res.errors?.length ?? 0}.`,
+      title: "Horário preenchido",
+      description: `${res.created ?? 0} aulas criadas para a turma. Pode editar ou arrastar na grelha.`,
     });
     onGenerated();
   };
@@ -50,41 +56,33 @@ export function GenerateTimetablePanel({
   if (!schoolId) return null;
 
   return (
-    <div className="space-y-3 rounded-2xl border border-border p-4">
-      <div className="flex items-start gap-2">
-        <Sparkles className="mt-0.5 h-5 w-5 text-pastel-yellow-foreground" />
-        <div>
-          <h3 className="font-semibold">Gerador inteligente</h3>
-          <p className="text-sm text-muted-foreground">
-            Aloca automaticamente aulas a partir da matriz curricular, blocos horários, salas e
-            indisponibilidades docentes — respeitando o bloqueio de conflitos.
-          </p>
-        </div>
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        Preenche a semana com as disciplinas da escola (cerca de 2 aulas por disciplina). Depois ajuste
+        professor, sala ou horário na grelha.
+      </p>
+      <div className="space-y-2">
+        <Label>Turma</Label>
+        <Select value={classroomId} onValueChange={setClassroomId}>
+          <SelectTrigger>
+            <SelectValue placeholder="Seleccionar turma" />
+          </SelectTrigger>
+          <SelectContent>
+            {classrooms.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-2">
-          <Label>Turma</Label>
-          <Select value={classroomId} onValueChange={setClassroomId}>
-            <SelectTrigger>
-              <SelectValue placeholder="Seleccionar turma" />
-            </SelectTrigger>
-            <SelectContent>
-              {classrooms.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <label className="flex items-end gap-2 pb-2 text-sm">
-          <input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} />
-          Substituir horário actual da turma
-        </label>
-      </div>
-      <Button onClick={() => void run()} disabled={busy}>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} />
+        Limpar e substituir o horário actual desta turma
+      </label>
+      <Button onClick={() => void run()} disabled={busy} className="w-full sm:w-auto">
         {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
-        Gerar horário
+        Preencher horário
       </Button>
     </div>
   );

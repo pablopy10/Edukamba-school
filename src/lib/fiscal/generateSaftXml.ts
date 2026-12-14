@@ -397,7 +397,7 @@ export function generateSaftXml(input: {
       <CustomerID>${customerIdEsc}</CustomerID>${(() => {
         // Parsear itens do line_description para gerar linhas separadas com IVA correcto
         const lineDescRaw = inv.line_description ?? "Propina / serviços educativos";
-        const itemParts = lineDescRaw.split(";").map((s: string) => s.trim()).filter(Boolean);
+        const itemParts = lineDescRaw.split(/[;|]/).map((s: string) => s.trim()).filter(Boolean);
         let lineNum = 0;
         let totalNetAmount = 0;
         let totalTaxPayable = 0;

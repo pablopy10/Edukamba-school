@@ -53,7 +53,6 @@ import {
 } from "@/lib/offline/teacherAvaliacoesQueries";
 import { useUserRole } from "@/hooks/useUserRole";
 import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
-import { MedGradingSettingsPanel } from "@/components/avaliacoes/MedGradingSettingsPanel";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { useStudentSelf } from "@/hooks/useStudentSelf";
 import { useAuth } from "@/hooks/useAuth";
@@ -651,10 +650,6 @@ const Avaliacoes = () => {
             )}
           </div>
         </div>
-
-        {isSchoolManagementRole(role) && !native && (
-          <MedGradingSettingsPanel schoolId={resolvedSchoolId ?? profileSchoolId} />
-        )}
 
         {/* Stats */}
         {!studentReadOnly && showPageKpiCards() && (

@@ -2145,6 +2145,11 @@ export type Database = {
       }
       family_discount_rules: {
         Row: {
+          apply_to_enrollment: boolean
+          apply_to_event: boolean
+          apply_to_meal: boolean
+          apply_to_transport: boolean
+          apply_to_tuition: boolean
           created_at: string
           discount_percentage: number
           id: string
@@ -2153,6 +2158,11 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          apply_to_enrollment?: boolean
+          apply_to_event?: boolean
+          apply_to_meal?: boolean
+          apply_to_transport?: boolean
+          apply_to_tuition?: boolean
           created_at?: string
           discount_percentage?: number
           id?: string
@@ -2161,6 +2171,11 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          apply_to_enrollment?: boolean
+          apply_to_event?: boolean
+          apply_to_meal?: boolean
+          apply_to_transport?: boolean
+          apply_to_tuition?: boolean
           created_at?: string
           discount_percentage?: number
           id?: string

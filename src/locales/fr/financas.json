@@ -25,8 +25,16 @@
     "expenses": "Dépenses",
     "recurring": "Récurrentes",
     "categories": "Catégories",
+    "subscription": "Abonnement",
     "erp_payments": "Paiements ERP",
     "saft": "SAF-T (AGT)"
+  },
+  "subscription": {
+    "title": "Abonnement Edukamba",
+    "subtitle": "Paiements de l’école à la plateforme Edukamba (factures d’abonnement).",
+    "empty": "Aucune facture d’abonnement enregistrée.",
+    "load_error": "Impossible de charger les factures d’abonnement",
+    "manage_in_settings": "Gérer dans Paramètres"
   },
   "expenses": {
     "title": "Registre des dépenses",

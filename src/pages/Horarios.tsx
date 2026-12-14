@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Settings2, User, MapPin, Pencil, Trash2, Sun, Sunset, Moon, Loader2, AlertCircle, ChevronLeft, ChevronRight, Clock } from "lucide-react";
+import { Plus, Settings2, User, MapPin, Pencil, Trash2, Sun, Sunset, Moon, Loader2, AlertCircle, ChevronLeft, ChevronRight, Clock, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
@@ -16,10 +16,8 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScheduleFormDialog, type ScheduleRecord } from "@/components/horarios/ScheduleFormDialog";
 import { TimeSlotsDialog } from "@/components/horarios/TimeSlotsDialog";
-import { SchoolRoomsPanel } from "@/components/horarios/SchoolRoomsPanel";
-import { TeacherAvailabilityPanel } from "@/components/horarios/TeacherAvailabilityPanel";
 import { GenerateTimetablePanel } from "@/components/horarios/GenerateTimetablePanel";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -129,6 +127,7 @@ const Horarios = () => {
 
   const [openForm, setOpenForm] = useState(false);
   const [openSlots, setOpenSlots] = useState(false);
+  const [openGenerate, setOpenGenerate] = useState(false);
   const [editing, setEditing] = useState<ScheduleRecord | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -250,6 +249,15 @@ const Horarios = () => {
     const shift = periodLabelToShift(cls?.period ?? null);
     if (shift) setShiftView(shift);
   }, [classroomFilter, classrooms, isStudent]);
+
+  const knownRooms = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of schedules) {
+      const name = s.room?.trim();
+      if (name) set.add(name);
+    }
+    return [...set].sort((a, b) => a.localeCompare(b, "pt"));
+  }, [schedules]);
 
   const subjectMap = useMemo(() => new Map(subjects.map((s) => [s.id, s.name])), [subjects]);
   const teacherMap = useMemo(() => new Map(teachers.map((t) => [t.id, t.name])), [teachers]);
@@ -761,9 +769,8 @@ const Horarios = () => {
             ) : null}
           </div>
         ) : (
-      <div className="flex flex-col gap-6">
-        {/* Header */}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("header_title")}</h1>
             <p className="text-sm text-muted-foreground">
@@ -774,6 +781,9 @@ const Horarios = () => {
           </div>
           {!isParent && !isStudent && isAdmin && (
           <div className="flex flex-wrap items-center gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setOpenGenerate(true)}>
+              <Sparkles className="mr-2 h-4 w-4" /> {t("generate_from_curriculum")}
+            </Button>
             <Button variant="outline" onClick={() => setOpenSlots(true)}>
               <Settings2 className="mr-2 h-4 w-4" /> {t("school_blocks")}
             </Button>
@@ -784,65 +794,21 @@ const Horarios = () => {
           )}
         </div>
 
-        {!isParent && !isStudent && isAdmin && (
-          <Tabs defaultValue="gerar" className="w-full">
-            <TabsList>
-              <TabsTrigger value="gerar">Gerador</TabsTrigger>
-              <TabsTrigger value="salas">Salas / Labs</TabsTrigger>
-              <TabsTrigger value="disp">Disponibilidade</TabsTrigger>
-            </TabsList>
-            <TabsContent value="gerar" className="mt-4">
-              <GenerateTimetablePanel
-                schoolId={schoolId}
-                classrooms={classrooms}
-                onGenerated={refetchHorarios}
-              />
-            </TabsContent>
-            <TabsContent value="salas" className="mt-4">
-              <SchoolRoomsPanel schoolId={schoolId} />
-            </TabsContent>
-            <TabsContent value="disp" className="mt-4">
-              <TeacherAvailabilityPanel schoolId={schoolId} />
-            </TabsContent>
-          </Tabs>
-        )}
-
-        {/* Filters */}
         {!isParent && (
-        <div className="grid grid-cols-1 gap-3 rounded-2xl bg-card p-4 shadow-card sm:grid-cols-2 lg:grid-cols-4">
-          <div>
+        <div className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-card p-3 shadow-card sm:flex-row sm:flex-wrap sm:items-end">
+          <div className="min-w-[12rem] flex-1">
             <label className="mb-1 block text-xs font-semibold text-muted-foreground">{t("filter_class")}</label>
             <Select value={classroomFilter} onValueChange={setClassroomFilter} disabled={classrooms.length === 0 || isStudent}>
-              <SelectTrigger><SelectValue placeholder={t("select_class_placeholder")} /></SelectTrigger>
+              <SelectTrigger className="h-10"><SelectValue placeholder={t("select_class_placeholder")} /></SelectTrigger>
               <SelectContent>
                 {classrooms.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-muted-foreground">{t("filter_subject")}</label>
-            <Select value={subjectFilter} onValueChange={setSubjectFilter} disabled={isTeacher || isStudent}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>{t("all_subjects")}</SelectItem>
-                {subjects.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-muted-foreground">{t("filter_teacher")}</label>
-            <Select value={teacherFilter} onValueChange={setTeacherFilter} disabled={isTeacher || isStudent}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>{t("all_teachers")}</SelectItem>
-                {teachers.map((tm) => <SelectItem key={tm.id} value={tm.id}>{tm.name}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
+          <div className="w-full sm:w-40">
             <label className="mb-1 block text-xs font-semibold text-muted-foreground">{t("filter_shift")}</label>
             <Select value={shiftView} onValueChange={(v) => setShiftView(v as typeof shiftView)} disabled={isStudent}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="MORNING">{shiftNameOf("MORNING")}</SelectItem>
                 <SelectItem value="AFTERNOON">{shiftNameOf("AFTERNOON")}</SelectItem>
@@ -850,6 +816,30 @@ const Horarios = () => {
               </SelectContent>
             </Select>
           </div>
+          {!isTeacher && !isStudent && (
+            <>
+              <div className="w-full sm:w-44">
+                <label className="mb-1 block text-xs font-semibold text-muted-foreground">{t("filter_subject")}</label>
+                <Select value={subjectFilter} onValueChange={setSubjectFilter}>
+                  <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL}>{t("all_subjects")}</SelectItem>
+                    {subjects.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="w-full sm:w-44">
+                <label className="mb-1 block text-xs font-semibold text-muted-foreground">{t("filter_teacher")}</label>
+                <Select value={teacherFilter} onValueChange={setTeacherFilter}>
+                  <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL}>{t("all_teachers")}</SelectItem>
+                    {teachers.map((tm) => <SelectItem key={tm.id} value={tm.id}>{tm.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            </>
+          )}
         </div>
         )}
 
@@ -932,9 +922,27 @@ const Horarios = () => {
         subjects={subjects}
         teachers={teachers}
         timeSlots={timeSlots}
+        knownRooms={knownRooms}
         initial={editing}
         onSaved={refetchHorarios}
       />
+
+      <Dialog open={openGenerate} onOpenChange={setOpenGenerate}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("generate_from_curriculum")}</DialogTitle>
+          </DialogHeader>
+          <GenerateTimetablePanel
+            schoolId={schoolId}
+            classrooms={classrooms}
+            initialClassroomId={classroomFilter}
+            onGenerated={() => {
+              void refetchHorarios();
+              setOpenGenerate(false);
+            }}
+          />
+        </DialogContent>
+      </Dialog>
 
       <TimeSlotsDialog
         open={openSlots}

@@ -21,8 +21,6 @@ import {
   Loader2, Plus, Pencil, Trash2, PlayCircle, Bell, Search, CheckCircle2, XCircle, Eye, FileText, Upload, Bus,
   GraduationCap, FileDown, Utensils, CalendarDays, MoreVertical, Ban, Receipt, ExternalLink, Wallet,
 } from "lucide-react";
-import { FinanceiroModuleChargesBanner } from "@/components/finance/FinanceiroModuleChargesBanner";
-import { canOpenFinanceiroPage } from "@/lib/staffNavAccess";
 import { isNativeMobileApp, showPageKpiCards } from "@/lib/nativeApp";
 import { NativeListRow } from "@/components/native/NativeListRow";
 import {
@@ -62,8 +60,6 @@ import { downloadFiscalInvoicePdfById, openFiscalInvoicePdfInNewTab } from "@/li
 import { invokeCancelFiscalInvoice } from "@/lib/fiscal/invokeCancelFiscalInvoice";
 import { invokeEstornoRE } from "@/lib/fiscal/invokeEstornoRE";
 import { suggestDocTypeForPayment } from "@/lib/fiscal/fiscalGuards";
-import { payLegacyFeeViaLedger } from "@/lib/fiscal/payLegacyFeeViaLedger";
-import { downloadFiscalInvoicePdfById } from "@/lib/fiscal/downloadFiscalInvoicePdf";
 import { invokeCreditNote } from "@/lib/fiscal/invokeCreditNote";
 import { downloadCreditNotePdfById } from "@/lib/fiscal/downloadCreditNotePdf";
 import { CreditNoteBadge, CreditNoteAmountDisplay } from "@/components/fiscal/CreditNoteBadge";
@@ -82,6 +78,7 @@ import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { uploadFileToR2, R2UploadError } from "@/lib/r2/uploadFileToR2";
 import { openFileUrl } from "@/lib/r2/resolveFileUrl";
 import { ChargeRulePeriodFields } from "@/components/finance/ChargeRulePeriodFields";
+import { ChargeRuleExceptStudentsField } from "@/components/finance/ChargeRuleExceptStudentsField";
 import { backfillTuitionFeesForRuleClient } from "@/lib/finance/backfillRecurringCharges";
 import {
   billingMonthKeysFromRule,
@@ -126,6 +123,7 @@ type FeeRule = {
   generate_all_upfront: boolean;
   fee_rule_classrooms?: { classroom_id: string }[] | null;
   fee_rule_students?: { student_id: string }[] | null;
+  fee_rule_except_students?: { student_id: string }[] | null;
 };
 
 function formatFeeRuleTarget(r: FeeRule, tuitionT: (key: string, options?: Record<string, unknown>) => string): string {
@@ -182,15 +180,19 @@ function studentsMatchingFeeRule(
   const yearClsIds = new Set(roomList.filter((c) => c.academic_year_id === yearId).map((c) => c.id));
   const ts = rule.target_scope || "grade_level";
 
+  const exceptIds = new Set((rule.fee_rule_except_students ?? []).map((x) => x.student_id));
+
   if (ts === "students") {
     const allow = new Set((rule.fee_rule_students ?? []).map((x) => x.student_id));
-    return studentList.filter((s) => allow.has(s.id));
+    return studentList.filter((s) => allow.has(s.id) && !exceptIds.has(s.id));
   }
 
   if (ts === "classrooms") {
     const allowCls = new Set((rule.fee_rule_classrooms ?? []).map((x) => x.classroom_id));
     return studentList.filter(
-      (s) => !!(s.classroom_id && allowCls.has(s.classroom_id) && yearClsIds.has(s.classroom_id)),
+      (s) =>
+        !exceptIds.has(s.id) &&
+        !!(s.classroom_id && allowCls.has(s.classroom_id) && yearClsIds.has(s.classroom_id)),
     );
   }
 
@@ -200,6 +202,7 @@ function studentsMatchingFeeRule(
     roomList.filter((c) => c.academic_year_id === yearId).map((c) => [c.id, c.grade_level ?? null]),
   );
   return studentList.filter((s) => {
+    if (exceptIds.has(s.id)) return false;
     if (!s.classroom_id || !yearClsIds.has(s.classroom_id)) return false;
     return clsGrade.get(s.classroom_id) === gl;
   });
@@ -472,6 +475,7 @@ export function PagamentosFinanceHub({
   const { selectedYearId: globalAcademicYearId } = useAcademicYear();
   const [searchParams] = useSearchParams();
   const [tuitionTab, setTuitionTab] = useState<"fees" | "rules">("fees");
+  const [allModeChargesTab, setAllModeChargesTab] = useState("fees");
   const [years, setYears] = useState<AcademicYear[]>([]);
   const [activeYearId, setActiveYearId] = useState<string | null>(null);
   const [rules, setRules] = useState<FeeRule[]>([]);
@@ -480,11 +484,13 @@ export function PagamentosFinanceHub({
 
   const [ruleDialog, setRuleDialog] = useState(false);
   const [editingRule, setEditingRule] = useState<FeeRule | null>(null);
+  const [ruleStudentSearch, setRuleStudentSearch] = useState("");
   const [ruleForm, setRuleForm] = useState({
     target_scope: "grade_level" as FeeTargetScope,
     grade_level: "",
     classroom_ids: [] as string[],
     student_ids: [] as string[],
+    except_student_ids: [] as string[],
     monthly_amount: "0",
     recurrence: "monthly" as FeeRecurrence,
     due_day: "10",
@@ -500,10 +506,6 @@ export function PagamentosFinanceHub({
   const [ruleDetailRule, setRuleDetailRule] = useState<FeeRule | null>(null);
   const [ruleDetailYearId, setRuleDetailYearId] = useState<string | null>(null);
   const [ruleDetailGeneratingKey, setRuleDetailGeneratingKey] = useState<string | null>(null);
-
-  const [generating, setGenerating] = useState(false);
-  const [generateOpen, setGenerateOpen] = useState(false);
-  const [generateYearId, setGenerateYearId] = useState<string>("");
 
   const [allFees, setAllFees] = useState<FeeListRow[]>([]);
   const [feeFilter, setFeeFilter] = useState<"all" | "paid" | "pending" | "overdue">("all");
@@ -677,6 +679,27 @@ export function PagamentosFinanceHub({
   const [newStatus, setNewStatus] = useState<"paid" | "unpaid" | "rejected">("paid");
   const [statusChanging, setStatusChanging] = useState(false);
 
+  type ChargeKind = "fee" | "activity" | "transport" | "meal" | "event" | "enrollment";
+  type EditableChargeFee =
+    | FeeListRow
+    | ActivityFeeRow
+    | TransportFeeRow
+    | MealFeeRow
+    | EventFeeRow
+    | EnrollmentFeeRow;
+  const [editChargeDialog, setEditChargeDialog] = useState<{
+    kind: ChargeKind;
+    fee: EditableChargeFee;
+  } | null>(null);
+  const [editChargeAmount, setEditChargeAmount] = useState("");
+  const [editChargeDueDate, setEditChargeDueDate] = useState("");
+  const [editChargeSaving, setEditChargeSaving] = useState(false);
+  const [deleteChargeDialog, setDeleteChargeDialog] = useState<{
+    kind: ChargeKind;
+    fee: EditableChargeFee;
+  } | null>(null);
+  const [deleteChargeSaving, setDeleteChargeSaving] = useState(false);
+
   // Details dialog
   const [detailsDialog, setDetailsDialog] = useState<
     | { kind: "fee"; fee: FeeListRow; payment: PaymentListRow | null }
@@ -711,6 +734,87 @@ export function PagamentosFinanceHub({
   const openStatusChangeForEnrollment = (fee: EnrollmentFeeRow, payment: PaymentListRow | null) => {
     setStatusChangeDialog({ kind: "enrollment", fee, payment });
     setNewStatus(fee.is_paid ? "paid" : "unpaid");
+  };
+
+  const openEditCharge = (kind: ChargeKind, fee: EditableChargeFee) => {
+    if (fee.is_paid) {
+      toast({
+        title: embeddedT("edit_charge_blocked_paid"),
+        variant: "destructive",
+      });
+      return;
+    }
+    setEditChargeDialog({ kind, fee });
+    setEditChargeAmount(String(Number(fee.amount_due) || 0));
+    setEditChargeDueDate(String(fee.due_date || "").slice(0, 10));
+  };
+
+  const openDeleteCharge = (kind: ChargeKind, fee: EditableChargeFee) => {
+    if (fee.is_paid) {
+      toast({
+        title: embeddedT("delete_charge_blocked_paid"),
+        variant: "destructive",
+      });
+      return;
+    }
+    setDeleteChargeDialog({ kind, fee });
+  };
+
+  const submitEditCharge = async () => {
+    if (!editChargeDialog) return;
+    const amount = Number(editChargeAmount);
+    if (!Number.isFinite(amount) || amount < 0) {
+      toast({ title: embeddedT("edit_charge_invalid_amount"), variant: "destructive" });
+      return;
+    }
+    const due = editChargeDueDate.trim().slice(0, 10);
+    if (!due) {
+      toast({ title: embeddedT("edit_charge_invalid_due"), variant: "destructive" });
+      return;
+    }
+    setEditChargeSaving(true);
+    try {
+      const { data, error } = await supabase.rpc("update_pending_charge" as never, {
+        p_kind: editChargeDialog.kind,
+        p_fee_id: editChargeDialog.fee.id,
+        p_amount_due: amount,
+        p_due_date: due,
+      } as never);
+      if (error) {
+        toast({ title: embeddedT("edit_charge_error"), description: error.message, variant: "destructive" });
+        return;
+      }
+      const payload = data as { ok?: boolean } | null;
+      if (payload && payload.ok === false) {
+        toast({ title: embeddedT("edit_charge_error"), variant: "destructive" });
+        return;
+      }
+      toast({ title: embeddedT("edit_charge_saved") });
+      setEditChargeDialog(null);
+      await fetchAll();
+    } finally {
+      setEditChargeSaving(false);
+    }
+  };
+
+  const confirmDeleteCharge = async () => {
+    if (!deleteChargeDialog) return;
+    setDeleteChargeSaving(true);
+    try {
+      const { error } = await supabase.rpc("delete_pending_charge" as never, {
+        p_kind: deleteChargeDialog.kind,
+        p_fee_id: deleteChargeDialog.fee.id,
+      } as never);
+      if (error) {
+        toast({ title: embeddedT("delete_charge_error"), description: error.message, variant: "destructive" });
+        return;
+      }
+      toast({ title: embeddedT("delete_charge_done") });
+      setDeleteChargeDialog(null);
+      await fetchAll();
+    } finally {
+      setDeleteChargeSaving(false);
+    }
   };
 
   const openDetailsForFee = (fee: FeeListRow, payment: PaymentListRow | null) => {
@@ -1229,12 +1333,11 @@ export function PagamentosFinanceHub({
     setYears(yList);
     const active = yList.find((y) => y.is_active) ?? yList[0];
     setActiveYearId(active?.id ?? null);
-    setGenerateYearId(active?.id ?? "");
 
     if (showTuitionRules) {
       const rRes = await supabase
         .from("fee_rules")
-        .select("*, fee_rule_classrooms(classroom_id), fee_rule_students(student_id)")
+        .select("*, fee_rule_classrooms(classroom_id), fee_rule_students(student_id), fee_rule_except_students(student_id)")
         .eq("school_id", sId)
         .order("created_at", { ascending: false });
       if (rRes.error) toast({ title: "Erro a carregar regras", description: rRes.error.message, variant: "destructive" });
@@ -1702,6 +1805,7 @@ export function PagamentosFinanceHub({
   // Fee rules
   const openNewRule = () => {
     setEditingRule(null);
+    setRuleStudentSearch("");
     const activeYear = years.find((y) => y.id === activeYearId);
     const defaults = defaultBillingMonthKeys(activeYear);
     setRuleForm({
@@ -1709,6 +1813,7 @@ export function PagamentosFinanceHub({
       grade_level: "",
       classroom_ids: [],
       student_ids: [],
+      except_student_ids: [],
       monthly_amount: "0",
       recurrence: "monthly",
       due_day: "10",
@@ -1721,6 +1826,7 @@ export function PagamentosFinanceHub({
   };
   const openEditRule = (r: FeeRule) => {
     setEditingRule(r);
+    setRuleStudentSearch("");
     const ts = (r.target_scope as FeeTargetScope) || "grade_level";
     const yearForRule = years.find((y) => y.id === (r.academic_year_id ?? activeYearId));
     const periodKeys = billingMonthKeysFromRule(r, yearForRule);
@@ -1729,6 +1835,7 @@ export function PagamentosFinanceHub({
       grade_level: r.grade_level ?? "",
       classroom_ids: (r.fee_rule_classrooms ?? []).map((x) => x.classroom_id),
       student_ids: (r.fee_rule_students ?? []).map((x) => x.student_id),
+      except_student_ids: (r.fee_rule_except_students ?? []).map((x) => x.student_id),
       monthly_amount: String(r.monthly_amount),
       recurrence: (r.recurrence as FeeRecurrence) || "monthly",
       due_day: String(r.due_day),
@@ -1801,6 +1908,7 @@ export function PagamentosFinanceHub({
     }
     await supabase.from("fee_rule_classrooms").delete().eq("fee_rule_id", ruleId);
     await supabase.from("fee_rule_students").delete().eq("fee_rule_id", ruleId);
+    await supabase.from("fee_rule_except_students").delete().eq("fee_rule_id", ruleId);
     if (ruleForm.target_scope === "classrooms" && ruleForm.classroom_ids.length > 0) {
       const { error: ce } = await supabase.from("fee_rule_classrooms").insert(
         ruleForm.classroom_ids.map((cid) => ({ fee_rule_id: ruleId, classroom_id: cid })),
@@ -1817,6 +1925,18 @@ export function PagamentosFinanceHub({
       if (se) {
         toast({ title: "Erro ao guardar alunos", description: se.message, variant: "destructive" });
         return;
+      }
+    }
+    {
+      const exceptIds = ruleForm.except_student_ids.filter((sid) => !ruleForm.student_ids.includes(sid));
+      if (exceptIds.length > 0) {
+        const { error: xe } = await supabase.from("fee_rule_except_students").insert(
+          exceptIds.map((sid) => ({ fee_rule_id: ruleId, student_id: sid })),
+        );
+        if (xe) {
+          toast({ title: "Erro ao guardar Excepto", description: xe.message, variant: "destructive" });
+          return;
+        }
       }
     }
     toast({ title: editingRule ? "Regra actualizada" : "Regra criada" });
@@ -1849,6 +1969,9 @@ export function PagamentosFinanceHub({
           ruleForm.target_scope === "students"
             ? ruleForm.student_ids.map((sid) => ({ student_id: sid }))
             : [],
+        fee_rule_except_students: ruleForm.except_student_ids
+          .filter((sid) => !ruleForm.student_ids.includes(sid))
+          .map((sid) => ({ student_id: sid })),
       };
       const eligStudents = studentsMatchingFeeRule(savedRule, activeYearId, students, classrooms);
 
@@ -1893,32 +2016,6 @@ export function PagamentosFinanceHub({
     else toast({ title: "Regra apagada" });
     setDeleteRule(null);
     fetchAll();
-  };
-
-  // Generate fees for all students
-  const runGeneration = async () => {
-    if (!schoolId || !generateYearId) return;
-    setGenerating(true);
-    const { data: studs } = await supabase
-      .from("students")
-      .select("id")
-      .eq("school_id", schoolId);
-    if (!studs) { setGenerating(false); return; }
-
-    let total = 0;
-    for (const st of studs) {
-      // A RPC gera TODAS as propinas do ano (_force_all = true), sem filtro de data
-      const { data: created } = await supabase.rpc("generate_student_fees_for_year", {
-        _student_id: st.id,
-        _academic_year_id: generateYearId,
-        _force_all: true,
-      });
-      total += (created as number | null) ?? 0;
-    }
-    setGenerating(false);
-    setGenerateOpen(false);
-    toast({ title: "Geração concluída", description: `${total} cobrança(s) criada(s) para ${studs.length} aluno(s).` });
-    await fetchAll();
   };
 
   const classroomsForRulePicker = useMemo(() => {
@@ -2207,6 +2304,88 @@ export function PagamentosFinanceHub({
         }
       }
 
+      // 4. Balcão / ledger: billing_items.invoice_id → cobrança legada (student_fees, etc.)
+      //    Checkout POS não preenche payments.student_fee_id; sem este mapeamento a lista
+      //    continua a mostrar «Emitir fatura» em cobranças já faturadas.
+      const { data: billedItems } = await supabase
+        .from("billing_items")
+        .select("legacy_fee_id, invoice_id, status")
+        .eq("school_id", schoolId)
+        .not("invoice_id", "is", null)
+        .not("legacy_fee_id", "is", null)
+        .in("status", ["INVOICED", "PAID"]);
+
+      for (const bi of billedItems ?? []) {
+        const feeId = bi.legacy_fee_id as string | null;
+        const invId = bi.invoice_id as string | null;
+        if (!feeId || !invId) continue;
+        const invItem = invMap.get(invId);
+        if (invItem && !nextFee[feeId]) {
+          nextFee[feeId] = invItem;
+        } else if (!invItem && !nextFee[feeId]) {
+          // Fatura fora do limite de 600 recentes — ainda assim esconder «Emitir»
+          nextFee[feeId] = {
+            invoiceId: invId,
+            documentNumber: "FT",
+            invoiceStatus: "N",
+          };
+        }
+      }
+
+      // 5. payment_billing_items → payment.invoice_id (quando o item ainda não tem invoice_id)
+      const { data: pbiRows } = await supabase
+        .from("payment_billing_items")
+        .select("billing_item_id, payment_id")
+        .eq("school_id", schoolId)
+        .limit(2000);
+
+      const pbiBillingIds = [...new Set((pbiRows ?? []).map((r) => r.billing_item_id).filter(Boolean))] as string[];
+      const pbiPayIds = [...new Set((pbiRows ?? []).map((r) => r.payment_id).filter(Boolean))] as string[];
+
+      const legacyByBillingId = new Map<string, string>();
+      if (pbiBillingIds.length) {
+        const { data: biLegacy } = await supabase
+          .from("billing_items")
+          .select("id, legacy_fee_id")
+          .in("id", pbiBillingIds)
+          .not("legacy_fee_id", "is", null);
+        for (const bi of biLegacy ?? []) {
+          if (bi.id && bi.legacy_fee_id) legacyByBillingId.set(bi.id, bi.legacy_fee_id);
+        }
+      }
+
+      const invoiceIdByPaymentId = new Map<string, string>();
+      for (const [pid, inv] of Object.entries(nextPay)) {
+        if (inv.invoiceId) invoiceIdByPaymentId.set(pid, inv.invoiceId);
+      }
+      const missingPayIds = pbiPayIds.filter((id) => !invoiceIdByPaymentId.has(id));
+      if (missingPayIds.length) {
+        const { data: payInv } = await supabase
+          .from("payments")
+          .select("id, invoice_id")
+          .in("id", missingPayIds)
+          .not("invoice_id", "is", null);
+        for (const p of payInv ?? []) {
+          if (p.id && p.invoice_id) invoiceIdByPaymentId.set(p.id, p.invoice_id);
+        }
+      }
+
+      for (const row of pbiRows ?? []) {
+        const feeId = row.billing_item_id ? legacyByBillingId.get(row.billing_item_id) : undefined;
+        const invId = row.payment_id ? invoiceIdByPaymentId.get(row.payment_id) : undefined;
+        if (!feeId || !invId) continue;
+        const invItem = invMap.get(invId) || nextPay[row.payment_id as string];
+        if (invItem) {
+          nextFee[feeId] = invItem;
+          if (row.payment_id) nextPay[row.payment_id] = invItem;
+        } else if (!nextFee[feeId]) {
+          nextFee[feeId] = {
+            invoiceId: invId,
+            documentNumber: "FT",
+            invoiceStatus: "N",
+          };
+        }
+      }
 
       if (!cancelled) {
         setInvoiceByPaymentId(nextPay);
@@ -3803,6 +3982,24 @@ export function PagamentosFinanceHub({
     pay?: PaymentListRow,
   ) => {
     if (!schoolId) return;
+
+    const already =
+      invoiceByFeeId[fee.id] ||
+      (pay?.id ? invoiceByPaymentId[pay.id] : undefined) ||
+      (pay?.invoice_id
+        ? { invoiceId: pay.invoice_id }
+        : (fee as { invoice_id?: string | null }).invoice_id
+          ? { invoiceId: (fee as { invoice_id?: string | null }).invoice_id as string }
+          : undefined);
+    if (already?.invoiceId) {
+      toast({
+        title: tuitionT("emit_invoice_already_title"),
+        description: tuitionT("emit_invoice_already_desc"),
+        variant: "destructive",
+      });
+      return;
+    }
+
     setEmittingFtFeeId(fee.id);
     try {
       let payId = pay?.id;
@@ -3935,8 +4132,12 @@ export function PagamentosFinanceHub({
       const hasNC = pay?.has_credit_note || inv.creditStatus === "FULLY_CREDITED" || inv.creditStatus === "PARTIALLY_CREDITED";
       const ncNumber = pay?.credit_note_number || inv.creditNoteNumber;
       const ncId = pay?.credit_note_id || inv.creditNoteId;
-      const creditedAmt = pay?.credited_amount || inv.creditedAmount;
-      const isFullCredit = inv.creditStatus === "FULLY_CREDITED" || (typeof creditedAmt === "number" && creditedAmt >= (pay?.amount_paid || 0));
+      const creditedAmt = Number(pay?.credited_amount ?? inv.creditedAmount ?? 0) || 0;
+      const paidAmt = Number(pay?.amount_paid ?? 0) || 0;
+      // Só riscar com NC total real — evitar 0 >= 0 quando não há crédito nem pagamento ligado.
+      const isFullCredit =
+        inv.creditStatus === "FULLY_CREDITED" ||
+        (hasNC && creditedAmt > 0 && paidAmt > 0 && creditedAmt + 0.009 >= paidAmt);
 
     return (
         <div className="flex flex-col items-center justify-center gap-1">
@@ -3945,8 +4146,8 @@ export function PagamentosFinanceHub({
               type="button"
               onClick={() => void openInvoicePdfInNewTabHandler(inv)}
               disabled={busy}
-              className={`inline-flex items-center gap-1 font-mono text-xs font-semibold text-primary underline underline-offset-4 hover:text-primary/80 transition-colors py-0.5 px-1.5 rounded hover:bg-primary/10 cursor-pointer ${
-                isFullCredit ? "line-through opacity-70" : ""
+              className={`inline-flex items-center gap-1 font-mono text-xs font-semibold text-primary hover:text-primary/80 transition-colors py-0.5 px-1.5 rounded hover:bg-primary/10 cursor-pointer ${
+                isFullCredit ? "opacity-70" : ""
               }`}
               title="Clique para abrir a fatura noutro separador do browser"
             >
@@ -4087,26 +4288,32 @@ export function PagamentosFinanceHub({
   if (parentLoading || (chargesEmbeddedOnly && role === "TEACHER" && homeroomStudentsLoading))
     return <PageLoadingSkeleton />;
 
-  const defaultChargesTab = allChargesMode || tuitionOnly
-    ? "fees"
-    : enrollmentChargesOnly
-      ? "enrollment-fees"
-      : activityChargesOnly
-        ? "activity-fees"
-        : transportChargesOnly
-          ? "transport-fees"
-          : eventChargesOnly
-            ? "event-fees"
-            : "meal-fees";
+  const embeddedChargesTab = enrollmentChargesOnly
+    ? "enrollment-fees"
+    : activityChargesOnly
+      ? "activity-fees"
+      : transportChargesOnly
+        ? "transport-fees"
+        : eventChargesOnly
+          ? "event-fees"
+          : mealChargesOnly
+            ? "meal-fees"
+            : null;
 
-  const generateYearLabel =
-    years.find((y) => y.id === (globalAcademicYearId || activeYearId || generateYearId))?.label?.trim() || null;
+  const activeChargesTab = tuitionOnly
+    ? tuitionTab
+    : embeddedChargesTab
+      ? embeddedChargesTab
+      : allChargesMode
+        ? allModeChargesTab
+        : "fees";
 
   return (
     <>
       <div className="flex flex-col gap-6">
-        {!hidePageChrome && (
+        {(!hidePageChrome || isParent) && (
         <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+          {!hidePageChrome && (
           <div>
             <h1 className="text-2xl font-bold tracking-tight">
               {tuitionOnly
@@ -4133,17 +4340,9 @@ export function PagamentosFinanceHub({
                     : ""}
             </p>
           </div>
+          )}
+          {isParent && (
           <div className="flex flex-wrap items-center gap-2">
-            {showTuitionRules && !isParent && (
-              <Button onClick={() => setGenerateOpen(true)} className="gap-2">
-                <PlayCircle className="h-4 w-4" />{" "}
-                {generateYearLabel
-                  ? tuitionT("generate_year_button_with_year", { year: generateYearLabel })
-                  : tuitionT("generate_year_button")}
-              </Button>
-            )}
-            {isParent && (
-              <>
                 {allChildIds.length > 0 && (
                   <Button variant="default" size="sm" className="gap-2" onClick={() => void openFamilyPayAll()}>
                     <Wallet className="h-4 w-4" /> Pagar todos os pendentes
@@ -4155,19 +4354,24 @@ export function PagamentosFinanceHub({
                     {tuitionOnly ? tuitionT("history_invoices_link") : tPages("pagamentos.parent_history_invoices")}
                   </Link>
                 </Button>
-              </>
-            )}
           </div>
+          )}
         </div>
         )}
 
         <Tabs
-          value={tuitionOnly ? tuitionTab : undefined}
-          defaultValue={tuitionOnly ? undefined : defaultChargesTab}
-          onValueChange={tuitionOnly ? (v) => setTuitionTab(v as "fees" | "rules") : undefined}
+          value={activeChargesTab}
+          onValueChange={(v) => {
+            if (tuitionOnly) setTuitionTab(v as "fees" | "rules");
+            else if (allChargesMode) setAllModeChargesTab(v);
+          }}
           className="w-full"
         >
-          <TabsList className={chargesEmbeddedOnly && !allChargesMode ? "sr-only" : undefined}>
+          <TabsList
+            className={
+              hidePageChrome || (chargesEmbeddedOnly && !allChargesMode) ? "sr-only" : undefined
+            }
+          >
             {allChargesMode ? (
               <>
                 <TabsTrigger value="fees">Propinas</TabsTrigger>
@@ -4179,8 +4383,8 @@ export function PagamentosFinanceHub({
               </>
             ) : tuitionOnly ? (
               <>
-                {showTuitionRules && !isParent && <TabsTrigger value="rules">{tuitionT("tab_rules")}</TabsTrigger>}
                 <TabsTrigger value="fees">{tuitionT("tab_fees")}</TabsTrigger>
+                {showTuitionRules && !isParent && <TabsTrigger value="rules">{tuitionT("tab_rules")}</TabsTrigger>}
               </>
             ) : (
               <>
@@ -4197,9 +4401,6 @@ export function PagamentosFinanceHub({
           <>
           {/* FEES TAB */}
           <TabsContent value="fees" className="space-y-4">
-            {tuitionOnly && canOpenFinanceiroPage(role) && (
-              <FinanceiroModuleChargesBanner financePage="tuition" />
-            )}
             {!isParent && showPageKpiCards() && (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <Card>
@@ -4418,19 +4619,10 @@ export function PagamentosFinanceHub({
                           : tuitionT("empty_fees_hint_has_rules")
                         : tuitionT("no_fees_to_show")}
                     </p>
-                    {tuitionOnly && !isParent && showTuitionRules && (
-                      rules.length === 0 ? (
-                        <Button size="sm" className="gap-2" onClick={() => setTuitionTab("rules")}>
-                          <Plus className="h-4 w-4" /> {tuitionT("empty_fees_cta_create_rule")}
-                        </Button>
-                      ) : (
-                        <Button size="sm" className="gap-2" onClick={() => setGenerateOpen(true)}>
-                          <PlayCircle className="h-4 w-4" />{" "}
-                          {generateYearLabel
-                            ? tuitionT("generate_year_button_with_year", { year: generateYearLabel })
-                            : tuitionT("empty_fees_cta_generate")}
-                        </Button>
-                      )
+                    {tuitionOnly && !isParent && showTuitionRules && rules.length === 0 && (
+                      <Button size="sm" className="gap-2" onClick={() => setTuitionTab("rules")}>
+                        <Plus className="h-4 w-4" /> {tuitionT("empty_fees_cta_create_rule")}
+                      </Button>
                     )}
                   </div>
                 ) : native ? (
@@ -4614,34 +4806,6 @@ export function PagamentosFinanceHub({
                                           <Upload className="h-3.5 w-3.5" /> {isParent ? tuitionT("attach_proof") : tuitionT("record_payment")}
                                         </Button>
                                       )}
-                                      {!isParent && (
-                                        <Button
-                                          size="sm"
-                                          variant="secondary"
-                                          className="gap-1"
-                                          title="1-clique: liquidar via ledger (FR)"
-                                          onClick={() => {
-                                            void (async () => {
-                                              const fx = await payLegacyFeeViaLedger("student_fees", f.id);
-                                              if (!fx.ok) {
-                                                toast({ title: "Ledger", description: fx.message, variant: "destructive" });
-                                                return;
-                                              }
-                                              toast({ title: "FR emitida", description: fx.documentNumber });
-                                              if (fx.invoiceId) {
-                                                try {
-                                                  await downloadFiscalInvoicePdfById(fx.invoiceId);
-                                                } catch {
-                                                  /* ignore */
-                                                }
-                                              }
-                                              await fetchAll();
-                                            })();
-                                          }}
-                                        >
-                                          FR
-                                        </Button>
-                                      )}
                                       {isParent && !usarAnexoEncarregado && (
                                         <span className="rounded-md border border-muted bg-muted/30 px-2 py-1.5 text-xs text-muted-foreground">
                                           {tuitionT("in_person_payment_hint")}
@@ -4661,11 +4825,11 @@ export function PagamentosFinanceHub({
                                   {!isParent && (
                                     <DropdownMenu>
                                       <DropdownMenuTrigger asChild>
-                                        <Button size="sm" variant="outline" className="h-8 w-8 p-0" aria-label={embeddedT("change_status")}>
+                                        <Button size="sm" variant="outline" className="h-8 w-8 p-0" aria-label={embeddedT("charge_actions")}>
                                           <MoreVertical className="h-3.5 w-3.5" />
                                         </Button>
                                       </DropdownMenuTrigger>
-                                      <DropdownMenuContent align="end" className="w-48">
+                                      <DropdownMenuContent align="end" className="w-52">
                                         <DropdownMenuItem
                                           className="gap-2 cursor-pointer"
                                           onClick={() => openStatusChangeForFee(f, pay)}
@@ -4673,6 +4837,25 @@ export function PagamentosFinanceHub({
                                           <Pencil className="h-3.5 w-3.5" />
                                           {embeddedT("change_status")}
                                         </DropdownMenuItem>
+                                        {!f.is_paid && (
+                                          <>
+                                            <DropdownMenuItem
+                                              className="gap-2 cursor-pointer"
+                                              onClick={() => openEditCharge("fee", f)}
+                                            >
+                                              <Wallet className="h-3.5 w-3.5" />
+                                              {embeddedT("edit_charge")}
+                                            </DropdownMenuItem>
+                                            <DropdownMenuSeparator />
+                                            <DropdownMenuItem
+                                              className="gap-2 cursor-pointer text-destructive focus:text-destructive"
+                                              onClick={() => openDeleteCharge("fee", f)}
+                                            >
+                                              <Trash2 className="h-3.5 w-3.5" />
+                                              {embeddedT("delete_charge")}
+                                            </DropdownMenuItem>
+                                          </>
+                                        )}
                                       </DropdownMenuContent>
                                     </DropdownMenu>
                                   )}
@@ -5085,9 +5268,29 @@ export function PagamentosFinanceHub({
                                     <FileText className="h-3.5 w-3.5" /> {embeddedT("view_details")}
                                   </Button>
                                   {!isParent && (
-                                    <Button size="sm" variant="outline" className="gap-1" onClick={() => openStatusChangeForActivity(f, pay)}>
-                                      <Pencil className="h-3.5 w-3.5" /> {embeddedT("change_status")}
-                                    </Button>
+                                    <DropdownMenu>
+                                      <DropdownMenuTrigger asChild>
+                                        <Button size="sm" variant="outline" className="h-8 w-8 p-0" aria-label={embeddedT("charge_actions")}>
+                                          <MoreVertical className="h-3.5 w-3.5" />
+                                        </Button>
+                                      </DropdownMenuTrigger>
+                                      <DropdownMenuContent align="end" className="w-52">
+                                        <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => openStatusChangeForActivity(f, pay)}>
+                                          <Pencil className="h-3.5 w-3.5" /> {embeddedT("change_status")}
+                                        </DropdownMenuItem>
+                                        {!f.is_paid && (
+                                          <>
+                                            <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => openEditCharge("activity", f)}>
+                                              <Wallet className="h-3.5 w-3.5" /> {embeddedT("edit_charge")}
+                                            </DropdownMenuItem>
+                                            <DropdownMenuSeparator />
+                                            <DropdownMenuItem className="gap-2 cursor-pointer text-destructive focus:text-destructive" onClick={() => openDeleteCharge("activity", f)}>
+                                              <Trash2 className="h-3.5 w-3.5" /> {embeddedT("delete_charge")}
+                                            </DropdownMenuItem>
+                                          </>
+                                        )}
+                                      </DropdownMenuContent>
+                                    </DropdownMenu>
                                   )}
                                 </div>
                               </td>
@@ -5498,9 +5701,29 @@ export function PagamentosFinanceHub({
                                     <FileText className="h-3.5 w-3.5" /> {embeddedT("view_details")}
                                   </Button>
                                   {!isParent && (
-                                    <Button size="sm" variant="outline" className="gap-1" onClick={() => openStatusChangeForTransport(f, pay)}>
-                                      <Pencil className="h-3.5 w-3.5" /> {embeddedT("change_status")}
-                                    </Button>
+                                    <DropdownMenu>
+                                      <DropdownMenuTrigger asChild>
+                                        <Button size="sm" variant="outline" className="h-8 w-8 p-0" aria-label={embeddedT("charge_actions")}>
+                                          <MoreVertical className="h-3.5 w-3.5" />
+                                        </Button>
+                                      </DropdownMenuTrigger>
+                                      <DropdownMenuContent align="end" className="w-52">
+                                        <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => openStatusChangeForTransport(f, pay)}>
+                                          <Pencil className="h-3.5 w-3.5" /> {embeddedT("change_status")}
+                                        </DropdownMenuItem>
+                                        {!f.is_paid && (
+                                          <>
+                                            <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => openEditCharge("transport", f)}>
+                                              <Wallet className="h-3.5 w-3.5" /> {embeddedT("edit_charge")}
+                                            </DropdownMenuItem>
+                                            <DropdownMenuSeparator />
+                                            <DropdownMenuItem className="gap-2 cursor-pointer text-destructive focus:text-destructive" onClick={() => openDeleteCharge("transport", f)}>
+                                              <Trash2 className="h-3.5 w-3.5" /> {embeddedT("delete_charge")}
+                                            </DropdownMenuItem>
+                                          </>
+                                        )}
+                                      </DropdownMenuContent>
+                                    </DropdownMenu>
                                   )}
                                 </div>
                               </td>
@@ -5911,9 +6134,29 @@ export function PagamentosFinanceHub({
                                     <FileText className="h-3.5 w-3.5" /> {embeddedT("view_details")}
                                   </Button>
                                   {!isParent && (
-                                    <Button size="sm" variant="outline" className="gap-1" onClick={() => openStatusChangeForMeal(f, pay)}>
-                                      <Pencil className="h-3.5 w-3.5" /> {embeddedT("change_status")}
-                                    </Button>
+                                    <DropdownMenu>
+                                      <DropdownMenuTrigger asChild>
+                                        <Button size="sm" variant="outline" className="h-8 w-8 p-0" aria-label={embeddedT("charge_actions")}>
+                                          <MoreVertical className="h-3.5 w-3.5" />
+                                        </Button>
+                                      </DropdownMenuTrigger>
+                                      <DropdownMenuContent align="end" className="w-52">
+                                        <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => openStatusChangeForMeal(f, pay)}>
+                                          <Pencil className="h-3.5 w-3.5" /> {embeddedT("change_status")}
+                                        </DropdownMenuItem>
+                                        {!f.is_paid && (
+                                          <>
+                                            <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => openEditCharge("meal", f)}>
+                                              <Wallet className="h-3.5 w-3.5" /> {embeddedT("edit_charge")}
+                                            </DropdownMenuItem>
+                                            <DropdownMenuSeparator />
+                                            <DropdownMenuItem className="gap-2 cursor-pointer text-destructive focus:text-destructive" onClick={() => openDeleteCharge("meal", f)}>
+                                              <Trash2 className="h-3.5 w-3.5" /> {embeddedT("delete_charge")}
+                                            </DropdownMenuItem>
+                                          </>
+                                        )}
+                                      </DropdownMenuContent>
+                                    </DropdownMenu>
                                   )}
                                 </div>
                               </td>
@@ -6331,9 +6574,29 @@ export function PagamentosFinanceHub({
                                     <FileText className="h-3.5 w-3.5" /> {embeddedT("view_details")}
                                   </Button>
                                   {!isParent && (
-                                    <Button size="sm" variant="outline" className="gap-1" onClick={() => openStatusChangeForEvent(f, pay)}>
-                                      <Pencil className="h-3.5 w-3.5" /> {embeddedT("change_status")}
-                                    </Button>
+                                    <DropdownMenu>
+                                      <DropdownMenuTrigger asChild>
+                                        <Button size="sm" variant="outline" className="h-8 w-8 p-0" aria-label={embeddedT("charge_actions")}>
+                                          <MoreVertical className="h-3.5 w-3.5" />
+                                        </Button>
+                                      </DropdownMenuTrigger>
+                                      <DropdownMenuContent align="end" className="w-52">
+                                        <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => openStatusChangeForEvent(f, pay)}>
+                                          <Pencil className="h-3.5 w-3.5" /> {embeddedT("change_status")}
+                                        </DropdownMenuItem>
+                                        {!f.is_paid && (
+                                          <>
+                                            <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => openEditCharge("event", f)}>
+                                              <Wallet className="h-3.5 w-3.5" /> {embeddedT("edit_charge")}
+                                            </DropdownMenuItem>
+                                            <DropdownMenuSeparator />
+                                            <DropdownMenuItem className="gap-2 cursor-pointer text-destructive focus:text-destructive" onClick={() => openDeleteCharge("event", f)}>
+                                              <Trash2 className="h-3.5 w-3.5" /> {embeddedT("delete_charge")}
+                                            </DropdownMenuItem>
+                                          </>
+                                        )}
+                                      </DropdownMenuContent>
+                                    </DropdownMenu>
                                   )}
                                 </div>
                               </td>
@@ -6740,9 +7003,29 @@ export function PagamentosFinanceHub({
                                     <FileText className="h-3.5 w-3.5" /> {embeddedT("view_details")}
                                   </Button>
                                   {!isParent && (
-                                    <Button size="sm" variant="outline" className="gap-1" onClick={() => openStatusChangeForEnrollment(f, pay)}>
-                                      <Pencil className="h-3.5 w-3.5" /> {embeddedT("change_status")}
-                                    </Button>
+                                    <DropdownMenu>
+                                      <DropdownMenuTrigger asChild>
+                                        <Button size="sm" variant="outline" className="h-8 w-8 p-0" aria-label={embeddedT("charge_actions")}>
+                                          <MoreVertical className="h-3.5 w-3.5" />
+                                        </Button>
+                                      </DropdownMenuTrigger>
+                                      <DropdownMenuContent align="end" className="w-52">
+                                        <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => openStatusChangeForEnrollment(f, pay)}>
+                                          <Pencil className="h-3.5 w-3.5" /> {embeddedT("change_status")}
+                                        </DropdownMenuItem>
+                                        {!f.is_paid && (
+                                          <>
+                                            <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => openEditCharge("enrollment", f)}>
+                                              <Wallet className="h-3.5 w-3.5" /> {embeddedT("edit_charge")}
+                                            </DropdownMenuItem>
+                                            <DropdownMenuSeparator />
+                                            <DropdownMenuItem className="gap-2 cursor-pointer text-destructive focus:text-destructive" onClick={() => openDeleteCharge("enrollment", f)}>
+                                              <Trash2 className="h-3.5 w-3.5" /> {embeddedT("delete_charge")}
+                                            </DropdownMenuItem>
+                                          </>
+                                        )}
+                                      </DropdownMenuContent>
+                                    </DropdownMenu>
                                   )}
                                 </div>
                               </td>
@@ -6859,23 +7142,23 @@ export function PagamentosFinanceHub({
       <>
       {/* RULE DIALOG */}
       <Dialog open={ruleDialog} onOpenChange={setRuleDialog}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editingRule ? tuitionT("rule_dialog_edit_title") : tuitionT("rule_dialog_new_title")}</DialogTitle>
             <DialogDescription>
-              {tuitionT("rule_dialog_desc")}
+              Defina quem é cobrado, excepções, valor e calendário. O Excepto é opcional.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4">
-            <div className="rounded-xl border border-border bg-muted/30 p-3">
-              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tuitionT("target_section")}</Label>
+            <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-3">
+              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">1. Quem cobrar</Label>
               <Select
                 value={ruleForm.target_scope}
                 onValueChange={(v) =>
                   setRuleForm((f) => ({ ...f, target_scope: v as FeeTargetScope }))
                 }
               >
-                <SelectTrigger className="mt-2 bg-card"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="bg-card"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="grade_level">{tuitionT("target_grade_level")}</SelectItem>
                   <SelectItem value="classrooms">{tuitionT("target_classrooms")}</SelectItem>
@@ -6884,13 +7167,13 @@ export function PagamentosFinanceHub({
               </Select>
 
               {ruleForm.target_scope === "grade_level" && (
-                <div className="mt-3 grid gap-2">
+                <div className="grid gap-2">
                   <Label>{tuitionT("grade_level_label")}</Label>
                   <Select
                     value={ruleForm.grade_level}
                     onValueChange={(v) => setRuleForm((f) => ({ ...f, grade_level: v }))}
                   >
-                    <SelectTrigger><SelectValue placeholder={tuitionT("select_level_placeholder")} /></SelectTrigger>
+                    <SelectTrigger className="bg-card"><SelectValue placeholder={tuitionT("select_level_placeholder")} /></SelectTrigger>
                     <SelectContent>
                       {GRADE_LEVELS.map((g) => (
                         <SelectItem key={g} value={g}>{g}</SelectItem>
@@ -6901,7 +7184,7 @@ export function PagamentosFinanceHub({
               )}
 
               {ruleForm.target_scope === "classrooms" && (
-                <div className="mt-3 grid gap-2">
+                <div className="grid gap-2">
                   <Label>{activeYearId ? tuitionT("classrooms_active_year") : tuitionT("target_classrooms")}</Label>
                   <ScrollArea className="h-36 rounded-md border border-border bg-card px-2 py-2">
                     {classroomsForRulePicker.length === 0 ? (
@@ -6933,11 +7216,23 @@ export function PagamentosFinanceHub({
               )}
 
               {ruleForm.target_scope === "students" && (
-                <div className="mt-3 grid gap-2">
+                <div className="grid gap-2">
                   <Label>{tuitionT("students_label")}</Label>
+                  <Input
+                    type="search"
+                    placeholder="Pesquisar aluno…"
+                    value={ruleStudentSearch}
+                    onChange={(e) => setRuleStudentSearch(e.target.value)}
+                    className="h-8 bg-card text-xs"
+                  />
                   <ScrollArea className="h-36 rounded-md border border-border bg-card px-2 py-2">
                     <div className="space-y-2 pr-2">
-                      {students.map((s) => (
+                      {students
+                        .filter((s) => {
+                          const q = ruleStudentSearch.trim().toLowerCase();
+                          return !q || s.full_name.toLowerCase().includes(q);
+                        })
+                        .map((s) => (
                         <label key={s.id} className="flex cursor-pointer items-center gap-2 text-sm">
                           <Checkbox
                             checked={ruleForm.student_ids.includes(s.id)}
@@ -6948,12 +7243,21 @@ export function PagamentosFinanceHub({
                                 student_ids: on
                                   ? [...f.student_ids, s.id]
                                   : f.student_ids.filter((id) => id !== s.id),
+                                except_student_ids: on
+                                  ? f.except_student_ids.filter((id) => id !== s.id)
+                                  : f.except_student_ids,
                               }));
                             }}
                           />
                           <span>{s.full_name}</span>
                         </label>
                       ))}
+                      {students.filter((s) => {
+                        const q = ruleStudentSearch.trim().toLowerCase();
+                        return !q || s.full_name.toLowerCase().includes(q);
+                      }).length === 0 && (
+                        <p className="py-2 text-center text-xs text-muted-foreground">Nenhum aluno encontrado.</p>
+                      )}
                     </div>
                   </ScrollArea>
                   <p className="text-xs text-muted-foreground">{tuitionT("students_selected_suffix", { count: ruleForm.student_ids.length })}</p>
@@ -6961,82 +7265,92 @@ export function PagamentosFinanceHub({
               )}
             </div>
 
-            <div className="grid gap-2">
-              <Label>{tuitionT("payment_recurrence_label")}</Label>
-              <Select
-                value={ruleForm.recurrence}
-                onValueChange={(v) => setRuleForm((f) => ({ ...f, recurrence: v as FeeRecurrence }))}
-              >
-                <SelectTrigger className="bg-card"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {(Object.keys(recurrenceLabels) as FeeRecurrence[]).map((k) => (
-                    <SelectItem key={k} value={k}>{recurrenceLabels[k]}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">
-                {tuitionT("recurrence_help")}
-              </p>
-            </div>
-
-            <div className="grid gap-2">
-              <Label>{tuitionT("amount_per_period_label")}</Label>
-              <Input
-                type="number"
-                min="0"
-                className="bg-card"
-                value={ruleForm.monthly_amount}
-                onChange={(e) => setRuleForm({ ...ruleForm, monthly_amount: e.target.value })}
+            <div className="space-y-2">
+              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">2. Excepto</Label>
+              <ChargeRuleExceptStudentsField
+                students={students}
+                selectedIds={ruleForm.except_student_ids}
+                excludeFromListIds={ruleForm.target_scope === "students" ? ruleForm.student_ids : []}
+                onChange={(ids) => setRuleForm((f) => ({ ...f, except_student_ids: ids }))}
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-3">
+              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">3. Valor e calendário</Label>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid gap-2">
+                  <Label>{tuitionT("amount_per_period_label")}</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    className="bg-card"
+                    value={ruleForm.monthly_amount}
+                    onChange={(e) => setRuleForm({ ...ruleForm, monthly_amount: e.target.value })}
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label>{tuitionT("due_day_label")}</Label>
+                  <Input
+                    type="number"
+                    min="1"
+                    max="28"
+                    className="bg-card"
+                    value={ruleForm.due_day}
+                    onChange={(e) => setRuleForm({ ...ruleForm, due_day: e.target.value })}
+                  />
+                </div>
+              </div>
+
               <div className="grid gap-2">
-                <Label>{tuitionT("due_day_label")}</Label>
-                <Input
-                  type="number"
-                  min="1"
-                  max="28"
-                  className="bg-card"
-                  value={ruleForm.due_day}
-                  onChange={(e) => setRuleForm({ ...ruleForm, due_day: e.target.value })}
-                />
+                <Label>{tuitionT("payment_recurrence_label")}</Label>
+                <Select
+                  value={ruleForm.recurrence}
+                  onValueChange={(v) => setRuleForm((f) => ({ ...f, recurrence: v as FeeRecurrence }))}
+                >
+                  <SelectTrigger className="bg-card"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {(Object.keys(recurrenceLabels) as FeeRecurrence[]).map((k) => (
+                      <SelectItem key={k} value={k}>{recurrenceLabels[k]}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">{tuitionT("recurrence_help")}</p>
               </div>
-            </div>
 
-            <ChargeRulePeriodFields
-              startValue={ruleForm.billing_period_start}
-              endValue={ruleForm.billing_period_end}
-              onStartChange={(v) => setRuleForm((f) => ({ ...f, billing_period_start: v }))}
-              onEndChange={(v) => setRuleForm((f) => ({ ...f, billing_period_end: v }))}
-              startLabel={tuitionT("billing_period_start_label")}
-              endLabel={tuitionT("billing_period_end_label")}
-              hint={tuitionT("billing_period_hint")}
-            />
-
-            <div className="flex flex-col gap-2 rounded-lg border border-dashed border-border px-3 py-2">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="gen-all" className="text-sm font-normal leading-tight">
-                  {tuitionT("switch_generate_all_upfront")}
-                </Label>
-                <Switch
-                  id="gen-all"
-                  checked={ruleForm.generate_all_upfront}
-                  onCheckedChange={(v) => setRuleForm((f) => ({ ...f, generate_all_upfront: v }))}
-                />
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {tuitionT("switch_generate_all_hint")}
-              </p>
-            </div>
-
-            <div className="grid gap-2">
-              <Label>{tuitionT("notes_optional")}</Label>
-              <Input
-                className="bg-card"
-                value={ruleForm.notes}
-                onChange={(e) => setRuleForm({ ...ruleForm, notes: e.target.value })}
+              <ChargeRulePeriodFields
+                startValue={ruleForm.billing_period_start}
+                endValue={ruleForm.billing_period_end}
+                onStartChange={(v) => setRuleForm((f) => ({ ...f, billing_period_start: v }))}
+                onEndChange={(v) => setRuleForm((f) => ({ ...f, billing_period_end: v }))}
+                startLabel={tuitionT("billing_period_start_label")}
+                endLabel={tuitionT("billing_period_end_label")}
+                hint={tuitionT("billing_period_hint")}
               />
+            </div>
+
+            <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-3">
+              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">4. Opções</Label>
+              <div className="flex flex-col gap-2 rounded-lg border border-border bg-card px-3 py-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="gen-all" className="text-sm font-normal leading-tight">
+                    {tuitionT("switch_generate_all_upfront")}
+                  </Label>
+                  <Switch
+                    id="gen-all"
+                    checked={ruleForm.generate_all_upfront}
+                    onCheckedChange={(v) => setRuleForm((f) => ({ ...f, generate_all_upfront: v }))}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">{tuitionT("switch_generate_all_hint")}</p>
+              </div>
+              <div className="grid gap-2">
+                <Label>{tuitionT("notes_optional")}</Label>
+                <Input
+                  className="bg-card"
+                  value={ruleForm.notes}
+                  onChange={(e) => setRuleForm({ ...ruleForm, notes: e.target.value })}
+                />
+              </div>
             </div>
           </div>
           <DialogFooter>
@@ -7214,43 +7528,6 @@ export function PagamentosFinanceHub({
 
       {showTuitionRules && (
       <>
-      {/* GENERATE DIALOG */}
-      <Dialog open={generateOpen} onOpenChange={setGenerateOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{tuitionT("generate_dialog_title")}</DialogTitle>
-            <DialogDescription>
-              {tuitionT("generate_dialog_desc")}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4">
-            <div className="grid gap-2">
-              <Label>{tuitionT("school_year_label")}</Label>
-              <Select value={generateYearId} onValueChange={setGenerateYearId}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {years.map((y) => (
-                    <SelectItem key={y.id} value={y.id}>
-                      {y.label}
-                      {y.is_active ? tuitionT("year_option_active_suffix") : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setGenerateOpen(false)} disabled={generating}>
-              {tuitionT("cancel")}
-            </Button>
-            <Button onClick={runGeneration} disabled={generating || !generateYearId}>
-              {generating ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <PlayCircle className="h-4 w-4 mr-2" />}
-              {tuitionT("generate_fees_submit")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
       {/* DELETE CONFIRMATIONS */}
       <AlertDialog open={!!deleteRule} onOpenChange={(o) => !o && setDeleteRule(null)}>
         <AlertDialogContent>
@@ -7680,6 +7957,78 @@ export function PagamentosFinanceHub({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* EDIT PENDING CHARGE */}
+      <Dialog open={!!editChargeDialog} onOpenChange={(o) => { if (!o && !editChargeSaving) setEditChargeDialog(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{embeddedT("edit_charge_title")}</DialogTitle>
+            <DialogDescription>
+              {embeddedT("edit_charge_desc", {
+                name: editChargeDialog?.fee.student?.full_name ?? "—",
+              })}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4">
+            <div className="grid gap-2">
+              <Label htmlFor="edit-charge-amount">{embeddedT("edit_charge_amount")}</Label>
+              <Input
+                id="edit-charge-amount"
+                type="number"
+                min={0}
+                step="0.01"
+                value={editChargeAmount}
+                onChange={(e) => setEditChargeAmount(e.target.value)}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="edit-charge-due">{embeddedT("edit_charge_due")}</Label>
+              <Input
+                id="edit-charge-due"
+                type="date"
+                value={editChargeDueDate}
+                onChange={(e) => setEditChargeDueDate(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditChargeDialog(null)} disabled={editChargeSaving}>
+              {embeddedT("edit_charge_cancel")}
+            </Button>
+            <Button onClick={() => void submitEditCharge()} disabled={editChargeSaving} className="gap-2">
+              {editChargeSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Pencil className="h-4 w-4" />}
+              {embeddedT("edit_charge_save")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={!!deleteChargeDialog} onOpenChange={(o) => { if (!o && !deleteChargeSaving) setDeleteChargeDialog(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{embeddedT("delete_charge_title")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {embeddedT("delete_charge_desc", {
+                name: deleteChargeDialog?.fee.student?.full_name ?? "—",
+                amount: fmtAOA(Number(deleteChargeDialog?.fee.amount_due) || 0),
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteChargeSaving}>{embeddedT("edit_charge_cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={deleteChargeSaving}
+              onClick={(e) => {
+                e.preventDefault();
+                void confirmDeleteCharge();
+              }}
+            >
+              {deleteChargeSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : embeddedT("delete_charge_confirm")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* PAYMENT DETAILS DIALOG */}
       <Dialog open={!!detailsDialog} onOpenChange={(o) => { if (!o) setDetailsDialog(null); }}>

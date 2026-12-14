@@ -28,6 +28,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -39,6 +40,19 @@ type FamilyRule = {
   id: string;
   sibling_position: number;
   discount_percentage: number;
+  apply_to_tuition?: boolean | null;
+  apply_to_enrollment?: boolean | null;
+  apply_to_event?: boolean | null;
+  apply_to_transport?: boolean | null;
+  apply_to_meal?: boolean | null;
+};
+
+const defaultFamilyModules = {
+  apply_to_tuition: true,
+  apply_to_enrollment: false,
+  apply_to_event: false,
+  apply_to_transport: false,
+  apply_to_meal: false,
 };
 
 type StudentDiscount = {
@@ -81,7 +95,11 @@ export function BillingEncargadosDiscountsPanel({ schoolId }: { schoolId: string
 
   const [familyDialog, setFamilyDialog] = useState(false);
   const [editingFamily, setEditingFamily] = useState<FamilyRule | null>(null);
-  const [familyForm, setFamilyForm] = useState({ sibling_position: "2", discount_percentage: "10" });
+  const [familyForm, setFamilyForm] = useState({
+    sibling_position: "2",
+    discount_percentage: "10",
+    ...defaultFamilyModules,
+  });
   const [deleteFamily, setDeleteFamily] = useState<string | null>(null);
 
   const [discountDialog, setDiscountDialog] = useState(false);
@@ -137,20 +155,43 @@ export function BillingEncargadosDiscountsPanel({ schoolId }: { schoolId: string
 
   const openNewFamily = () => {
     setEditingFamily(null);
-    setFamilyForm({ sibling_position: "2", discount_percentage: "10" });
+    setFamilyForm({ sibling_position: "2", discount_percentage: "10", ...defaultFamilyModules });
     setFamilyDialog(true);
   };
   const openEditFamily = (f: FamilyRule) => {
     setEditingFamily(f);
-    setFamilyForm({ sibling_position: String(f.sibling_position), discount_percentage: String(f.discount_percentage) });
+    setFamilyForm({
+      sibling_position: String(f.sibling_position),
+      discount_percentage: String(f.discount_percentage),
+      apply_to_tuition: f.apply_to_tuition ?? true,
+      apply_to_enrollment: f.apply_to_enrollment ?? false,
+      apply_to_event: f.apply_to_event ?? false,
+      apply_to_transport: f.apply_to_transport ?? false,
+      apply_to_meal: f.apply_to_meal ?? false,
+    });
     setFamilyDialog(true);
   };
   const saveFamily = async () => {
     if (!schoolId) return;
+    const modulesOn =
+      familyForm.apply_to_tuition ||
+      familyForm.apply_to_enrollment ||
+      familyForm.apply_to_event ||
+      familyForm.apply_to_transport ||
+      familyForm.apply_to_meal;
+    if (!modulesOn) {
+      toast({ title: tr("billing.modules_required"), variant: "destructive" });
+      return;
+    }
     const payload = {
       school_id: schoolId,
       sibling_position: Math.max(2, Math.min(10, Number(familyForm.sibling_position) || 2)),
       discount_percentage: Math.max(0, Math.min(100, Number(familyForm.discount_percentage) || 0)),
+      apply_to_tuition: familyForm.apply_to_tuition,
+      apply_to_enrollment: familyForm.apply_to_enrollment,
+      apply_to_event: familyForm.apply_to_event,
+      apply_to_transport: familyForm.apply_to_transport,
+      apply_to_meal: familyForm.apply_to_meal,
     };
     const { error } = editingFamily
       ? await supabase.from("family_discount_rules").update(payload).eq("id", editingFamily.id)
@@ -162,6 +203,16 @@ export function BillingEncargadosDiscountsPanel({ schoolId }: { schoolId: string
     toast({ title: editingFamily ? tr("toasts.billing_rule_saved") : tr("toasts.billing_rule_created") });
     setFamilyDialog(false);
     void load();
+  };
+
+  const moduleBadges = (f: FamilyRule) => {
+    const labels: string[] = [];
+    if (f.apply_to_tuition ?? true) labels.push(tr("billing.module_tuition"));
+    if (f.apply_to_enrollment) labels.push(tr("billing.module_enrollment"));
+    if (f.apply_to_event) labels.push(tr("billing.module_event"));
+    if (f.apply_to_transport) labels.push(tr("billing.module_transport"));
+    if (f.apply_to_meal) labels.push(tr("billing.module_meal"));
+    return labels;
   };
   const confirmDeleteFamily = async () => {
     if (!deleteFamily) return;
@@ -326,6 +377,7 @@ export function BillingEncargadosDiscountsPanel({ schoolId }: { schoolId: string
                       <tr className="border-b text-left text-muted-foreground">
                         <th className="px-2 py-2">{tr("billing.th_sibling_pos")}</th>
                         <th className="px-2 py-2">{tr("billing.th_discount")}</th>
+                        <th className="px-2 py-2">{tr("billing.th_modules")}</th>
                         <th className="px-2 py-2 text-right">{tr("billing.th_actions")}</th>
                       </tr>
                     </thead>
@@ -335,6 +387,15 @@ export function BillingEncargadosDiscountsPanel({ schoolId }: { schoolId: string
                           <td className="px-2 py-2 font-medium">{tr("billing.sibling_row", { n: f.sibling_position })}</td>
                           <td className="px-2 py-2">
                             <Badge variant="secondary">{f.discount_percentage}%</Badge>
+                          </td>
+                          <td className="px-2 py-2">
+                            <div className="flex flex-wrap gap-1">
+                              {moduleBadges(f).map((label) => (
+                                <Badge key={label} variant="outline" className="font-normal">
+                                  {label}
+                                </Badge>
+                              ))}
+                            </div>
                           </td>
                           <td className="px-2 py-2 text-right">
                             <Button size="icon" variant="ghost" type="button" onClick={() => openEditFamily(f)}>
@@ -443,6 +504,28 @@ export function BillingEncargadosDiscountsPanel({ schoolId }: { schoolId: string
                 value={familyForm.discount_percentage}
                 onChange={(e) => setFamilyForm({ ...familyForm, discount_percentage: e.target.value })}
               />
+            </div>
+            <div className="grid gap-2">
+              <Label>{tr("billing.modules_label")}</Label>
+              <div className="space-y-2 rounded-lg border border-border p-3">
+                {(
+                  [
+                    ["apply_to_tuition", "module_tuition"],
+                    ["apply_to_enrollment", "module_enrollment"],
+                    ["apply_to_event", "module_event"],
+                    ["apply_to_transport", "module_transport"],
+                    ["apply_to_meal", "module_meal"],
+                  ] as const
+                ).map(([key, labelKey]) => (
+                  <label key={key} className="flex cursor-pointer items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={familyForm[key]}
+                      onCheckedChange={(v) => setFamilyForm((f) => ({ ...f, [key]: v === true }))}
+                    />
+                    <span>{tr(`billing.${labelKey}`)}</span>
+                  </label>
+                ))}
+              </div>
             </div>
           </div>
           <DialogFooter>

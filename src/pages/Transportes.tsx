@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { writeTabSearchParam } from "@/lib/syncTabSearchParam";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,6 +33,7 @@ import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { canValidateSchoolPaymentProofs, isSchoolManagementRole } from "@/lib/schoolStaffRoles";
 import { useParentChildren } from "@/hooks/useParentChildren";
 import { DomainChargeRulesPanel } from "@/components/finance/DomainChargeRulesPanel";
+import { PagamentosFinanceHub } from "@/pages/Pagamentos";
 import type { UserRole } from "@/hooks/useUserRole";
 import { useHomeroomStudentIds } from "@/hooks/useHomeroomStudentIds";
 import { useClientPagination } from "@/hooks/useClientPagination";
@@ -40,7 +41,7 @@ import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { ModuleAuthorizationsPanel } from "@/components/authorizations/ModuleAuthorizationsPanel";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 
-type TransportTab = "rotas" | "inscricoes" | "lista" | "regras" | "autorizacoes";
+type TransportTab = "rotas" | "inscricoes" | "lista" | "regras" | "autorizacoes" | "cobrancas";
 type EnrollmentFeeStatus = "paid" | "pending" | "none";
 
 type Enrollment = TransportEnrollment & {
@@ -62,7 +63,6 @@ function enrollmentOverlapsYear(
 
 const Transportes = () => {
   const { t } = useTranslation("pages", { keyPrefix: "transportes" });
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const native = isNativeMobileApp();
   const { selectedYear, schoolId: aySchoolId } = useAcademicYear();
@@ -124,16 +124,13 @@ const Transportes = () => {
 
   useEffect(() => {
     const tab = (searchParams.get("tab") || "").toLowerCase();
-    if (tab === "cobrancas" || tab === "pagamentos") {
-      navigate("/financeiro/cobrancas?origem=transporte", { replace: true });
-      return;
-    }
-    if (tab === "autorizacoes") setTransportTab("autorizacoes");
+    if (tab === "cobrancas" || tab === "pagamentos") setTransportTab("cobrancas");
+    else if (tab === "autorizacoes") setTransportTab("autorizacoes");
     else if (tab === "regras" && canManageChargeRules) setTransportTab("regras");
     else if (tab === "inscricoes") setTransportTab("inscricoes");
     else if (tab === "lista") setTransportTab("lista");
     else if (tab === "rotas") setTransportTab("rotas");
-  }, [searchParams, canManageChargeRules, navigate]);
+  }, [searchParams, canManageChargeRules]);
 
   useEffect(() => {
     if (transportTab === "regras" && !canManageChargeRules) setTransportTab("rotas");
@@ -298,6 +295,7 @@ const Transportes = () => {
             isAdmin &&
             transportTab !== "lista" &&
             transportTab !== "regras" &&
+            transportTab !== "cobrancas" &&
             transportTab !== "autorizacoes" &&
             "relative pb-28",
         )}
@@ -329,18 +327,14 @@ const Transportes = () => {
             <TabsTrigger value="inscricoes"><Users className="mr-2 h-4 w-4" />{t("tab_enrollments")}</TabsTrigger>
             {!isParent && <TabsTrigger value="lista"><ListChecks className="mr-2 h-4 w-4" />{t("tab_passenger_list")}</TabsTrigger>}
             {canManageChargeRules && <TabsTrigger value="regras">{t("tab_rules")}</TabsTrigger>}
+            <TabsTrigger value="cobrancas">
+              <Wallet className="mr-2 h-4 w-4" />
+              {t("tab_payments")}
+            </TabsTrigger>
             <TabsTrigger value="autorizacoes">
               <FileSignature className="mr-2 h-4 w-4" />
               {t("tab_authorizations")}
             </TabsTrigger>
-            {!isParent && (
-              <Button asChild variant="outline" size="sm" className="ml-auto h-9 gap-1.5">
-                <Link to="/financeiro/cobrancas?origem=transporte">
-                  <Wallet className="h-4 w-4" />
-                  {t("tab_payments")}
-                </Link>
-              </Button>
-            )}
           </TabsList>
 
           {canManageChargeRules && (
@@ -527,7 +521,7 @@ const Transportes = () => {
                           <div className="col-span-2"><span className="text-muted-foreground">{t("label_dropoff")}</span> {e.dropoff_stop?.name ?? t("em_dash")}</div>
                         </div>
                         <div className="mt-1 flex flex-wrap justify-end gap-2 border-t border-border pt-3">
-                          <Button size="sm" variant="outline" className="gap-1" onClick={() => navigate("/financeiro/cobrancas?origem=transporte")}>
+                          <Button size="sm" variant="outline" className="gap-1" onClick={() => changeTransportTab("cobrancas")}>
                             <Wallet className="h-4 w-4" />
                             {t("view_charges")}
                           </Button>
@@ -608,7 +602,7 @@ const Transportes = () => {
                               </Badge>
                             </TableCell>
                             <TableCell className="text-right">
-                              <Button size="sm" variant="ghost" onClick={() => navigate("/financeiro/cobrancas?origem=transporte")} title={t("view_charges")}>
+                              <Button size="sm" variant="ghost" onClick={() => changeTransportTab("cobrancas")} title={t("view_charges")}>
                                 <Wallet className="h-4 w-4" />
                               </Button>
                               {isAdmin && (
@@ -640,6 +634,10 @@ const Transportes = () => {
                 )}
               </Card>
             )}
+          </TabsContent>
+
+          <TabsContent value="cobrancas" className="mt-4">
+            <PagamentosFinanceHub financePage="transportCharges" hidePageChrome />
           </TabsContent>
 
           <TabsContent value="autorizacoes" className="mt-4">
@@ -750,6 +748,7 @@ const Transportes = () => {
         (isAdmin || (isParent && transportTab === "inscricoes")) &&
         transportTab !== "lista" &&
         transportTab !== "regras" &&
+        transportTab !== "cobrancas" &&
         transportTab !== "autorizacoes" && (
         <NativeMobileFabPortal>
           <Button

@@ -183,8 +183,7 @@ export function CurriculumMatrixPanel({ schoolId }: { schoolId: string | null })
       <section className="space-y-3">
         <h3 className="text-base font-semibold">Matriz curricular (disciplina × horas/semana)</h3>
         <p className="text-sm text-muted-foreground">
-          Define a carga horária normativa MED por curso, grau e especialidade. Alimenta o gerador de horários e o
-          cumprimento do programa.
+          Define a carga horária por curso, grau e especialidade. Serve para organizar o currículo e o horário.
         </p>
         <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
           <Select value={mCourseId} onValueChange={(v) => { setMCourseId(v); setMSpecialtyId("none"); }}>

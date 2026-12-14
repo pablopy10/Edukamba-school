@@ -199,7 +199,8 @@ Deno.serve(async (req) => {
 
     const privateKeyPem = loadAgtPrivateKey();
 
-    const seriesCode = (body.series_code || "EDK").trim().toUpperCase() || "EDK";
+    // DEFAULT → RPC resolve_default_fiscal_series_code (ex.: FR2026); EDK legado só se já emitiu
+    const seriesCode = (body.series_code || "DEFAULT").trim().toUpperCase() || "DEFAULT";
     const invoiceDate = formatInvoiceDate(body.invoice_date);
     const fiscalYear = body.fiscal_year || Number(invoiceDate.slice(0, 4));
     const issuedAt = new Date();
