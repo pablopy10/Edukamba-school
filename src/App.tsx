@@ -186,7 +186,12 @@ const App = () => (
           <UserRoleProvider>
             <SelectedChildProvider>
               <TooltipProvider>
-                <BrowserRouter>
+                <BrowserRouter
+                  future={{
+                    v7_startTransition: true,
+                    v7_relativeSplatPath: true,
+                  }}
+                >
                   {/* Toasters dentro do Router: descrições com <Link> não quebram (basename context). */}
                   <Toaster />
                   <Sonner />

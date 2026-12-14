@@ -38,6 +38,10 @@ export function initSentryClient(): void {
       "ResizeObserver loop limit exceeded",
       "Non-Error promise rejection captured",
       /Failed to fetch dynamically imported module/i,
+      // Supabase auth navigator.locks contention (benign; fixed lockless default in supabase-js ≥2.107)
+      /Lock "lock:sb-.*-auth-token" was released because another request stole it/i,
+      /Lock broken by another request with the 'steal' option/i,
+      /NavigatorLockAcquireTimeoutError/i,
     ],
   });
 }
