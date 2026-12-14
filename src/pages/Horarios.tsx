@@ -30,24 +30,12 @@ import type { HorariosFetchScope } from "@/lib/api/fetchHorariosDataset";
 import type { ScheduleRow, TimeSlotRow } from "@/lib/api/fetchHorariosDataset";
 import type { DragEvent as ReactDragEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { periodLabelToShift } from "@/lib/classroomPeriodShift";
 
 type Option = { id: string; name: string; subjectId?: string | null; period?: string | null };
 
 /** Monday–Friday column keys (aligned with DB `day_of_week`). */
 const DOW_GRID = [1, 2, 3, 4, 5] as const;
-
-const foldDiacritics = (value: string) =>
-  value.trim().normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-
-/** Align classroom.period free-text (mixed locales) with schedule shift buckets. */
-const periodLabelToShift = (period: string | null | undefined): "MORNING" | "AFTERNOON" | "EVENING" | null => {
-  if (!period) return null;
-  const p = foldDiacritics(period);
-  if (/\b(manha|morning|matin)\b/.test(p) || p.includes("manha")) return "MORNING";
-  if (/\b(tarde|afternoon)\b/.test(p) || (p.includes("apres") && (p.includes("midi") || p.includes("midd")))) return "AFTERNOON";
-  if (/\b(noite|evening|night|nuit|soir)\b/.test(p) || p.includes("soire")) return "EVENING";
-  return null;
-};
 
 const SHIFT_SHAPE = {
   MORNING: { icon: Sun, classes: "bg-pastel-yellow text-pastel-yellow-foreground" },
@@ -279,11 +267,14 @@ const Horarios = () => {
     });
   }, [schedules, classroomFilter, subjectFilter, teacherFilter]);
 
-  const derivedShiftForClassroom = useMemo((): "MORNING" | "AFTERNOON" | "EVENING" => {
+  const classroomLockedShift = useMemo((): "MORNING" | "AFTERNOON" | "EVENING" | null => {
     if (isStudent && studentShift) return studentShift;
     const cls = classrooms.find((c) => c.id === classroomFilter);
-    const fromPeriod = periodLabelToShift(cls?.period ?? null);
-    if (fromPeriod) return fromPeriod;
+    return periodLabelToShift(cls?.period ?? null);
+  }, [isStudent, studentShift, classroomFilter, classrooms]);
+
+  const derivedShiftForClassroom = useMemo((): "MORNING" | "AFTERNOON" | "EVENING" => {
+    if (classroomLockedShift) return classroomLockedShift;
     if (!classroomFilter) return "MORNING";
     const counts: Record<string, number> = {};
     schedules
@@ -293,9 +284,10 @@ const Horarios = () => {
       });
     const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
     return (top as "MORNING" | "AFTERNOON" | "EVENING") ?? "MORNING";
-  }, [isStudent, studentShift, classroomFilter, classrooms, schedules]);
+  }, [classroomLockedShift, classroomFilter, schedules]);
 
-  const effectiveShift = native ? derivedShiftForClassroom : shiftView;
+  /** Turma com período definido → só esse turno; senão o filtro manual / vista nativa. */
+  const effectiveShift = classroomLockedShift ?? (native ? derivedShiftForClassroom : shiftView);
 
   const slotsForShift = useMemo(
     () => timeSlots.filter((s) => s.shift === effectiveShift).sort((a, b) => a.position - b.position),
@@ -409,7 +401,7 @@ const Horarios = () => {
       start_time: slot.start_time,
       end_time: slot.end_time,
       room: "",
-      shift: shiftView,
+      shift: effectiveShift,
       notes: "",
     });
     setOpenForm(true);
@@ -418,11 +410,19 @@ const Horarios = () => {
   const handleDropMove = async (scheduleId: string, day: number, slot: TimeSlotRow) => {
     const current = schedules.find((s) => s.id === scheduleId);
     if (!current) return;
+    if (slot.shift && slot.shift !== effectiveShift) {
+      toast({
+        title: t("toast_shift_locked_title"),
+        description: t("toast_shift_locked_desc", { shift: shiftNameOf(effectiveShift) }),
+        variant: "destructive",
+      });
+      return;
+    }
     if (
       current.day_of_week === day &&
       current.start_time === slot.start_time &&
       current.end_time === slot.end_time &&
-      current.shift === shiftView
+      current.shift === effectiveShift
     ) {
       return;
     }
@@ -430,7 +430,7 @@ const Horarios = () => {
     setSchedules((prev) =>
       prev.map((s) =>
         s.id === scheduleId
-          ? { ...s, day_of_week: day, start_time: slot.start_time, end_time: slot.end_time, shift: shiftView }
+          ? { ...s, day_of_week: day, start_time: slot.start_time, end_time: slot.end_time, shift: effectiveShift }
           : s,
       ),
     );
@@ -440,7 +440,7 @@ const Horarios = () => {
         day_of_week: day,
         start_time: slot.start_time,
         end_time: slot.end_time,
-        shift: shiftView,
+        shift: effectiveShift,
         ...(academicYearId ? { academic_year_id: academicYearId } : {}),
       })
       .eq("id", scheduleId);
@@ -465,7 +465,7 @@ const Horarios = () => {
     void refetchHorarios();
   };
 
-  const ShiftIcon = SHIFT_SHAPE[shiftView].icon;
+  const ShiftIcon = SHIFT_SHAPE[effectiveShift].icon;
 
   const nativeReadOnly = isParent || isStudent || !isAdmin;
 
@@ -770,10 +770,10 @@ const Horarios = () => {
           </div>
         ) : (
       <div className="flex flex-col gap-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("header_title")}</h1>
-            <p className="text-sm text-muted-foreground">
+            <p className="mt-1 text-sm text-muted-foreground">
               {isParent
                 ? t("subtitle_parent")
                 : t("subtitle_admin")}
@@ -807,7 +807,11 @@ const Horarios = () => {
           </div>
           <div className="w-full sm:w-40">
             <label className="mb-1 block text-xs font-semibold text-muted-foreground">{t("filter_shift")}</label>
-            <Select value={shiftView} onValueChange={(v) => setShiftView(v as typeof shiftView)} disabled={isStudent}>
+            <Select
+              value={effectiveShift}
+              onValueChange={(v) => setShiftView(v as typeof shiftView)}
+              disabled={isStudent || !!classroomLockedShift}
+            >
               <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="MORNING">{shiftNameOf("MORNING")}</SelectItem>
@@ -815,6 +819,9 @@ const Horarios = () => {
                 <SelectItem value="EVENING">{shiftNameOf("EVENING")}</SelectItem>
               </SelectContent>
             </Select>
+            {classroomLockedShift && (
+              <p className="mt-1 text-[11px] text-muted-foreground">{t("shift_locked_hint")}</p>
+            )}
           </div>
           {!isTeacher && !isStudent && (
             <>
@@ -855,9 +862,9 @@ const Horarios = () => {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4">
             <div className="flex items-center gap-3">
               <h2 className="text-base font-bold text-foreground">{t("weekly_heading")}</h2>
-              <span className={cn("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold", SHIFT_SHAPE[shiftView].classes)}>
+              <span className={cn("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold", SHIFT_SHAPE[effectiveShift].classes)}>
                 <ShiftIcon className="h-3.5 w-3.5" />
-                {shiftNameOf(shiftView)}
+                {shiftNameOf(effectiveShift)}
               </span>
             </div>
             <span className="text-xs text-muted-foreground">

@@ -104,6 +104,7 @@ const DisciplinaDetalhe = () => {
   const [teacherSubjectClassroomIds, setTeacherSubjectClassroomIds] = useState<string[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
+  const [detailTab, setDetailTab] = useState("sumarios");
   const [logsClassroomFilter, setLogsClassroomFilter] = useState<string>("all");
   const [materialsClassroomFilter, setMaterialsClassroomFilter] = useState<string>("all");
   const [logDialogOpen, setLogDialogOpen] = useState(false);
@@ -396,31 +397,57 @@ const DisciplinaDetalhe = () => {
 
   return (
     <div className={cn("flex flex-col gap-6", native && "pb-4")}>
-      <div className="flex flex-wrap items-start gap-4">
-        <Button variant="outline" size="sm" className="gap-2" asChild>
-          <Link to={exitRoute}>
-            <ArrowLeft className="h-4 w-4" />
-            {t("back")}
-          </Link>
-        </Button>
-        <div className="min-w-0 flex-1">
-          <h1 className="flex flex-wrap items-center gap-3 text-2xl font-bold tracking-tight text-foreground">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-pastel-blue text-pastel-blue-foreground">
-              <BookOpen className="h-5 w-5" />
-            </span>
-            {subject.name}
-            {subject.code ? (
-              <Badge variant="secondary" className="font-mono text-xs">
-                {subject.code}
-              </Badge>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex min-w-0 flex-wrap items-start gap-4">
+          <Button variant="outline" size="sm" className="gap-2" asChild>
+            <Link to={exitRoute}>
+              <ArrowLeft className="h-4 w-4" />
+              {t("back")}
+            </Link>
+          </Button>
+          <div className="min-w-0">
+            <h1 className="flex flex-wrap items-center gap-3 text-2xl font-bold tracking-tight text-foreground">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-pastel-blue text-pastel-blue-foreground">
+                <BookOpen className="h-5 w-5" />
+              </span>
+              {subject.name}
+              {subject.code ? (
+                <Badge variant="secondary" className="font-mono text-xs">
+                  {subject.code}
+                </Badge>
+              ) : null}
+            </h1>
+            {selectedYear?.label ? (
+              <p className="mt-1 text-sm text-muted-foreground">
+                {t("year_label", { year: selectedYear.label })}
+              </p>
             ) : null}
-          </h1>
-          {selectedYear?.label ? (
-            <p className="mt-1 text-sm text-muted-foreground">
-              {t("year_label", { year: selectedYear.label })}
-            </p>
-          ) : null}
+          </div>
         </div>
+        {canManageLogs && !native && detailTab === "sumarios" && (
+          <Button
+            className="gap-1"
+            onClick={() => {
+              setEditingLog(null);
+              setLogDialogOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" />
+            {t("add_lesson")}
+          </Button>
+        )}
+        {canManageLogs && !native && detailTab === "materiais" && (
+          <Button
+            className="gap-1"
+            onClick={() => {
+              setEditingMaterial(null);
+              setMaterialDialogOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" />
+            {t("add_material")}
+          </Button>
+        )}
       </div>
 
       <div className={cn("grid gap-3", isFamilyViewer ? "sm:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-4")}>
@@ -446,7 +473,7 @@ const DisciplinaDetalhe = () => {
         </div>
       </div>
 
-      <Tabs defaultValue="sumarios" className="w-full">
+      <Tabs value={detailTab} onValueChange={setDetailTab} className="w-full">
         <TabsList className="flex h-auto w-full flex-wrap gap-1">
           {!isFamilyViewer ? (
             <>
@@ -550,38 +577,23 @@ const DisciplinaDetalhe = () => {
             <p className="text-sm text-muted-foreground">
               {isFamilyViewer ? t("lessons_hint_family") : t("lessons_hint")}
             </p>
-            <div className="flex flex-wrap items-center gap-2">
-              {visibleClassroomsForLogs.length > 1 && !isFamilyViewer && (
-                <Select value={logsClassroomFilter} onValueChange={setLogsClassroomFilter}>
-                  <SelectTrigger className="w-[200px] bg-card">
-                    <SelectValue placeholder={t("filter_classroom")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(isSchoolManagementRole(role) || isTeacher) && (
-                      <SelectItem value="all">{t("all_classrooms")}</SelectItem>
-                    )}
-                    {visibleClassroomsForLogs.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-              {canManageLogs && (
-                <Button
-                  size="sm"
-                  className="gap-1"
-                  onClick={() => {
-                    setEditingLog(null);
-                    setLogDialogOpen(true);
-                  }}
-                >
-                  <Plus className="h-4 w-4" />
-                  {t("add_lesson")}
-                </Button>
-              )}
-            </div>
+            {visibleClassroomsForLogs.length > 1 && !isFamilyViewer && (
+              <Select value={logsClassroomFilter} onValueChange={setLogsClassroomFilter}>
+                <SelectTrigger className="w-[200px] bg-card">
+                  <SelectValue placeholder={t("filter_classroom")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {(isSchoolManagementRole(role) || isTeacher) && (
+                    <SelectItem value="all">{t("all_classrooms")}</SelectItem>
+                  )}
+                  {visibleClassroomsForLogs.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </div>
 
           {filteredLogs.length === 0 ? (
@@ -637,38 +649,23 @@ const DisciplinaDetalhe = () => {
             <p className="text-sm text-muted-foreground">
               {isFamilyViewer ? t("materials_hint_family") : t("materials_hint")}
             </p>
-            <div className="flex flex-wrap items-center gap-2">
-              {visibleClassroomsForLogs.length > 1 && !isFamilyViewer && (
-                <Select value={materialsClassroomFilter} onValueChange={setMaterialsClassroomFilter}>
-                  <SelectTrigger className="w-[200px] bg-card">
-                    <SelectValue placeholder={t("filter_classroom")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(isSchoolManagementRole(role) || isTeacher) && (
-                      <SelectItem value="all">{t("all_classrooms")}</SelectItem>
-                    )}
-                    {visibleClassroomsForLogs.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-              {canManageLogs && (
-                <Button
-                  size="sm"
-                  className="gap-1"
-                  onClick={() => {
-                    setEditingMaterial(null);
-                    setMaterialDialogOpen(true);
-                  }}
-                >
-                  <Plus className="h-4 w-4" />
-                  {t("add_material")}
-                </Button>
-              )}
-            </div>
+            {visibleClassroomsForLogs.length > 1 && !isFamilyViewer && (
+              <Select value={materialsClassroomFilter} onValueChange={setMaterialsClassroomFilter}>
+                <SelectTrigger className="w-[200px] bg-card">
+                  <SelectValue placeholder={t("filter_classroom")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {(isSchoolManagementRole(role) || isTeacher) && (
+                    <SelectItem value="all">{t("all_classrooms")}</SelectItem>
+                  )}
+                  {visibleClassroomsForLogs.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </div>
 
           {filteredMaterials.length === 0 ? (

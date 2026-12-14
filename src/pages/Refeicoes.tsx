@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { writeTabSearchParam } from "@/lib/syncTabSearchParam";
@@ -38,7 +38,10 @@ import { cn } from "@/lib/utils";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { canValidateSchoolPaymentProofs, isSchoolManagementRole } from "@/lib/schoolStaffRoles";
 import { useParentChildren } from "@/hooks/useParentChildren";
-import { DomainChargeRulesPanel } from "@/components/finance/DomainChargeRulesPanel";
+import {
+  DomainChargeRulesPanel,
+  type DomainChargeRulesPanelHandle,
+} from "@/components/finance/DomainChargeRulesPanel";
 import { PagamentosFinanceHub } from "@/pages/Pagamentos";
 import { useHomeroomStudentIds } from "@/hooks/useHomeroomStudentIds";
 import { useClientPagination } from "@/hooks/useClientPagination";
@@ -74,9 +77,11 @@ type MealEnrollmentRow = {
 
 const Refeicoes = () => {
   const { t, i18n } = useTranslation("pages", { keyPrefix: "refeicoes" });
+  const { t: tRules } = useTranslation("pages", { keyPrefix: "domain_charge_rules" });
   const locale = i18n.language?.startsWith("fr") ? "fr-FR" : i18n.language?.startsWith("en") ? "en-GB" : "pt-PT";
   const [searchParams, setSearchParams] = useSearchParams();
   const native = isNativeMobileApp();
+  const rulesPanelRef = useRef<DomainChargeRulesPanelHandle>(null);
   const { selectedYearId, schoolId: aySchoolId } = useAcademicYear();
   const [schoolId, setSchoolId] = useState<string | null>(null);
   const [role, setRole] = useState<string | null>(null);
@@ -134,9 +139,9 @@ const Refeicoes = () => {
   const canManageChargeRules = !isParent && canManageMealFinance;
   const canManageAuthorizations = isSchoolManagementRole(role);
   const canDeleteEnrollment = role === "ADMIN" || role === "SUPER_ADMIN";
-  /** Inserção na BD: ADMIN, SUPER_ADMIN, TEACHER, PARENT (política própria). */
+  /** Gestão + encarregados/professores (inscrição na aba Inscrições). */
   const canEnroll =
-    role === "TEACHER" || isParent || role === "ADMIN" || role === "SUPER_ADMIN";
+    role === "TEACHER" || isParent || isSchoolManagementRole(role) || canManageMealFinance;
   const { childIds } = useParentChildren();
   const { ids: homeroomStudentIds } = useHomeroomStudentIds(schoolId, role, userId);
 
@@ -383,6 +388,11 @@ const Refeicoes = () => {
               <Plus className="mr-2 h-4 w-4" /> {t("enroll_student")}
             </Button>
           )}
+          {canManageChargeRules && !native && tab === "regras" && (
+            <Button onClick={() => rulesPanelRef.current?.openNew()}>
+              <Plus className="mr-2 h-4 w-4" /> {tRules("new_rule")}
+            </Button>
+          )}
         </div>
 
         <Tabs value={tab} onValueChange={(v) => changeMealTab(v as MealTab)} className="w-full">
@@ -406,16 +416,9 @@ const Refeicoes = () => {
           {canManageMealFinance && (
             <TabsContent value="planos" className="mt-4">
               <Card className="p-4">
-                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                  <div>
-                    <h2 className="text-lg font-semibold">{t("programs_title")}</h2>
-                    <p className="text-sm text-muted-foreground">{t("programs_hint")}</p>
-                  </div>
-                  {!native && (
-                    <Button type="button" onClick={openNewProgram}>
-                      <Plus className="mr-2 h-4 w-4" /> {t("new_program")}
-                    </Button>
-                  )}
+                <div>
+                  <h2 className="text-lg font-semibold">{t("programs_title")}</h2>
+                  <p className="text-sm text-muted-foreground">{t("programs_hint")}</p>
                 </div>
                 {loading ? (
                   <p className="mt-4 text-sm text-muted-foreground">{t("loading")}</p>
@@ -482,7 +485,13 @@ const Refeicoes = () => {
 
           {canManageChargeRules && (
             <TabsContent value="regras" className="mt-4">
-              <DomainChargeRulesPanel variant="meal" schoolId={schoolId} role={role} />
+              <DomainChargeRulesPanel
+                ref={rulesPanelRef}
+                variant="meal"
+                schoolId={schoolId}
+                role={role}
+                hideCreateButton
+              />
             </TabsContent>
           )}
 

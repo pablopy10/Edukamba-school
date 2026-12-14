@@ -431,8 +431,8 @@ export function ManualInvoiceComposerPanel() {
       <p className="text-sm text-muted-foreground">
         Pode emitir com linhas livres ou ligar opcionalmente cobranças em aberto (propinas, extracurriculares,
         transporte, refeições, eventos). No balcão:{" "}
-        <Link to="/financeiro/cobrancas?view=balcao" className="text-primary underline">
-          Cobranças → Balcão
+        <Link to="/financeiro/pos" className="text-primary underline">
+          Financeiro → Balcão
         </Link>
         .
       </p>

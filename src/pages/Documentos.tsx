@@ -568,10 +568,10 @@ export default function Documentos() {
     <div className="flex flex-col gap-6 pb-24 lg:pb-8">
       {/* Header */}
       {showPageKpiCards() ? (
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("title")}</h1>
-            <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
           </div>
           {isPrivileged && (
             <button

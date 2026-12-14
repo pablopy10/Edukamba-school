@@ -60,7 +60,7 @@ const Landing = () => {
       {
         icon: Wallet,
         title: t("landing.pillar_fin_title"),
-        bullets: [t("landing.pillar_fin_b1"), t("landing.pillar_fin_b2")],
+        bullets: [t("landing.pillar_fin_b1"), t("landing.pillar_fin_b2"), t("landing.pillar_fin_b3")],
         tone: "bg-pastel-yellow text-pastel-yellow-foreground",
       },
       {
@@ -104,6 +104,7 @@ const Landing = () => {
       { q: t("landing.faq1_q"), a: t("landing.faq1_a") },
       { q: t("landing.faq2_q"), a: t("landing.faq2_a") },
       { q: t("landing.faq3_q"), a: t("landing.faq3_a") },
+      { q: t("landing.faq4_q"), a: t("landing.faq4_a") },
     ],
     [t],
   );
@@ -126,6 +127,9 @@ const Landing = () => {
             </a>
             <a href="#porque" className="transition-colors hover:text-foreground">
               {t("landing.nav_why")}
+            </a>
+            <a href="#certificacao" className="transition-colors hover:text-foreground">
+              {t("landing.nav_certification")}
             </a>
             {showEscolasSection && (
               <a href="#escolas" className="transition-colors hover:text-foreground">
@@ -194,6 +198,10 @@ const Landing = () => {
                 </a>
               </Button>
             </div>
+            <p className="inline-flex items-center gap-2 text-sm font-medium text-foreground">
+              <Shield className="h-4 w-4 text-pastel-green-foreground" aria-hidden />
+              {t("landing.hero_agt_line")}
+            </p>
             <p className="text-xs text-muted-foreground">
               {t("landing.hero_note")}
             </p>
@@ -254,6 +262,31 @@ const Landing = () => {
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Certificação AGT */}
+      <section id="certificacao" className="border-t border-border/60 py-14 lg:py-16">
+        <div className="container flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between sm:gap-10">
+          <div className="flex gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-pastel-green text-pastel-green-foreground shadow-soft">
+              <Shield className="h-6 w-6" strokeWidth={1.75} />
+            </div>
+            <div className="min-w-0 space-y-2">
+              <span className="text-sm font-semibold uppercase tracking-wider text-pastel-blue-foreground">
+                {t("landing.agt_kicker")}
+              </span>
+              <h2 className="text-2xl font-bold tracking-tight text-balance sm:text-3xl">
+                {t("landing.agt_title")}
+              </h2>
+              <p className="max-w-2xl text-muted-foreground leading-relaxed">
+                {t("landing.agt_body")}
+              </p>
+            </div>
+          </div>
+          <p className="shrink-0 rounded-full border border-border bg-card px-5 py-2.5 font-mono text-sm font-semibold tracking-wide shadow-soft">
+            {t("landing.agt_code")}
+          </p>
         </div>
       </section>
 

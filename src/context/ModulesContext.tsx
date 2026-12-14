@@ -40,7 +40,7 @@ export const moduleMeta: Record<ModuleKey, { label: string; description: string;
   cursos: { label: "Cursos", description: "Catálogo de cursos oferecidos.", path: "/cursos" },
   turmas: { label: "Turmas", description: "Organização das turmas por ano e curso.", path: "/turmas" },
   disciplinas: { label: "Disciplinas", description: "Disciplinas lecionadas em cada curso.", path: "/disciplinas" },
-  educadores: { label: "Educadores", description: "Pessoal de apoio educativo.", path: "/educadores" },
+  educadores: { label: "Encarregados", description: "Encarregados de educação ligados aos alunos.", path: "/educadores" },
   presencas: { label: "Presenças", description: "Registo diário de presenças dos alunos.", path: "/presencas" },
   horario: { label: "Horário", description: "Horário das turmas e dos professores.", path: "/horario" },
   avaliacoes: { label: "Avaliações", description: "Testes, exames e trabalhos avaliados.", path: "/avaliacoes" },

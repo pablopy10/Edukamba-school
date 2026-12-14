@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
@@ -138,6 +138,13 @@ type Props = {
   variant: "activity" | "transport" | "meal" | "event";
   schoolId: string | null;
   role: string | null;
+  /** When true, hide the in-card create button (parent places it in the page title row). */
+  hideCreateButton?: boolean;
+};
+
+export type DomainChargeRulesPanelHandle = {
+  openNew: () => void;
+  canCreate: boolean;
 };
 
 const CALENDAR_MONTHS_FALLBACK_PT = [
@@ -145,7 +152,10 @@ const CALENDAR_MONTHS_FALLBACK_PT = [
   "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
 ] as const;
 
-export function DomainChargeRulesPanel({ variant, schoolId, role }: Props) {
+export const DomainChargeRulesPanel = forwardRef<DomainChargeRulesPanelHandle, Props>(function DomainChargeRulesPanel(
+  { variant, schoolId, role, hideCreateButton = false },
+  ref,
+) {
   const { t, i18n } = useTranslation("pages", { keyPrefix: "domain_charge_rules" });
   const { t: tPages } = useTranslation("pages");
   const { t: tCommon } = useTranslation("common");
@@ -1001,11 +1011,21 @@ export function DomainChargeRulesPanel({ variant, schoolId, role }: Props) {
           ? t("entity_event")
           : t("entity_meal");
   const options = variant === "activity" ? activities : variant === "transport" ? routes : variant === "event" ? schoolEvents : mealPrograms;
+  const canCreate = canManage && options.length > 0;
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      openNew,
+      canCreate,
+    }),
+    [openNew, canCreate],
+  );
 
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+        <CardHeader className={hideCreateButton ? undefined : "flex flex-col gap-2 md:flex-row md:items-center md:justify-between"}>
           <div>
             <CardTitle>{t("title")}</CardTitle>
             <CardDescription>
@@ -1018,7 +1038,7 @@ export function DomainChargeRulesPanel({ variant, schoolId, role }: Props) {
                     : t("desc_meal")}
             </CardDescription>
           </div>
-          {canManage && (
+          {canManage && !hideCreateButton && (
             <Button type="button" onClick={openNew} className="gap-2 shrink-0" disabled={options.length === 0}>
               <Plus className="h-4 w-4" /> {t("new_rule")}
             </Button>
@@ -1542,4 +1562,4 @@ export function DomainChargeRulesPanel({ variant, schoolId, role }: Props) {
       </AlertDialog>
     </div>
   );
-}
+});

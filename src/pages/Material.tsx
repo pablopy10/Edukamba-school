@@ -397,54 +397,50 @@ const Material = () => {
   return (
     <>
       <div className={cn("flex flex-col gap-6", showCreateFab && "relative pb-28")}>
-        {/* Header */}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        {/* Header: title + create CTA; tabs below */}
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("title")}</h1>
-            <p className="text-sm text-muted-foreground">{subtitle}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Tabs for buyers (PARENT / STUDENT) */}
-            {isBuyer && (
-              <div className="inline-flex h-11 items-center rounded-full border border-border bg-card p-1 shadow-soft">
-                <button onClick={() => setTab("loja")} className={cn("flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors", tab === "loja" ? "bg-pastel-blue text-pastel-blue-foreground" : "text-muted-foreground hover:text-foreground")}>
-                  <ShoppingBag className="h-4 w-4" strokeWidth={1.75} /> {t("tab_shop")}
-                </button>
-                <button onClick={() => setTab("minhas_encomendas")} className={cn("flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors", tab === "minhas_encomendas" ? "bg-pastel-blue text-pastel-blue-foreground" : "text-muted-foreground hover:text-foreground")}>
-                  <ShoppingCart className="h-4 w-4" strokeWidth={1.75} /> {t("my_orders_title")}
-                </button>
-              </div>
-            )}
-
-            {/* Tabs for management */}
-            {!isBuyer && !isTeacher && (
-              <div className="inline-flex h-11 items-center rounded-full border border-border bg-card p-1 shadow-soft">
-                <button onClick={() => setTab("stock")} className={cn("flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors", tab === "stock" ? "bg-pastel-blue text-pastel-blue-foreground" : "text-muted-foreground hover:text-foreground")}>
-                  <Boxes className="h-4 w-4" strokeWidth={1.75} /> {t("tab_stock")}
-                </button>
-                <button onClick={() => setTab("pedidos")} className={cn("flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors", tab === "pedidos" ? "bg-pastel-blue text-pastel-blue-foreground" : "text-muted-foreground hover:text-foreground")}>
-                  <ClipboardList className="h-4 w-4" strokeWidth={1.75} /> {t("tab_requests")}
-                </button>
-                {isAdmin && (
-                  <button onClick={() => setTab("encomendas")} className={cn("flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors", tab === "encomendas" ? "bg-pastel-blue text-pastel-blue-foreground" : "text-muted-foreground hover:text-foreground")}>
-                    <ShoppingCart className="h-4 w-4" strokeWidth={1.75} /> {t("tab_orders")}
-                  </button>
-                )}
-              </div>
-            )}
-
-            {tab === "stock" && isAdmin && !native && (
-              <button onClick={() => { setEditingMaterial(null); setShowMaterialDialog(true); }} className="flex h-11 items-center gap-2 rounded-full bg-pastel-blue px-5 text-sm font-semibold text-pastel-blue-foreground shadow-soft transition-[var(--transition-smooth)] hover:opacity-90">
-                <Plus className="h-4 w-4" strokeWidth={2.25} /> {t("new_material")}
-              </button>
-            )}
-            {tab === "pedidos" && canRequest && !native && (
-              <button onClick={() => { setEditingRequest(null); setShowRequestDialog(true); }} className="flex h-11 items-center gap-2 rounded-full bg-pastel-blue px-5 text-sm font-semibold text-pastel-blue-foreground shadow-soft transition-[var(--transition-smooth)] hover:opacity-90">
-                <Plus className="h-4 w-4" strokeWidth={2.25} /> {t("new_request")}
-              </button>
-            )}
-          </div>
+          {tab === "stock" && isAdmin && !native && (
+            <button onClick={() => { setEditingMaterial(null); setShowMaterialDialog(true); }} className="flex h-11 items-center gap-2 rounded-full bg-pastel-blue px-5 text-sm font-semibold text-pastel-blue-foreground shadow-soft transition-[var(--transition-smooth)] hover:opacity-90">
+              <Plus className="h-4 w-4" strokeWidth={2.25} /> {t("new_material")}
+            </button>
+          )}
+          {tab === "pedidos" && canRequest && !native && (
+            <button onClick={() => { setEditingRequest(null); setShowRequestDialog(true); }} className="flex h-11 items-center gap-2 rounded-full bg-pastel-blue px-5 text-sm font-semibold text-pastel-blue-foreground shadow-soft transition-[var(--transition-smooth)] hover:opacity-90">
+              <Plus className="h-4 w-4" strokeWidth={2.25} /> {t("new_request")}
+            </button>
+          )}
         </div>
+
+        {isBuyer && (
+          <div className="inline-flex h-11 w-fit items-center rounded-full border border-border bg-card p-1 shadow-soft">
+            <button onClick={() => setTab("loja")} className={cn("flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors", tab === "loja" ? "bg-pastel-blue text-pastel-blue-foreground" : "text-muted-foreground hover:text-foreground")}>
+              <ShoppingBag className="h-4 w-4" strokeWidth={1.75} /> {t("tab_shop")}
+            </button>
+            <button onClick={() => setTab("minhas_encomendas")} className={cn("flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors", tab === "minhas_encomendas" ? "bg-pastel-blue text-pastel-blue-foreground" : "text-muted-foreground hover:text-foreground")}>
+              <ShoppingCart className="h-4 w-4" strokeWidth={1.75} /> {t("my_orders_title")}
+            </button>
+          </div>
+        )}
+
+        {!isBuyer && !isTeacher && (
+          <div className="inline-flex h-11 w-fit items-center rounded-full border border-border bg-card p-1 shadow-soft">
+            <button onClick={() => setTab("stock")} className={cn("flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors", tab === "stock" ? "bg-pastel-blue text-pastel-blue-foreground" : "text-muted-foreground hover:text-foreground")}>
+              <Boxes className="h-4 w-4" strokeWidth={1.75} /> {t("tab_stock")}
+            </button>
+            <button onClick={() => setTab("pedidos")} className={cn("flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors", tab === "pedidos" ? "bg-pastel-blue text-pastel-blue-foreground" : "text-muted-foreground hover:text-foreground")}>
+              <ClipboardList className="h-4 w-4" strokeWidth={1.75} /> {t("tab_requests")}
+            </button>
+            {isAdmin && (
+              <button onClick={() => setTab("encomendas")} className={cn("flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors", tab === "encomendas" ? "bg-pastel-blue text-pastel-blue-foreground" : "text-muted-foreground hover:text-foreground")}>
+                <ShoppingCart className="h-4 w-4" strokeWidth={1.75} /> {t("tab_orders")}
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Stats — only for management */}
         {showPageKpiCards() && !isBuyer && (

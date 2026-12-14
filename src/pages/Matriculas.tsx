@@ -427,6 +427,18 @@ const Matriculas = () => {
               </p>
             ) : null}
           </div>
+          {!native && allowEnrollmentMutations && matriculasTab === "lista" && (
+            <Button
+              onClick={() => {
+                setEditing(null);
+                setFormOpen(true);
+              }}
+              className="gap-2"
+            >
+              <Plus className="h-4 w-4" />
+              {isParent ? t("matriculas.btn_renew_guardian") : t("matriculas.btn_new")}
+            </Button>
+          )}
         </div>
 
         <Tabs value={matriculasTab} onValueChange={(v) => changeMatriculasTab(v as MatriculasTab)} className="w-full">
@@ -455,18 +467,6 @@ const Matriculas = () => {
                       )}
                     />
                   </div>
-                  {!native && allowEnrollmentMutations && (
-                    <button
-                      onClick={() => {
-                        setEditing(null);
-                        setFormOpen(true);
-                      }}
-                      className="flex h-11 items-center gap-2 rounded-full bg-pastel-blue px-5 text-sm font-semibold text-pastel-blue-foreground shadow-soft transition-[var(--transition-smooth)] hover:opacity-90"
-                    >
-                      <Plus className="h-4 w-4" strokeWidth={2.25} />
-                      {isParent ? t("matriculas.btn_renew_guardian") : t("matriculas.btn_new")}
-                    </button>
-                  )}
                 </div>
               </div>
 

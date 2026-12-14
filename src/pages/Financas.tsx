@@ -92,6 +92,7 @@ const Financas = () => {
   );
 
   const native = isNativeMobileApp();
+  const [financeTab, setFinanceTab] = useState("expenses");
   const [schoolId, setSchoolId] = useState<string | null>(null);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -427,12 +428,12 @@ const Financas = () => {
     <>
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+          <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold tracking-tight">{t("title")}</h1>
-              <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Label className="text-sm">{t("year_label")}</Label>
               <Select value={String(year)} onValueChange={(v) => setYear(Number(v))}>
                 <SelectTrigger className="w-[120px]"><SelectValue /></SelectTrigger>
@@ -440,6 +441,15 @@ const Financas = () => {
                   {[year + 1, year, year - 1, year - 2].map((y) => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}
                 </SelectContent>
               </Select>
+              {!native && financeTab === "expenses" && (
+                <Button onClick={openNewExp} className="gap-2"><Plus className="h-4 w-4" /> {t("expenses.new")}</Button>
+              )}
+              {!native && financeTab === "recurring" && (
+                <Button onClick={openNewRec} className="gap-2"><Plus className="h-4 w-4" /> {t("recurring.new")}</Button>
+              )}
+              {!native && financeTab === "categories" && (
+                <Button onClick={openNewCat} className="gap-2"><Plus className="h-4 w-4" /> {t("categories.new")}</Button>
+              )}
             </div>
           </div>
           <FinanceiroSubnav />
@@ -529,7 +539,7 @@ const Financas = () => {
           </Card>
         </div>
 
-        <Tabs defaultValue="expenses" className="w-full">
+        <Tabs value={financeTab} onValueChange={setFinanceTab} className="w-full">
           <TabsList className="flex h-auto flex-wrap gap-1">
             <TabsTrigger value="expenses">{t("tabs.expenses")}</TabsTrigger>
             <TabsTrigger value="recurring">{t("tabs.recurring")}</TabsTrigger>
@@ -543,12 +553,11 @@ const Financas = () => {
 
           <TabsContent value="expenses" className="space-y-4">
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between">
+              <CardHeader>
                 <div>
                   <CardTitle>{t("expenses.title")}</CardTitle>
                   <p className="text-sm text-muted-foreground mt-1">{year}</p>
                 </div>
-                <Button onClick={openNewExp} size="sm" className="gap-2"><Plus className="h-4 w-4" /> {t("expenses.new")}</Button>
               </CardHeader>
               <CardContent>
                 {loading ? (
@@ -616,14 +625,13 @@ const Financas = () => {
 
           <TabsContent value="recurring" className="space-y-4">
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between">
+              <CardHeader>
                 <div>
                   <CardTitle className="flex items-center gap-2"><Repeat className="h-5 w-5" /> {t("recurring.title")}</CardTitle>
                   <p className="text-sm text-muted-foreground mt-1">
                     {t("recurring.subtitle")}
                   </p>
                 </div>
-                <Button onClick={openNewRec} size="sm" className="gap-2"><Plus className="h-4 w-4" /> {t("recurring.new")}</Button>
               </CardHeader>
               <CardContent>
                 {recurring.length === 0 ? (
@@ -705,12 +713,11 @@ const Financas = () => {
 
           <TabsContent value="categories" className="space-y-4">
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between">
+              <CardHeader>
                 <div>
                   <CardTitle>{t("categories.title")}</CardTitle>
                   <p className="text-sm text-muted-foreground mt-1">{t("categories.subtitle")}</p>
                 </div>
-                <Button onClick={openNewCat} size="sm" className="gap-2"><Plus className="h-4 w-4" /> {t("categories.new")}</Button>
               </CardHeader>
               <CardContent>
                 {categories.length === 0 ? (

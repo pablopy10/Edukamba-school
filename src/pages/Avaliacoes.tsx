@@ -609,47 +609,46 @@ const Avaliacoes = () => {
   return (
     <>
       <div className={cn("flex flex-col gap-6", native && !studentReadOnly && "relative pb-28")}>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("header_title")}</h1>
-            <p className="text-sm text-muted-foreground">{t("header_subtitle")}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{t("header_subtitle")}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            {!native && (
-            <div className="inline-flex h-11 items-center rounded-full border border-border bg-card p-1 shadow-soft">
-              <button
-                onClick={() => setView("calendario")}
-                className={cn(
-                  "flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors",
-                  view === "calendario" ? "bg-pastel-blue text-pastel-blue-foreground" : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                <CalendarDays className="h-4 w-4" strokeWidth={1.75} />
-                {t("view_calendar")}
-              </button>
-              <button
-                onClick={() => setView("lista")}
-                className={cn(
-                  "flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors",
-                  view === "lista" ? "bg-pastel-blue text-pastel-blue-foreground" : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                <List className="h-4 w-4" strokeWidth={1.75} />
-                {t("view_list")}
-              </button>
-            </div>
-            )}
-            {!studentReadOnly && !native && (
-              <button
-                onClick={openCreate}
-                className="flex h-11 items-center gap-2 rounded-full bg-pastel-blue px-5 text-sm font-semibold text-pastel-blue-foreground shadow-soft transition-[var(--transition-smooth)] hover:opacity-90"
-              >
-                <Plus className="h-4 w-4" strokeWidth={2.25} />
-                {t("new_btn")}
-              </button>
-            )}
-          </div>
+          {!studentReadOnly && !native && (
+            <button
+              onClick={openCreate}
+              className="flex h-11 items-center gap-2 rounded-full bg-pastel-blue px-5 text-sm font-semibold text-pastel-blue-foreground shadow-soft transition-[var(--transition-smooth)] hover:opacity-90"
+            >
+              <Plus className="h-4 w-4" strokeWidth={2.25} />
+              {t("new_btn")}
+            </button>
+          )}
         </div>
+
+        {!native && (
+          <div className="inline-flex h-11 w-fit items-center rounded-full border border-border bg-card p-1 shadow-soft">
+            <button
+              onClick={() => setView("calendario")}
+              className={cn(
+                "flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors",
+                view === "calendario" ? "bg-pastel-blue text-pastel-blue-foreground" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <CalendarDays className="h-4 w-4" strokeWidth={1.75} />
+              {t("view_calendar")}
+            </button>
+            <button
+              onClick={() => setView("lista")}
+              className={cn(
+                "flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors",
+                view === "lista" ? "bg-pastel-blue text-pastel-blue-foreground" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <List className="h-4 w-4" strokeWidth={1.75} />
+              {t("view_list")}
+            </button>
+          </div>
+        )}
 
         {/* Stats */}
         {!studentReadOnly && showPageKpiCards() && (

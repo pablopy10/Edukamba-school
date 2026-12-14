@@ -10,6 +10,7 @@ import { toast } from "@/hooks/use-toast";
 import { Loader2, AlertTriangle } from "lucide-react";
 import { sortByName } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
+import { periodLabelToShift } from "@/lib/classroomPeriodShift";
 
 export type ScheduleRecord = {
   id?: string;
@@ -24,7 +25,7 @@ export type ScheduleRecord = {
   notes: string | null;
 };
 
-type Option = { id: string; name: string; subjectId?: string | null };
+type Option = { id: string; name: string; subjectId?: string | null; period?: string | null };
 type TimeSlotOption = { start_time: string; end_time: string; label: string | null; is_break: boolean; shift: string };
 
 const FORM_DOW_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
@@ -77,19 +78,28 @@ export const ScheduleFormDialog = ({
 
   useEffect(() => {
     if (!open) return;
+    const classroomId = initial?.classroom_id ?? null;
+    const locked = periodLabelToShift(
+      classrooms.find((c) => c.id === classroomId)?.period ?? null,
+    );
     setForm({
       id: initial?.id,
-      classroom_id: initial?.classroom_id ?? null,
+      classroom_id: classroomId,
       subject_id: initial?.subject_id ?? null,
       teacher_id: initial?.teacher_id ?? null,
       day_of_week: initial?.day_of_week ?? 1,
       start_time: trimTime(initial?.start_time ?? "08:00"),
       end_time: trimTime(initial?.end_time ?? "09:00"),
       room: initial?.room ?? "",
-      shift: (initial?.shift as ScheduleRecord["shift"]) ?? "MORNING",
+      shift: locked ?? (initial?.shift as ScheduleRecord["shift"]) ?? "MORNING",
       notes: initial?.notes ?? "",
     });
-  }, [open, initial]);
+  }, [open, initial, classrooms]);
+
+  const lockedShift = useMemo(
+    () => periodLabelToShift(classrooms.find((c) => c.id === form.classroom_id)?.period ?? null),
+    [classrooms, form.classroom_id],
+  );
 
   const slotsForShift = useMemo(
     () => timeSlots.filter((s) => s.shift === form.shift && !s.is_break),
@@ -110,6 +120,19 @@ export const ScheduleFormDialog = ({
           (t) => t.id === f.teacher_id && t.subjectId === value,
         );
         if (!stillValid) next.teacher_id = null;
+      }
+      if (key === "classroom_id") {
+        const locked = periodLabelToShift(
+          classrooms.find((c) => c.id === value)?.period ?? null,
+        );
+        if (locked) {
+          next.shift = locked;
+          const firstSlot = timeSlots.find((s) => s.shift === locked && !s.is_break);
+          if (firstSlot) {
+            next.start_time = trimTime(firstSlot.start_time);
+            next.end_time = trimTime(firstSlot.end_time);
+          }
+        }
       }
       return next;
     });
@@ -132,6 +155,16 @@ export const ScheduleFormDialog = ({
       return;
     }
 
+    const forcedShift = lockedShift ?? form.shift;
+    if (lockedShift && form.shift && form.shift !== lockedShift) {
+      toast({
+        title: t("toast_shift_mismatch_title"),
+        description: t("toast_shift_mismatch_desc"),
+        variant: "destructive",
+      });
+      return;
+    }
+
     setSaving(true);
     const payload = {
       school_id: schoolId,
@@ -143,7 +176,7 @@ export const ScheduleFormDialog = ({
       start_time: form.start_time,
       end_time: form.end_time,
       room: form.room?.trim() || null,
-      shift: form.shift,
+      shift: forcedShift,
       notes: form.notes?.trim() || null,
     };
 
@@ -238,7 +271,11 @@ export const ScheduleFormDialog = ({
 
           <div className="space-y-2">
             <Label>{t("shift_label")}</Label>
-            <Select value={form.shift ?? "MORNING"} onValueChange={(v) => update("shift", v as ScheduleRecord["shift"])}>
+            <Select
+              value={form.shift ?? "MORNING"}
+              onValueChange={(v) => update("shift", v as ScheduleRecord["shift"])}
+              disabled={!!lockedShift}
+            >
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 {(["MORNING", "AFTERNOON", "EVENING"] as const).map((s) => (
@@ -248,6 +285,9 @@ export const ScheduleFormDialog = ({
                 ))}
               </SelectContent>
             </Select>
+            {lockedShift && (
+              <p className="text-xs text-muted-foreground">{t("shift_locked_hint")}</p>
+            )}
           </div>
 
           <div className="space-y-2">

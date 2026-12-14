@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { writeTabSearchParam } from "@/lib/syncTabSearchParam";
 import {
@@ -51,7 +51,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { DomainChargeRulesPanel } from "@/components/finance/DomainChargeRulesPanel";
+import {
+  DomainChargeRulesPanel,
+  type DomainChargeRulesPanelHandle,
+} from "@/components/finance/DomainChargeRulesPanel";
 import { PagamentosFinanceHub } from "@/pages/Pagamentos";
 import { useHomeroomStudentIds } from "@/hooks/useHomeroomStudentIds";
 import { useClientPagination } from "@/hooks/useClientPagination";
@@ -163,8 +166,10 @@ const Extracurriculares = () => {
     formatMonthHeading,
     formatIsoDateLocalized,
   } = useExtracurricularCopy();
+  const { t: tRules } = useTranslation("pages", { keyPrefix: "domain_charge_rules" });
   const [searchParams, setSearchParams] = useSearchParams();
   const native = isNativeMobileApp();
+  const rulesPanelRef = useRef<DomainChargeRulesPanelHandle>(null);
   const { selectedYearId: globalYearId, schoolId: aySchoolId } = useAcademicYear();
   const [schoolId, setSchoolId] = useState<string | null>(null);
   const [role, setRole] = useState<string | null>(null);
@@ -461,10 +466,10 @@ const Extracurriculares = () => {
   return (
     <>
       <div className={cn("flex flex-col gap-6", native && hubTab === "atividades" && canEdit && "relative pb-28")}>
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("title")}</h1>
-            <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
           </div>
           {canEdit && !native && hubTab === "atividades" && (
             <button
@@ -475,6 +480,12 @@ const Extracurriculares = () => {
               <Plus className="h-4 w-4" />
               {t("new_activity")}
             </button>
+          )}
+          {canManageChargeRules && !native && hubTab === "regras" && (
+            <Button type="button" onClick={() => rulesPanelRef.current?.openNew()} className="gap-2">
+              <Plus className="h-4 w-4" />
+              {tRules("new_rule")}
+            </Button>
           )}
         </div>
 
@@ -495,7 +506,13 @@ const Extracurriculares = () => {
 
           {canManageChargeRules && (
             <TabsContent value="regras" className="mt-4">
-              <DomainChargeRulesPanel variant="activity" schoolId={schoolId} role={role} />
+              <DomainChargeRulesPanel
+                ref={rulesPanelRef}
+                variant="activity"
+                schoolId={schoolId}
+                role={role}
+                hideCreateButton
+              />
             </TabsContent>
           )}
 

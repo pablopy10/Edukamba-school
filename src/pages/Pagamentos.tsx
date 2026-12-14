@@ -4312,7 +4312,7 @@ export function PagamentosFinanceHub({
     <>
       <div className="flex flex-col gap-6">
         {(!hidePageChrome || isParent) && (
-        <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           {!hidePageChrome && (
           <div>
             <h1 className="text-2xl font-bold tracking-tight">
@@ -4324,7 +4324,7 @@ export function PagamentosFinanceHub({
                     ? embeddedT(`${embeddedVariantKey}_title`)
                     : "Pagamentos"}
             </h1>
-            <p className="text-sm text-muted-foreground">
+            <p className="mt-1 text-sm text-muted-foreground">
               {tuitionOnly
                 ? isParent
                   ? usarAnexoEncarregado
@@ -4341,8 +4341,9 @@ export function PagamentosFinanceHub({
             </p>
           </div>
           )}
-          {isParent && (
           <div className="flex flex-wrap items-center gap-2">
+          {isParent && (
+            <>
                 {allChildIds.length > 0 && (
                   <Button variant="default" size="sm" className="gap-2" onClick={() => void openFamilyPayAll()}>
                     <Wallet className="h-4 w-4" /> Pagar todos os pendentes
@@ -4354,8 +4355,14 @@ export function PagamentosFinanceHub({
                     {tuitionOnly ? tuitionT("history_invoices_link") : tPages("pagamentos.parent_history_invoices")}
                   </Link>
                 </Button>
-          </div>
+            </>
           )}
+          {!hidePageChrome && tuitionOnly && showTuitionRules && !isParent && !native && tuitionTab === "rules" && (
+            <Button onClick={openNewRule} className="gap-2 shrink-0">
+              <Plus className="h-4 w-4" /> {tuitionT("new_rule")}
+            </Button>
+          )}
+          </div>
         </div>
         )}
 
@@ -7051,16 +7058,13 @@ export function PagamentosFinanceHub({
           {showTuitionRules && !isParent && (
           <TabsContent value="rules" className="space-y-4">
             <Card className="border-border/80 shadow-card">
-              <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+              <CardHeader>
                 <div className="space-y-1">
                   <CardTitle>{tuitionT("rules_title")}</CardTitle>
                   <p className="text-sm text-muted-foreground max-w-xl">
                     {tuitionT("rules_intro")}
                   </p>
                 </div>
-                <Button onClick={openNewRule} size="sm" className="gap-2 shrink-0">
-                  <Plus className="h-4 w-4" /> {tuitionT("new_rule")}
-                </Button>
               </CardHeader>
               <CardContent>
                 {loading ? (

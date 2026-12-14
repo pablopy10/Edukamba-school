@@ -10,12 +10,9 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { CourseFormDialog, CourseRow } from "@/components/cursos/CourseFormDialog";
-import { CurriculumMatrixPanel } from "@/components/cursos/CurriculumMatrixPanel";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
 import { showPageKpiCards, isNativeMobileApp, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 
 type CourseWithStats = CourseRow & {
   classroomCount: number;
@@ -50,20 +47,10 @@ const Cursos = () => {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<CourseRow | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [schoolId, setSchoolId] = useState<string | null>(null);
-  const [pageTab, setPageTab] = useState<"catalogo" | "curriculo">("catalogo");
 
   const load = async () => {
     setLoading(true);
     try {
-      const { data: userRes } = await supabase.auth.getUser();
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("school_id, support_context_school_id, role")
-        .eq("id", userRes.user?.id ?? "")
-        .maybeSingle();
-      setSchoolId(effectiveSchoolIdFromProfile(profile));
-
       const { data: cs, error } = await supabase
         .from("courses")
         .select("id, name, type, description, school_id")
@@ -158,39 +145,12 @@ const Cursos = () => {
   return (
     <>
       <div className={cn("flex flex-col gap-6", native && "relative pb-28")}>
-        <div className={cn("flex flex-col gap-4", native ? "" : "sm:flex-row sm:items-center sm:justify-between")}>
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">{tCommon("nav.courses")}</h1>
-            <p className="text-sm text-muted-foreground">{t("cursos.header_subtitle")}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{t("cursos.header_subtitle")}</p>
           </div>
-          <div className={cn("flex flex-wrap items-center gap-3", native && "w-full")}>
-            <div className={cn("relative", native ? "min-w-0 flex-1" : "")}>
-              <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                type="text"
-                placeholder={t("cursos.search_placeholder")}
-                className={cn(
-                  "h-11 rounded-full border border-border bg-card pl-11 pr-4 text-sm shadow-soft outline-none transition-[var(--transition-smooth)] focus:border-primary focus:ring-2 focus:ring-primary/20",
-                  native ? "w-full min-w-0" : "w-72",
-                )}
-              />
-            </div>
-            <Select value={levelFilter} onValueChange={setLevelFilter}>
-              <SelectTrigger className={cn("h-11 rounded-full border-border bg-card shadow-soft", native ? "w-full" : "w-44")}>
-                <SelectValue placeholder={t("cursos.filter_level_placeholder")} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{t("cursos.all_levels")}</SelectItem>
-                {LEVEL_DB_VALUES.map((lv) => (
-                  <SelectItem key={lv} value={lv}>
-                    {t(`cursos.level.${lv}`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {!native && (
+          {!native && (
             <button
               onClick={() => { setEditing(null); setFormOpen(true); }}
               className="flex h-11 items-center gap-2 rounded-full bg-pastel-blue px-5 text-sm font-semibold text-pastel-blue-foreground shadow-soft transition-[var(--transition-smooth)] hover:opacity-90"
@@ -198,19 +158,37 @@ const Cursos = () => {
               <Plus className="h-4 w-4" strokeWidth={2.25} />
               {t("cursos.new_course")}
             </button>
-            )}
-          </div>
+          )}
         </div>
 
-        <Tabs value={pageTab} onValueChange={(v) => setPageTab(v as "catalogo" | "curriculo")}>
-          <TabsList>
-            <TabsTrigger value="catalogo">Catálogo</TabsTrigger>
-            <TabsTrigger value="curriculo">Currículo</TabsTrigger>
-          </TabsList>
-          <TabsContent value="curriculo" className="mt-4">
-            <CurriculumMatrixPanel schoolId={schoolId} />
-          </TabsContent>
-          <TabsContent value="catalogo" className="mt-4 space-y-6">
+        <div className={cn("flex flex-wrap items-center gap-3", native && "w-full")}>
+          <div className={cn("relative", native ? "min-w-0 flex-1" : "")}>
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              type="text"
+              placeholder={t("cursos.search_placeholder")}
+              className={cn(
+                "h-11 rounded-full border border-border bg-card pl-11 pr-4 text-sm shadow-soft outline-none transition-[var(--transition-smooth)] focus:border-primary focus:ring-2 focus:ring-primary/20",
+                native ? "w-full min-w-0" : "w-72",
+              )}
+            />
+          </div>
+          <Select value={levelFilter} onValueChange={setLevelFilter}>
+            <SelectTrigger className={cn("h-11 rounded-full border-border bg-card shadow-soft", native ? "w-full" : "w-44")}>
+              <SelectValue placeholder={t("cursos.filter_level_placeholder")} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t("cursos.all_levels")}</SelectItem>
+              {LEVEL_DB_VALUES.map((lv) => (
+                <SelectItem key={lv} value={lv}>
+                  {t(`cursos.level.${lv}`)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
         {showPageKpiCards() && (
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -373,8 +351,6 @@ const Cursos = () => {
             </div>
           </div>
         )}
-          </TabsContent>
-        </Tabs>
       </div>
 
       {native && (

@@ -58,8 +58,8 @@ export function GenerateTimetablePanel({
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        Preenche a semana com as disciplinas da escola (cerca de 2 aulas por disciplina). Depois ajuste
-        professor, sala ou horário na grelha.
+        Preenche a semana com as disciplinas da escola (cerca de 1–2 aulas por disciplina), espalhando
+        cada disciplina por dias diferentes. Depois ajuste professor, sala ou horário na grelha.
       </p>
       <div className="space-y-2">
         <Label>Turma</Label>

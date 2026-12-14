@@ -42,6 +42,7 @@ const NATIVE_MANAGER_ALLOWED_PREFIXES = [
   "/alunos",
   "/presencas",
   "/financeiro/cobrancas",
+  "/financeiro/pos",
   "/propinas",
   "/pedidos",
   "/reclamacoes",

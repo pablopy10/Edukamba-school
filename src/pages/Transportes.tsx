@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { writeTabSearchParam } from "@/lib/syncTabSearchParam";
@@ -32,7 +32,10 @@ import { cn } from "@/lib/utils";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { canValidateSchoolPaymentProofs, isSchoolManagementRole } from "@/lib/schoolStaffRoles";
 import { useParentChildren } from "@/hooks/useParentChildren";
-import { DomainChargeRulesPanel } from "@/components/finance/DomainChargeRulesPanel";
+import {
+  DomainChargeRulesPanel,
+  type DomainChargeRulesPanelHandle,
+} from "@/components/finance/DomainChargeRulesPanel";
 import { PagamentosFinanceHub } from "@/pages/Pagamentos";
 import type { UserRole } from "@/hooks/useUserRole";
 import { useHomeroomStudentIds } from "@/hooks/useHomeroomStudentIds";
@@ -63,8 +66,10 @@ function enrollmentOverlapsYear(
 
 const Transportes = () => {
   const { t } = useTranslation("pages", { keyPrefix: "transportes" });
+  const { t: tRules } = useTranslation("pages", { keyPrefix: "domain_charge_rules" });
   const [searchParams, setSearchParams] = useSearchParams();
   const native = isNativeMobileApp();
+  const rulesPanelRef = useRef<DomainChargeRulesPanelHandle>(null);
   const { selectedYear, schoolId: aySchoolId } = useAcademicYear();
   const [schoolId, setSchoolId] = useState<string | null>(null);
   const [role, setRole] = useState<string | null>(null);
@@ -315,6 +320,16 @@ const Transportes = () => {
               <Plus className="mr-2 h-4 w-4" /> {t("new_route")}
             </Button>
           )}
+          {canEnroll && !native && transportTab === "inscricoes" && (
+            <Button onClick={() => { setEditEnroll(null); setEnrollOpen(true); }} disabled={routes.length === 0}>
+              <Plus className="mr-2 h-4 w-4" /> {t("enroll_student")}
+            </Button>
+          )}
+          {canManageChargeRules && !native && transportTab === "regras" && (
+            <Button onClick={() => rulesPanelRef.current?.openNew()}>
+              <Plus className="mr-2 h-4 w-4" /> {tRules("new_rule")}
+            </Button>
+          )}
         </div>
 
         <Tabs
@@ -339,7 +354,13 @@ const Transportes = () => {
 
           {canManageChargeRules && (
           <TabsContent value="regras" className="mt-4">
-            <DomainChargeRulesPanel variant="transport" schoolId={schoolId} role={role} />
+            <DomainChargeRulesPanel
+              ref={rulesPanelRef}
+              variant="transport"
+              schoolId={schoolId}
+              role={role}
+              hideCreateButton
+            />
           </TabsContent>
           )}
 
@@ -475,13 +496,8 @@ const Transportes = () => {
                 {t("teacher_homeroom_hint")}
               </p>
             )}
-            <div className="mb-4 flex items-center justify-between gap-2">
+            <div className="mb-4">
               <h2 className="text-lg font-semibold">{t("enrollments_title")}</h2>
-              {canEnroll && !native && (
-                <Button onClick={() => { setEditEnroll(null); setEnrollOpen(true); }} disabled={routes.length === 0}>
-                  <Plus className="mr-2 h-4 w-4" /> {t("enroll_student")}
-                </Button>
-              )}
             </div>
             {native ? (
               <div className="space-y-4">

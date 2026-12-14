@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { writeTabSearchParam } from "@/lib/syncTabSearchParam";
 import {
@@ -38,7 +38,10 @@ import {
 import { formatEventAudienceSummary, guardianInEducatorsAudience, audienceUsesProfileSelfRsvp, audienceUsesStudentRsvp, parseEventAudience, profileMaySelfRespondToAudience } from "@/lib/eventAudience";
 import type { ParentChild } from "@/hooks/useParentChildren";
 import { useParentChildren } from "@/hooks/useParentChildren";
-import { DomainChargeRulesPanel } from "@/components/finance/DomainChargeRulesPanel";
+import {
+  DomainChargeRulesPanel,
+  type DomainChargeRulesPanelHandle,
+} from "@/components/finance/DomainChargeRulesPanel";
 import { PagamentosFinanceHub } from "@/pages/Pagamentos";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -134,7 +137,9 @@ const makeRsvpKey = (eventId: string, studentId: string) => `${eventId}::${stude
 
 const Eventos = () => {
   const { t, formatDateLong, monthLabelsShort, weekdayLabelsMon, typeMeta } = useSchoolEventStrings();
+  const { t: tRules } = useTranslation("pages", { keyPrefix: "domain_charge_rules" });
   const native = isNativeMobileApp();
+  const rulesPanelRef = useRef<DomainChargeRulesPanelHandle>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const { selectedYearId, selectedYear } = useAcademicYear();
   const [schoolId, setSchoolId] = useState<string | null>(null);
@@ -578,52 +583,34 @@ const Eventos = () => {
 
   const eventsTabBody = (
       <div className={cn("flex flex-col gap-6", showFabSlot && "relative pb-28")}>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("page_title")}</h1>
-            <p className="text-sm text-muted-foreground">{t("page_subtitle")}</p>
+        {!native && (
+          <div className="inline-flex h-11 w-fit items-center rounded-full border border-border bg-card p-1 shadow-soft">
+            <button
+              onClick={() => setView("calendario")}
+              className={cn(
+                "flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors",
+                view === "calendario"
+                  ? "bg-pastel-blue text-pastel-blue-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <CalendarDays className="h-4 w-4" strokeWidth={1.75} />
+              {t("view_calendar")}
+            </button>
+            <button
+              onClick={() => setView("lista")}
+              className={cn(
+                "flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors",
+                view === "lista"
+                  ? "bg-pastel-blue text-pastel-blue-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <List className="h-4 w-4" strokeWidth={1.75} />
+              {t("view_list")}
+            </button>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            {!native && (
-            <div className="inline-flex h-11 items-center rounded-full border border-border bg-card p-1 shadow-soft">
-              <button
-                onClick={() => setView("calendario")}
-                className={cn(
-                  "flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors",
-                  view === "calendario"
-                    ? "bg-pastel-blue text-pastel-blue-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                <CalendarDays className="h-4 w-4" strokeWidth={1.75} />
-                {t("view_calendar")}
-              </button>
-              <button
-                onClick={() => setView("lista")}
-                className={cn(
-                  "flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors",
-                  view === "lista"
-                    ? "bg-pastel-blue text-pastel-blue-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                <List className="h-4 w-4" strokeWidth={1.75} />
-                {t("view_list")}
-              </button>
-            </div>
-            )}
-
-            {canCreateEvent && !native && (
-              <button
-                onClick={handleNew}
-                className="flex h-11 items-center gap-2 rounded-full bg-pastel-blue px-5 text-sm font-semibold text-pastel-blue-foreground shadow-soft transition-[var(--transition-smooth)] hover:opacity-90"
-              >
-                <Plus className="h-4 w-4" strokeWidth={2.25} />
-                {t("new_event")}
-              </button>
-            )}
-          </div>
-        </div>
+        )}
 
         {showPageKpiCards() && (
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -736,6 +723,26 @@ const Eventos = () => {
 
   return (
     <>
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("page_title")}</h1>
+            <p className="mt-1 text-sm text-muted-foreground">{t("page_subtitle")}</p>
+          </div>
+          {canCreateEvent && !native && hubTab === "eventos" && (
+            <Button onClick={handleNew} className="gap-2">
+              <Plus className="h-4 w-4" />
+              {t("new_event")}
+            </Button>
+          )}
+          {canFinanceChargeRules && !native && hubTab === "regras" && (
+            <Button onClick={() => rulesPanelRef.current?.openNew()} className="gap-2">
+              <Plus className="h-4 w-4" />
+              {tRules("new_rule")}
+            </Button>
+          )}
+        </div>
+
       <Tabs
         value={hubTab}
         onValueChange={(v) =>
@@ -760,7 +767,13 @@ const Eventos = () => {
         </TabsContent>
         {canFinanceChargeRules && (
           <TabsContent value="regras" className="mt-4">
-            <DomainChargeRulesPanel variant="event" schoolId={schoolId} role={role} />
+            <DomainChargeRulesPanel
+              ref={rulesPanelRef}
+              variant="event"
+              schoolId={schoolId}
+              role={role}
+              hideCreateButton
+            />
           </TabsContent>
         )}
         <TabsContent value="cobrancas" className="mt-4">
@@ -778,6 +791,7 @@ const Eventos = () => {
           />
         </TabsContent>
       </Tabs>
+      </div>
 
       {native && canCreateEvent && hubTab === "eventos" && (
         <NativeMobileFabPortal>
