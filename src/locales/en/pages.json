@@ -1779,6 +1779,40 @@
     "footer_privacy": "Privacy",
     "footer_dashboard": "Dashboard",
     "mail_demo_subject": "Book a demo – Edukamba",
-    "mail_plans_subject": "Plan information – Edukamba"
+    "mail_plans_subject": "Plan information – Edukamba",
+    "demo_form": {
+      "title": "Book a demo",
+      "subtitle": "Fill in the form and the Edukamba team will get back to you.",
+      "full_name": "Full name",
+      "email": "Email",
+      "phone": "Phone (optional)",
+      "school_name": "School name",
+      "message": "Message (optional)",
+      "message_placeholder": "Preferred times, school size, or what you’d like to see in the demo.",
+      "cancel": "Cancel",
+      "submit": "Send request",
+      "close": "Close",
+      "success_title": "Request sent",
+      "success_desc": "We’ve received your request. We’ll contact you at {{email}}.",
+      "toast_error_title": "Could not send",
+      "toast_error_desc": "Please try again in a moment."
+    },
+    "plans_form": {
+      "title": "Get plans by email",
+      "subtitle": "Share your details. The Edukamba team will send plan information to the email you provide.",
+      "full_name": "Full name",
+      "email": "Email",
+      "phone": "Phone (optional)",
+      "school_name": "School name",
+      "message": "Message (optional)",
+      "message_placeholder": "Student count, modules of interest, or notes for the proposal.",
+      "cancel": "Cancel",
+      "submit": "Request plans",
+      "close": "Close",
+      "success_title": "Request received",
+      "success_desc": "The plans will be sent to {{email}}. Our team will reply shortly.",
+      "toast_error_title": "Could not send",
+      "toast_error_desc": "Please try again in a moment."
+    }
   }
 }

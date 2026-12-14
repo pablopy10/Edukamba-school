@@ -1889,6 +1889,40 @@
     "footer_privacy": "Privacidade",
     "footer_dashboard": "Painel",
     "mail_demo_subject": "Agendar demonstração – Edukamba",
-    "mail_plans_subject": "Informação sobre planos – Edukamba"
+    "mail_plans_subject": "Informação sobre planos – Edukamba",
+    "demo_form": {
+      "title": "Agendar demonstração",
+      "subtitle": "Preencha o formulário e a equipa Edukamba entra em contacto consigo.",
+      "full_name": "Nome completo",
+      "email": "Email",
+      "phone": "Telefone (opcional)",
+      "school_name": "Nome da escola",
+      "message": "Mensagem (opcional)",
+      "message_placeholder": "Indique horários preferidos, número de alunos, ou o que pretende ver na demo.",
+      "cancel": "Cancelar",
+      "submit": "Enviar pedido",
+      "close": "Fechar",
+      "success_title": "Pedido enviado",
+      "success_desc": "Recebemos o seu pedido. Entraremos em contacto pelo email {{email}}.",
+      "toast_error_title": "Não foi possível enviar",
+      "toast_error_desc": "Tente novamente dentro de momentos."
+    },
+    "plans_form": {
+      "title": "Receber planos por email",
+      "subtitle": "Indique os seus dados. A equipa Edukamba envia a informação de planos para o email indicado.",
+      "full_name": "Nome completo",
+      "email": "Email",
+      "phone": "Telefone (opcional)",
+      "school_name": "Nome da escola",
+      "message": "Mensagem (opcional)",
+      "message_placeholder": "Número de alunos, módulos de interesse, ou outras notas para a proposta.",
+      "cancel": "Cancelar",
+      "submit": "Pedir planos",
+      "close": "Fechar",
+      "success_title": "Pedido recebido",
+      "success_desc": "Os planos serão enviados para o email {{email}}. A nossa equipa responde em breve.",
+      "toast_error_title": "Não foi possível enviar",
+      "toast_error_desc": "Tente novamente dentro de momentos."
+    }
   }
 }

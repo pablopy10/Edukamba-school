@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -20,19 +20,18 @@ import {
 } from "lucide-react";
 import heroImage from "@/assets/landing-hero.jpg";
 import { cn } from "@/lib/utils";
+import { DemoRequestDialog, type LandingLeadKind } from "@/components/landing/DemoRequestDialog";
 
 const Landing = () => {
   const { t } = useTranslation("pages");
   const { t: tc } = useTranslation("common");
+  const [leadOpen, setLeadOpen] = useState(false);
+  const [leadKind, setLeadKind] = useState<LandingLeadKind>("demo");
 
-  const demoMailHref = useMemo(
-    () => "mailto:geral@edukamba.com?subject=" + encodeURIComponent(t("landing.mail_demo_subject")),
-    [t],
-  );
-  const planosMailHref = useMemo(
-    () => "mailto:contacto@edukamba.ao?subject=" + encodeURIComponent(t("landing.mail_plans_subject")),
-    [t],
-  );
+  const openLead = (kind: LandingLeadKind) => {
+    setLeadKind(kind);
+    setLeadOpen(true);
+  };
 
   const pillars = useMemo(
     () => [
@@ -179,25 +178,23 @@ const Landing = () => {
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <Button
-                asChild
+                type="button"
                 size="lg"
-                className="h-12 rounded-full bg-pastel-blue-foreground px-7 text-primary-foreground shadow-soft hover:bg-pastel-blue-foreground/90"
+                className="h-12 rounded-full bg-pastel-blue-foreground px-7 text-primary-foreground shadow-soft hover:bg-pastel-blue-foreground/90 gap-2"
+                onClick={() => openLead("demo")}
               >
-                <a href={demoMailHref} className="gap-2">
-                  <CalendarDays className="h-4 w-4" />
-                  {t("landing.cta_demo")}
-                </a>
+                <CalendarDays className="h-4 w-4" />
+                {t("landing.cta_demo")}
               </Button>
               <Button
-                asChild
+                type="button"
                 size="lg"
                 variant="outline"
-                className="h-12 rounded-full border-border/80 bg-background/70 px-7 backdrop-blur-sm"
+                className="h-12 rounded-full border-border/80 bg-background/70 px-7 backdrop-blur-sm gap-2"
+                onClick={() => openLead("plans")}
               >
-                <a href={planosMailHref} className="gap-2">
-                  {t("landing.cta_plans")}
-                  <ArrowRight className="h-4 w-4" />
-                </a>
+                {t("landing.cta_plans")}
+                <ArrowRight className="h-4 w-4" />
               </Button>
             </div>
           </div>
@@ -426,22 +423,22 @@ const Landing = () => {
             <p className="text-base leading-relaxed text-muted-foreground sm:text-lg">{t("landing.cta2_body")}</p>
             <div className="flex flex-wrap justify-center gap-3 pt-2">
               <Button
-                asChild
+                type="button"
                 size="lg"
-                className="h-12 rounded-full bg-pastel-blue-foreground px-7 text-primary-foreground hover:bg-pastel-blue-foreground/90"
+                className="h-12 rounded-full bg-pastel-blue-foreground px-7 text-primary-foreground hover:bg-pastel-blue-foreground/90 gap-2"
+                onClick={() => openLead("demo")}
               >
-                <a href={demoMailHref} className="gap-2">
-                  <Mail className="h-4 w-4" />
-                  {t("landing.cta2_demo")}
-                </a>
+                <Mail className="h-4 w-4" />
+                {t("landing.cta2_demo")}
               </Button>
               <Button
-                asChild
+                type="button"
                 size="lg"
                 variant="outline"
                 className="h-12 rounded-full border-border/70 bg-background/70 px-7 backdrop-blur-sm"
+                onClick={() => openLead("plans")}
               >
-                <a href={planosMailHref}>{t("landing.cta2_email_plans")}</a>
+                {t("landing.cta2_email_plans")}
               </Button>
               <Button asChild size="lg" variant="secondary" className="h-12 rounded-full px-7">
                 <Link to="/auth?tab=signup">{t("landing.cta2_create")}</Link>
@@ -450,6 +447,8 @@ const Landing = () => {
           </div>
         </div>
       </section>
+
+      <DemoRequestDialog open={leadOpen} onOpenChange={setLeadOpen} kind={leadKind} />
 
       <footer className="border-t border-border/60 bg-muted/20">
         <div className="container flex flex-col items-center justify-between gap-5 py-10 text-sm text-muted-foreground sm:flex-row">

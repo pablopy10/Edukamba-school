@@ -1866,6 +1866,40 @@
     "footer_privacy": "Confidentialité",
     "footer_dashboard": "Tableau de bord",
     "mail_demo_subject": "Planifier une démo – Edukamba",
-    "mail_plans_subject": "Informations sur les offres – Edukamba"
+    "mail_plans_subject": "Informations sur les offres – Edukamba",
+    "demo_form": {
+      "title": "Planifier une démo",
+      "subtitle": "Remplissez le formulaire et l’équipe Edukamba vous recontactera.",
+      "full_name": "Nom complet",
+      "email": "E-mail",
+      "phone": "Téléphone (optionnel)",
+      "school_name": "Nom de l’école",
+      "message": "Message (optionnel)",
+      "message_placeholder": "Créneaux préférés, taille de l’école, ou ce que vous souhaitez voir.",
+      "cancel": "Annuler",
+      "submit": "Envoyer la demande",
+      "close": "Fermer",
+      "success_title": "Demande envoyée",
+      "success_desc": "Nous avons bien reçu votre demande. Nous vous contacterons à {{email}}.",
+      "toast_error_title": "Envoi impossible",
+      "toast_error_desc": "Réessayez dans un instant."
+    },
+    "plans_form": {
+      "title": "Recevoir les offres par e-mail",
+      "subtitle": "Indiquez vos coordonnées. L’équipe Edukamba enverra les informations sur les offres à l’e-mail indiqué.",
+      "full_name": "Nom complet",
+      "email": "E-mail",
+      "phone": "Téléphone (optionnel)",
+      "school_name": "Nom de l’école",
+      "message": "Message (optionnel)",
+      "message_placeholder": "Nombre d’élèves, modules d’intérêt, ou notes pour la proposition.",
+      "cancel": "Annuler",
+      "submit": "Demander les offres",
+      "close": "Fermer",
+      "success_title": "Demande reçue",
+      "success_desc": "Les offres seront envoyées à {{email}}. Notre équipe répondra sous peu.",
+      "toast_error_title": "Envoi impossible",
+      "toast_error_desc": "Réessayez dans un instant."
+    }
   }
 }
