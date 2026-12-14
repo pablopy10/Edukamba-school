@@ -143,10 +143,25 @@ export default {
             opacity: "1",
           },
         },
+        "landing-rise": {
+          from: { opacity: "0", transform: "translateY(18px)" },
+          to: { opacity: "1", transform: "translateY(0)" },
+        },
+        "landing-float": {
+          "0%, 100%": { transform: "translateY(0)" },
+          "50%": { transform: "translateY(-10px)" },
+        },
+        "landing-glow": {
+          "0%, 100%": { opacity: "0.45" },
+          "50%": { opacity: "0.8" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
+        "landing-rise": "landing-rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) both",
+        "landing-float": "landing-float 6s ease-in-out infinite",
+        "landing-glow": "landing-glow 5s ease-in-out infinite",
         "edu-page-enter-forward":
           "edu-page-enter-forward 0.32s cubic-bezier(0.25, 0.82, 0.25, 1) both",
         "edu-page-enter-back":
