@@ -1,6 +1,11 @@
 {
   "title": "Relatórios",
   "subtitle": "Filtre os dados da escola e exporte para Excel ou PDF",
+  "subtitle_with_year": "Dados do ano letivo {{year}} — filtre e exporte para Excel ou PDF",
+  "select_year": {
+    "title": "Seleccione um ano letivo",
+    "message": "Os relatórios estão separados por ano letivo. Escolha o ano no cabeçalho da aplicação para continuar."
+  },
   "access_denied": {
     "title": "Acesso restrito",
     "message": "Apenas administradores podem aceder aos relatórios."
@@ -172,6 +177,7 @@
     }
   },
   "filter_summary": {
+    "academic_year": "Ano letivo: {{value}}",
     "search": "Pesquisa: \"{{value}}\"",
     "classroom": "Turma: {{value}}",
     "course": "Curso: {{value}}",
@@ -183,6 +189,7 @@
   "pdf": {
     "default_title": "Relatório",
     "report_title": "Relatório de {{label}}",
+    "academic_year": "Ano letivo: {{label}}",
     "generated_at": "Gerado em {{date}}",
     "records_count": "{{count}} registos",
     "filters_prefix": "Filtros:"

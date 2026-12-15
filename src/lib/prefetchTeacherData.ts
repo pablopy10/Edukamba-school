@@ -175,6 +175,7 @@ export async function prefetchTeacherData(
   }
   const baseStudents = (classroomId: string): PresencasStudentsKeyInput => ({
     schoolId,
+    academicYearId,
     classroomId,
     isTeacher: true,
     teacherClassroomIds: classroomIds,

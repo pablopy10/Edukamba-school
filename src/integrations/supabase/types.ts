@@ -2772,6 +2772,7 @@ export type Database = {
       }
       module_authorization_templates: {
         Row: {
+          academic_year_id: string
           created_at: string
           created_by: string | null
           description: string | null
@@ -2786,6 +2787,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          academic_year_id: string
           created_at?: string
           created_by?: string | null
           description?: string | null
@@ -2800,6 +2802,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          academic_year_id?: string
           created_at?: string
           created_by?: string | null
           description?: string | null
@@ -2814,6 +2817,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "module_authorization_templates_academic_year_id_fkey"
+            columns: ["academic_year_id"]
+            isOneToOne: false
+            referencedRelation: "academic_years"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "module_authorization_templates_created_by_fkey"
             columns: ["created_by"]
@@ -2878,6 +2888,7 @@ export type Database = {
           actor_name: string | null
           category: string
           created_at: string
+          delivery_email: string | null
           description: string | null
           id: string
           link: string | null
@@ -2892,6 +2903,7 @@ export type Database = {
           actor_name?: string | null
           category?: string
           created_at?: string
+          delivery_email?: string | null
           description?: string | null
           id?: string
           link?: string | null
@@ -2906,6 +2918,7 @@ export type Database = {
           actor_name?: string | null
           category?: string
           created_at?: string
+          delivery_email?: string | null
           description?: string | null
           id?: string
           link?: string | null
@@ -5630,6 +5643,17 @@ export type Database = {
           p_source: string
           p_student_name?: string
           p_utm_source?: string
+        }
+        Returns: string
+      }
+      review_school_application: {
+        Args: { p_application_id: string; p_status: string }
+        Returns: Json
+      }
+      merge_school_leads: {
+        Args: {
+          p_keep_id: string
+          p_merge_ids: string[]
         }
         Returns: string
       }

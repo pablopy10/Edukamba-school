@@ -51,6 +51,7 @@ import { isModuleAuthorizationStaffViewerRole } from "@/lib/schoolStaffRoles";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
+import { fetchClassroomRosterByEnrollments } from "@/lib/classroomRoster";
 
 /** Módulos alinhados à coluna SQL `module`. */
 export type AuthorizationModuleKind =
@@ -100,6 +101,7 @@ type TemplateRow = {
   fields: AuthorizationFieldDef[] | unknown;
   is_active: boolean;
   created_at: string;
+  academic_year_id?: string | null;
   recipient_mode?: TemplateRecipientMode | string;
   recipient_classroom_ids?: string[] | unknown;
 };
@@ -242,6 +244,35 @@ function normalizeFieldForPersist(f: AuthorizationFieldDef): AuthorizationFieldD
   return { ...f, options: opts };
 }
 
+type AuthTranslate = (key: string, options?: Record<string, unknown>) => string;
+
+/** Perguntas iniciais: consentimento + observações + assinatura. */
+function buildStarterAuthorizationFields(tr: AuthTranslate): AuthorizationFieldDef[] {
+  return [
+    {
+      id: nanoid(),
+      type: "checkbox",
+      label: tr("default_consent_label"),
+      required: true,
+    },
+    {
+      id: nanoid(),
+      type: "textarea",
+      label: tr("default_notes_label"),
+      required: false,
+    },
+    {
+      id: nanoid(),
+      type: "signature",
+      label: tr("default_signature_label"),
+      required: true,
+    },
+  ];
+}
+
+const COMMON_FIELD_TYPES: AuthorizationFieldType[] = ["checkbox", "signature", "textarea", "file"];
+const EXTRA_FIELD_TYPES: AuthorizationFieldType[] = ["text", "select", "radio", "checkbox_group"];
+
 export function ModuleAuthorizationsPanel({
   module,
   schoolId,
@@ -279,16 +310,6 @@ export function ModuleAuthorizationsPanel({
     m === "classroom_homeroom_teachers" ? tr("recipient_mode_classroom_title") : tr("recipient_mode_named_title");
   const recipientModeHint = (m: TemplateRecipientMode) =>
     m === "classroom_homeroom_teachers" ? tr("recipient_mode_classroom_hint") : tr("recipient_mode_named_hint");
-  const fieldTypes: AuthorizationFieldType[] = [
-    "text",
-    "textarea",
-    "select",
-    "radio",
-    "checkbox",
-    "checkbox_group",
-    "signature",
-    "file",
-  ];
 
   const [innerTab, setInnerTab] = useState<"preencher" | "historico">("preencher");
   const [templates, setTemplates] = useState<TemplateRow[]>([]);
@@ -300,6 +321,8 @@ export function ModuleAuthorizationsPanel({
   const [loading, setLoading] = useState(true);
 
   const [tplDialog, setTplDialog] = useState(false);
+  const [tplWizardStep, setTplWizardStep] = useState<1 | 2 | 3>(1);
+  const [tplShowExtraFields, setTplShowExtraFields] = useState(false);
   const [editingTpl, setEditingTpl] = useState<TemplateRow | null>(null);
   const [tplTitle, setTplTitle] = useState("");
   const [tplDesc, setTplDesc] = useState("");
@@ -338,23 +361,44 @@ export function ModuleAuthorizationsPanel({
     if (!schoolId) return;
     setLoading(true);
     try {
-      const { data: tData, error: tErr } = await supabase
-        .from("module_authorization_templates")
-        .select("*")
-        .eq("school_id", schoolId)
-        .eq("module", module)
-        .order("created_at", { ascending: false });
-
-      if (tErr?.message?.includes("does not exist")) {
-        setTemplates([]);
-      } else if (tErr) {
-        toast.error(tErr.message);
+      if (!selectedYearId) {
         setTemplates([]);
       } else {
-        setTemplates((tData ?? []) as TemplateRow[]);
+        const { data: tData, error: tErr } = await supabase
+          .from("module_authorization_templates")
+          .select("*")
+          .eq("school_id", schoolId)
+          .eq("module", module)
+          .eq("academic_year_id", selectedYearId)
+          .order("created_at", { ascending: false });
+
+        if (tErr?.message?.includes("does not exist") || tErr?.message?.includes("academic_year_id")) {
+          // Coluna ainda não migrada: fallback sem filtro de ano (evitar ecrã vazio quebrado).
+          if (tErr?.message?.includes("academic_year_id")) {
+            const { data: legacy, error: legacyErr } = await supabase
+              .from("module_authorization_templates")
+              .select("*")
+              .eq("school_id", schoolId)
+              .eq("module", module)
+              .order("created_at", { ascending: false });
+            if (legacyErr) {
+              toast.error(legacyErr.message);
+              setTemplates([]);
+            } else {
+              setTemplates((legacy ?? []) as TemplateRow[]);
+            }
+          } else {
+            setTemplates([]);
+          }
+        } else if (tErr) {
+          toast.error(tErr.message);
+          setTemplates([]);
+        } else {
+          setTemplates((tData ?? []) as TemplateRow[]);
+        }
       }
 
-      const [{ data: sData }, classroomsRes, namedMineRes, schoolRes] = await Promise.all([
+      const [{ data: sData }, classroomsRes, namedMineRes, schoolRes, yearRoster] = await Promise.all([
         supabase
           .from("students")
           .select(
@@ -380,12 +424,27 @@ export function ModuleAuthorizationsPanel({
           ? supabase.from("module_authorization_named_recipients").select("template_id, student_id").eq("assignee_profile_id", userId)
           : Promise.resolve({ data: [], error: null }),
         supabase.from("schools").select("name").eq("id", schoolId).maybeSingle(),
+        selectedYearId
+          ? fetchClassroomRosterByEnrollments({
+              academicYearId: selectedYearId,
+              schoolId,
+              studentSelect: "id, full_name, enrollment_number, avatar_color, school_id, parent_id",
+            }).catch(() => [])
+          : Promise.resolve([]),
       ]);
 
       const schoolNameRaw = schoolRes?.data?.name;
       setSchoolDisplayName(typeof schoolNameRaw === "string" && schoolNameRaw.trim() ? schoolNameRaw.trim() : null);
 
-      setStudentsDetailed(((sData ?? []) as StudentDetailed[]) ?? []);
+      const enrollmentClassroomByStudent = new Map(
+        yearRoster.map((r) => [r.id, r.classroom_id] as const),
+      );
+      const detailed = ((sData ?? []) as StudentDetailed[]).map((s) => {
+        const yearClassId = enrollmentClassroomByStudent.get(s.id);
+        if (!yearClassId) return s;
+        return { ...s, classroom_id: yearClassId };
+      });
+      setStudentsDetailed(detailed);
       if (canManageTemplates) {
         setClassroomsForSchool((classroomsRes.data as { id: string; name: string }[]) ?? []);
       } else {
@@ -394,24 +453,46 @@ export function ModuleAuthorizationsPanel({
       setMyNamedTargeting(((namedMineRes.data ?? []) as { template_id: string; student_id: string }[]) ?? []);
 
       const publicationTitle = MODULE_PUBLICATION_TEMPLATE_TITLE[module];
-      const { data: subData, error: subErr } = await supabase
-        .from("module_authorization_submissions")
-        .select(
-          "id, template_id, student_id, submitted_by, responses, signature_data, attachment_urls, created_at, student:students(full_name), submitter:submitted_by(full_name), template:module_authorization_templates!module_authorization_submissions_template_id_fkey!inner(title, module, fields, description)",
-        )
-        .eq("school_id", schoolId)
-        .eq("template.module", module)
-        .eq("template.title", publicationTitle)
-        .order("created_at", { ascending: false })
-        .limit(200);
-
-      if (subErr?.message?.includes("does not exist")) {
-        setSubmissions([]);
-      } else if (subErr) {
-        toast.error(subErr.message);
+      if (!selectedYearId) {
         setSubmissions([]);
       } else {
-        setSubmissions((subData ?? []) as unknown as SubmissionRow[]);
+        let subQuery = supabase
+          .from("module_authorization_submissions")
+          .select(
+            "id, template_id, student_id, submitted_by, responses, signature_data, attachment_urls, created_at, student:students(full_name), submitter:submitted_by(full_name), template:module_authorization_templates!module_authorization_submissions_template_id_fkey!inner(title, module, fields, description, academic_year_id)",
+          )
+          .eq("school_id", schoolId)
+          .eq("template.module", module)
+          .eq("template.title", publicationTitle)
+          .eq("template.academic_year_id", selectedYearId)
+          .order("created_at", { ascending: false })
+          .limit(200);
+
+        let { data: subData, error: subErr } = await subQuery;
+
+        if (subErr?.message?.includes("academic_year_id")) {
+          const legacySub = await supabase
+            .from("module_authorization_submissions")
+            .select(
+              "id, template_id, student_id, submitted_by, responses, signature_data, attachment_urls, created_at, student:students(full_name), submitter:submitted_by(full_name), template:module_authorization_templates!module_authorization_submissions_template_id_fkey!inner(title, module, fields, description)",
+            )
+            .eq("school_id", schoolId)
+            .eq("template.module", module)
+            .eq("template.title", publicationTitle)
+            .order("created_at", { ascending: false })
+            .limit(200);
+          subData = legacySub.data;
+          subErr = legacySub.error;
+        }
+
+        if (subErr?.message?.includes("does not exist")) {
+          setSubmissions([]);
+        } else if (subErr) {
+          toast.error(subErr.message);
+          setSubmissions([]);
+        } else {
+          setSubmissions((subData ?? []) as unknown as SubmissionRow[]);
+        }
       }
     } finally {
       setLoading(false);
@@ -536,12 +617,18 @@ export function ModuleAuthorizationsPanel({
   );
 
   const openNewTemplate = () => {
+    if (!selectedYearId) {
+      toast.error(tr("toast_pick_year_for_form"));
+      return;
+    }
     setEditingTpl(null);
+    setTplWizardStep(1);
+    setTplShowExtraFields(false);
     setTplTitle(MODULE_PUBLICATION_TEMPLATE_TITLE[module]);
-    setTplDesc("");
-    setTplFields([]);
+    setTplDesc(tr(`default_desc_${module}`));
+    setTplFields(buildStarterAuthorizationFields(tr));
     setTplRecipientMode("classroom_homeroom_teachers");
-    setTplClassroomIds(new Set());
+    setTplClassroomIds(new Set(classroomsForSchool.map((c) => c.id)));
     setTplNamedDrafts([{ rowKey: nanoid(), student_id: "", assignee_pick: "__" }]);
     setTplDialog(true);
   };
@@ -549,6 +636,8 @@ export function ModuleAuthorizationsPanel({
   const openEditTemplate = (t: TemplateRow) => {
     if (!schoolId) return;
     setEditingTpl(t);
+    setTplWizardStep(1);
+    setTplShowExtraFields(false);
     setTplTitle(t.title);
     setTplDesc(t.description ?? "");
     setTplFields(parseFields(t.fields));
@@ -582,6 +671,45 @@ export function ModuleAuthorizationsPanel({
     })();
   };
 
+  const validateWizardStep = (step: 1 | 2 | 3): boolean => {
+    if (step === 1) {
+      if (!tplTitle.trim()) {
+        toast.error(tr("toast_title_required"));
+        return false;
+      }
+      return true;
+    }
+    if (step === 2) {
+      if (tplRecipientMode === "classroom_homeroom_teachers" && tplClassroomIds.size === 0) {
+        toast.error(tr("toast_pick_classroom"));
+        return false;
+      }
+      if (tplRecipientMode === "named_student_assignee") {
+        const ok = tplNamedDrafts.some((row) => {
+          if (!row.student_id) return false;
+          const st = studentsDetailed.find((s) => s.id === row.student_id);
+          const pid = assigneePickToProfileId(row.assignee_pick);
+          return !!(st?.parent_id && pid && pid === st.parent_id);
+        });
+        if (!ok) {
+          toast.error(tr("toast_add_named_row"));
+          return false;
+        }
+      }
+      return true;
+    }
+    if (tplFields.length === 0) {
+      toast.error(tr("toast_add_field"));
+      return false;
+    }
+    return true;
+  };
+
+  const goWizardNext = () => {
+    if (!validateWizardStep(tplWizardStep)) return;
+    setTplWizardStep((s) => (s < 3 ? ((s + 1) as 1 | 2 | 3) : s));
+  };
+
   const addField = (type: AuthorizationFieldType) => {
     setTplFields((prev) => [
       ...prev,
@@ -599,6 +727,40 @@ export function ModuleAuthorizationsPanel({
   };
 
   const removeField = (id: string) => setTplFields((prev) => prev.filter((f) => f.id !== id));
+
+  const reportAuthorizationNotify = (nr: { sent: number; error?: string; detail?: string }) => {
+    if (nr.error) {
+      toast.warning(tr("toast_notifications_prefix", { error: nr.error }));
+      return;
+    }
+    if (nr.sent > 0) {
+      toast.success(tr("toast_notifications_sent", { count: nr.sent }));
+      return;
+    }
+    toast.warning(
+      tr("toast_notifications_none", {
+        detail: nr.detail?.trim() || "",
+      }),
+    );
+  };
+
+  const notifyAuthorizationParents = async (template: {
+    id: string;
+    title: string;
+    is_active: boolean;
+    recipient_mode?: string | null;
+    recipient_classroom_ids?: unknown;
+  }) => {
+    if (!canManageTemplates || !userId || !schoolId) return;
+    const nr = await notifyModuleAuthorizationAssignees({
+      schoolId,
+      actorId: userId,
+      module,
+      academicYearId: selectedYearId,
+      template,
+    });
+    reportAuthorizationNotify(nr);
+  };
 
   const persistNamedRecipients = async (
     templateId: string,
@@ -626,6 +788,10 @@ export function ModuleAuthorizationsPanel({
   const saveTemplate = async () => {
     if (!schoolId || !tplTitle.trim()) {
       toast.error(tr("toast_title_required"));
+      return;
+    }
+    if (!selectedYearId) {
+      toast.error(tr("toast_pick_year_for_form"));
       return;
     }
     if (tplFields.length === 0) {
@@ -704,21 +870,14 @@ export function ModuleAuthorizationsPanel({
           toast.success(tr("toast_form_updated"));
           setTplDialog(false);
           await loadAll();
-          if (canManageTemplates && userId && schoolId && editingTpl.is_active) {
-            const nr = await notifyModuleAuthorizationAssignees({
-              schoolId,
-              actorId: userId,
-              module,
-              template: {
-                id: editingTpl.id,
-                title: base.title,
-                is_active: true,
-                recipient_mode: tplRecipientMode,
-                recipient_classroom_ids: recipientPayload.recipient_classroom_ids,
-              },
+          if (editingTpl.is_active) {
+            await notifyAuthorizationParents({
+              id: editingTpl.id,
+              title: base.title,
+              is_active: true,
+              recipient_mode: tplRecipientMode,
+              recipient_classroom_ids: recipientPayload.recipient_classroom_ids,
             });
-            if (nr.error) toast.warning(tr("toast_notifications_prefix", { error: nr.error }));
-            else if (nr.sent > 0) toast.success(tr("toast_notifications_sent", { count: nr.sent }));
           }
         }
       } else {
@@ -727,6 +886,7 @@ export function ModuleAuthorizationsPanel({
           .insert({
             school_id: schoolId,
             module,
+            academic_year_id: selectedYearId,
             title: base.title,
             description: base.description,
             fields: fieldsToSave as unknown as never,
@@ -751,22 +911,13 @@ export function ModuleAuthorizationsPanel({
           toast.success(tr("toast_form_created"));
           setTplDialog(false);
           await loadAll();
-          if (canManageTemplates && userId && schoolId) {
-            const nr = await notifyModuleAuthorizationAssignees({
-              schoolId,
-              actorId: userId,
-              module,
-              template: {
-                id: inserted.id,
-                title: base.title,
-                is_active: true,
-                recipient_mode: tplRecipientMode,
-                recipient_classroom_ids: recipientPayload.recipient_classroom_ids,
-              },
-            });
-            if (nr.error) toast.warning(tr("toast_notifications_prefix", { error: nr.error }));
-            else if (nr.sent > 0) toast.success(tr("toast_notifications_sent", { count: nr.sent }));
-          }
+          await notifyAuthorizationParents({
+            id: inserted.id,
+            title: base.title,
+            is_active: true,
+            recipient_mode: tplRecipientMode,
+            recipient_classroom_ids: recipientPayload.recipient_classroom_ids,
+          });
         }
       }
     } finally {
@@ -795,21 +946,14 @@ export function ModuleAuthorizationsPanel({
     else {
       toast.success(activating ? tr("toast_form_activated") : tr("toast_form_deactivated"));
       await loadAll();
-      if (activating && canManageTemplates && userId && schoolId && parseFields(t.fields).length > 0) {
-        const nr = await notifyModuleAuthorizationAssignees({
-          schoolId,
-          actorId: userId,
-          module,
-          template: {
-            id: t.id,
-            title: t.title,
-            is_active: true,
-            recipient_mode: t.recipient_mode,
-            recipient_classroom_ids: t.recipient_classroom_ids,
-          },
+      if (activating && parseFields(t.fields).length > 0) {
+        await notifyAuthorizationParents({
+          id: t.id,
+          title: t.title,
+          is_active: true,
+          recipient_mode: t.recipient_mode,
+          recipient_classroom_ids: t.recipient_classroom_ids,
         });
-        if (nr.error) toast.warning(tr("toast_notifications_prefix", { error: nr.error }));
-        else if (nr.sent > 0) toast.success(tr("toast_notifications_sent", { count: nr.sent }));
       }
     }
   };
@@ -1462,45 +1606,99 @@ export function ModuleAuthorizationsPanel({
         </>
       )}
 
-      <Dialog open={tplDialog} onOpenChange={setTplDialog}>
+      <Dialog
+        open={tplDialog}
+        onOpenChange={(open) => {
+          setTplDialog(open);
+          if (!open) {
+            setTplWizardStep(1);
+            setTplShowExtraFields(false);
+          }
+        }}
+      >
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editingTpl ? tr("dialog_edit_form") : tr("dialog_new_form")}</DialogTitle>
             <DialogDescription>{tr("dialog_form_desc")}</DialogDescription>
           </DialogHeader>
-          <div className="grid gap-3 py-2">
-            <div className="grid gap-2">
-              <Label>{tr("label_title")}</Label>
-              <Input value={tplTitle} onChange={(e) => setTplTitle(e.target.value)} placeholder={tr("title_placeholder")} />
-            </div>
-            <div className="grid gap-2">
-              <Label>{tr("label_description_optional")}</Label>
-              <Textarea rows={3} value={tplDesc} onChange={(e) => setTplDesc(e.target.value)} placeholder={tr("description_placeholder")} />
-            </div>
 
-            {canManageTemplates ? (
-              <div className="grid gap-2 rounded-xl border border-border bg-muted/20 p-3">
-                <Label className="text-sm font-semibold">{tr("recipient_section_title")}</Label>
-                <p className="text-[11px] text-muted-foreground">{tr("recipient_section_intro")}</p>
-                <div className="flex flex-col gap-2">
+          <div className="flex gap-2 pb-1">
+            {([1, 2, 3] as const).map((step) => (
+              <button
+                key={step}
+                type="button"
+                onClick={() => {
+                  if (step < tplWizardStep) setTplWizardStep(step);
+                  else if (step > tplWizardStep) {
+                    for (let s = tplWizardStep; s < step; s++) {
+                      if (!validateWizardStep(s as 1 | 2 | 3)) return;
+                    }
+                    setTplWizardStep(step);
+                  }
+                }}
+                className={cn(
+                  "flex-1 rounded-xl border px-2 py-2 text-center transition-colors",
+                  tplWizardStep === step
+                    ? "border-primary bg-primary/10 text-foreground"
+                    : step < tplWizardStep
+                      ? "border-border bg-muted/40 text-foreground"
+                      : "border-border text-muted-foreground",
+                )}
+              >
+                <span className="block text-[10px] font-semibold uppercase tracking-wide">
+                  {step}. {tr(`wizard_step_${step}`)}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <p className="text-xs text-muted-foreground">
+            {tplWizardStep === 1
+              ? tr("wizard_step_1_hint", { module: moduleLabel })
+              : tplWizardStep === 2
+                ? tr("wizard_step_2_hint")
+                : tr("wizard_step_3_hint")}
+          </p>
+
+          <div className="grid gap-3 py-1">
+            {tplWizardStep === 1 ? (
+              <>
+                <div className="grid gap-2">
+                  <Label>{tr("label_title")}</Label>
+                  <Input value={tplTitle} onChange={(e) => setTplTitle(e.target.value)} placeholder={tr("title_placeholder")} />
+                </div>
+                <div className="grid gap-2">
+                  <Label>{tr("label_description_optional")}</Label>
+                  <Textarea rows={3} value={tplDesc} onChange={(e) => setTplDesc(e.target.value)} placeholder={tr("description_placeholder")} />
+                </div>
+              </>
+            ) : null}
+
+            {tplWizardStep === 2 && canManageTemplates ? (
+              <div className="grid gap-3 rounded-xl border border-border bg-muted/20 p-3">
+                <div>
+                  <Label className="text-sm font-semibold">{tr("recipient_section_title")}</Label>
+                  <p className="mt-1 text-[11px] text-muted-foreground">{tr("recipient_section_intro")}</p>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
                   {recipientModes.map((m) => (
                     <button
                       key={m}
                       type="button"
                       onClick={() => setTplRecipientMode(m)}
                       className={cn(
-                        "rounded-lg border px-3 py-2 text-left transition-[var(--transition-smooth)]",
-                        tplRecipientMode === m ? "border-primary bg-primary/10 shadow-sm" : "border-border hover:bg-muted/50",
+                        "rounded-xl border px-3 py-3 text-left transition-colors",
+                        tplRecipientMode === m ? "border-primary bg-primary/10 shadow-sm" : "border-border bg-background hover:bg-muted/50",
                       )}
                     >
-                      <span className="text-sm font-medium">{recipientModeTitle(m)}</span>
+                      <span className="text-sm font-semibold">{recipientModeTitle(m)}</span>
                       <span className="mt-1 block text-xs leading-snug text-muted-foreground">{recipientModeHint(m)}</span>
                     </button>
                   ))}
                 </div>
 
                 {tplRecipientMode === "classroom_homeroom_teachers" ? (
-                  <div className="mt-1 space-y-2">
+                  <div className="space-y-2">
                     <p className="text-[11px] text-muted-foreground">
                       {tr("classroom_year_hint", {
                         yearSuffix: selectedYear?.label ? tr("year_suffix", { label: selectedYear.label }) : "",
@@ -1513,9 +1711,7 @@ export function ModuleAuthorizationsPanel({
                         size="sm"
                         className="h-7 text-xs"
                         disabled={classroomsForSchool.length === 0}
-                        onClick={() =>
-                          setTplClassroomIds(new Set(classroomsForSchool.map((c) => c.id)))
-                        }
+                        onClick={() => setTplClassroomIds(new Set(classroomsForSchool.map((c) => c.id)))}
                       >
                         {tr("select_all_classrooms")}
                       </Button>
@@ -1530,14 +1726,12 @@ export function ModuleAuthorizationsPanel({
                         {tr("clear_selection")}
                       </Button>
                     </div>
-                    <div className="max-h-44 space-y-2 overflow-y-auto rounded-lg border border-border bg-background/80 p-2">
+                    <div className="max-h-52 space-y-2 overflow-y-auto rounded-lg border border-border bg-background/80 p-2">
                       {!selectedYearId ? (
-                        <p className="text-xs text-muted-foreground">
-                          {tr("pick_year_header")}
-                        </p>
+                        <p className="text-xs text-muted-foreground">{tr("pick_year_header")}</p>
                       ) : classroomsForSchool.length === 0 ? (
                         <p className="text-xs text-muted-foreground">
-                          {tr("no_classrooms_year", { year: selectedYear.label })}
+                          {tr("no_classrooms_year", { year: selectedYear?.label ?? "—" })}
                         </p>
                       ) : (
                         classroomsForSchool.map((c) => (
@@ -1562,7 +1756,7 @@ export function ModuleAuthorizationsPanel({
                 ) : null}
 
                 {tplRecipientMode === "named_student_assignee" ? (
-                  <div className="mt-3 space-y-3">
+                  <div className="space-y-3">
                     <div className="flex justify-end">
                       <Button
                         type="button"
@@ -1581,10 +1775,7 @@ export function ModuleAuthorizationsPanel({
                     </div>
                     {tplNamedDrafts.map((row) => {
                       const st = studentsDetailed.find((s) => s.id === row.student_id);
-                      const encOpts: Array<{ value: string; label: string }> = [];
-                      if (st?.parent_id)
-                        encOpts.push({ value: `parent:${st.parent_id}`, label: tr("guardian_associated_label") });
-                      const selectValue = encOpts.some((o) => o.value === row.assignee_pick) ? row.assignee_pick : "__";
+                      const hasGuardian = !!st?.parent_id;
                       return (
                         <Card key={row.rowKey} className="border-border bg-card p-3">
                           <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
@@ -1607,63 +1798,47 @@ export function ModuleAuthorizationsPanel({
                               </Button>
                             ) : null}
                           </div>
-                          <div className="grid gap-3 md:grid-cols-2">
-                            <div className="grid gap-2">
-                              <Label className="text-xs">{tr("label_student")}</Label>
-                              <Select
-                                value={row.student_id || "__"}
-                                onValueChange={(v) => {
-                                  const sid = v === "__" ? "" : v;
-                                  setTplNamedDrafts((prev) =>
-                                    prev.map((x) => (x.rowKey === row.rowKey ? { ...x, student_id: sid, assignee_pick: "__" } : x)),
-                                  );
-                                }}
+                          <div className="grid gap-2">
+                            <Label className="text-xs">{tr("label_student")}</Label>
+                            <Select
+                              value={row.student_id || "__"}
+                              onValueChange={(v) => {
+                                const sid = v === "__" ? "" : v;
+                                const picked = studentsDetailed.find((s) => s.id === sid);
+                                const autoPick = picked?.parent_id ? `parent:${picked.parent_id}` : "__";
+                                setTplNamedDrafts((prev) =>
+                                  prev.map((x) =>
+                                    x.rowKey === row.rowKey
+                                      ? { ...x, student_id: sid, assignee_pick: autoPick }
+                                      : x,
+                                  ),
+                                );
+                              }}
+                            >
+                              <SelectTrigger>
+                                <SelectValue placeholder={tr("choose_student")} />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="__">—</SelectItem>
+                                {studentsDetailed.map((s) => (
+                                  <SelectItem key={s.id} value={s.id}>
+                                    {s.full_name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            {row.student_id ? (
+                              <p
+                                className={cn(
+                                  "text-xs",
+                                  hasGuardian ? "text-muted-foreground" : "font-medium text-destructive",
+                                )}
                               >
-                                <SelectTrigger>
-                                  <SelectValue placeholder={tr("choose_student")} />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="__">—</SelectItem>
-                                  {studentsDetailed.map((s) => (
-                                    <SelectItem key={s.id} value={s.id}>
-                                      {s.full_name}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            </div>
-                            <div className="grid gap-2">
-                              <Label className="text-xs">{tr("label_guardian_notified")}</Label>
-                              <Select
-                                value={selectValue}
-                                onValueChange={(v) =>
-                                  setTplNamedDrafts((prev) =>
-                                    prev.map((x) => (x.rowKey === row.rowKey ? { ...x, assignee_pick: v } : x)),
-                                  )
-                                }
-                                disabled={!row.student_id || encOpts.length === 0}
-                              >
-                                <SelectTrigger>
-                                  <SelectValue
-                                    placeholder={
-                                      !row.student_id
-                                        ? tr("pick_student_first")
-                                        : encOpts.length === 0
-                                          ? tr("no_guardian_for_student")
-                                          : tr("confirm_guardian")
-                                    }
-                                  />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="__">—</SelectItem>
-                                  {encOpts.map((o) => (
-                                    <SelectItem key={o.value} value={o.value}>
-                                      {o.label}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            </div>
+                                {hasGuardian
+                                  ? `${tr("label_guardian_notified")}: ${tr("guardian_auto_assigned")}`
+                                  : tr("no_guardian_for_student")}
+                              </p>
+                            ) : null}
                           </div>
                         </Card>
                       );
@@ -1673,96 +1848,162 @@ export function ModuleAuthorizationsPanel({
               </div>
             ) : null}
 
-            <div className="flex flex-wrap gap-2 pt-2">
-              {fieldTypes.map((ft) => (
-                <Button key={ft} type="button" variant="secondary" size="sm" className="h-8 text-xs" onClick={() => addField(ft)}>
-                  + {fieldTypeLabel(ft)}
-                </Button>
-              ))}
-            </div>
-
-            <div className="space-y-3 pt-2">
-              {tplFields.map((f) => (
-                <Card key={f.id} className="space-y-3 border-border p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <Badge variant="outline">{fieldTypeLabel(f.type)}</Badge>
-                    <Button type="button" size="icon" variant="ghost" className="h-8 w-8 shrink-0 text-destructive" onClick={() => removeField(f.id)}>
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                  <div className="grid gap-2">
-                    <Label className="text-xs">{tr("field_label")}</Label>
-                    <Input
-                      value={f.label}
-                      onChange={(e) =>
-                        setTplFields((prev) => prev.map((x) => (x.id === f.id ? { ...x, label: e.target.value } : x)))
-                      }
-                    />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Checkbox
-                      id={`req-${f.id}`}
-                      checked={!!f.required}
-                      onCheckedChange={(c) =>
-                        setTplFields((prev) => prev.map((x) => (x.id === f.id ? { ...x, required: c === true } : x)))
-                      }
-                    />
-                    <Label htmlFor={`req-${f.id}`} className="cursor-pointer text-xs">
-                      {tr("required")}
-                    </Label>
-                  </div>
-                  {(f.type === "select" || f.type === "radio" || f.type === "checkbox_group") && (
-                    <div className="grid gap-2">
-                      <Label className="text-xs">{tr("options_one_per_line")}</Label>
-                      <Textarea
-                        rows={3}
-                        value={(f.options ?? []).join("\n")}
-                        onChange={(e) =>
-                          setTplFields((prev) =>
-                            prev.map((x) => (x.id === f.id ? { ...x, options: optionsFromMultiline(e.target.value) } : x)),
-                          )
-                        }
-                      />
-                    </div>
-                  )}
-                  <div className="grid gap-2">
-                    <Label className="text-xs">{tr("helper_optional")}</Label>
-                    <Input
-                      value={f.helper ?? ""}
-                      onChange={(e) =>
-                        setTplFields((prev) => prev.map((x) => (x.id === f.id ? { ...x, helper: e.target.value } : x)))
-                      }
-                    />
-                  </div>
+            {tplWizardStep === 3 ? (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label className="text-sm font-semibold">{tr("common_fields_title")}</Label>
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
                     className="h-8 text-xs"
-                    onClick={() => {
-                      setTplFields((prev) => {
-                        const cp = [...prev];
-                        const i = cp.findIndex((x) => x.id === f.id);
-                        if (i <= 0) return prev;
-                        [cp[i - 1], cp[i]] = [cp[i], cp[i - 1]];
-                        return cp;
-                      });
-                    }}
+                    onClick={() => setTplFields(buildStarterAuthorizationFields(tr))}
                   >
-                    {tr("move_up")}
+                    {tr("use_starter_fields")}
                   </Button>
-                </Card>
-              ))}
-            </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {COMMON_FIELD_TYPES.map((ft) => (
+                    <Button key={ft} type="button" variant="secondary" size="sm" className="h-8 text-xs" onClick={() => addField(ft)}>
+                      + {fieldTypeLabel(ft)}
+                    </Button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="text-left text-xs font-medium text-primary underline-offset-2 hover:underline"
+                  onClick={() => setTplShowExtraFields((v) => !v)}
+                >
+                  {tr("more_field_types")}
+                </button>
+                {tplShowExtraFields ? (
+                  <div className="flex flex-wrap gap-2">
+                    {EXTRA_FIELD_TYPES.map((ft) => (
+                      <Button key={ft} type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={() => addField(ft)}>
+                        + {fieldTypeLabel(ft)}
+                      </Button>
+                    ))}
+                  </div>
+                ) : null}
+
+                {tplFields.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-border bg-muted/20 px-4 py-6 text-center text-sm text-muted-foreground">
+                    {tr("fields_empty_hint")}
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {tplFields.map((f) => (
+                      <Card key={f.id} className="space-y-3 border-border p-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <Badge variant="outline">{fieldTypeLabel(f.type)}</Badge>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8 shrink-0 text-destructive"
+                            onClick={() => removeField(f.id)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                        <div className="grid gap-2">
+                          <Label className="text-xs">{tr("field_label")}</Label>
+                          <Input
+                            value={f.label}
+                            onChange={(e) =>
+                              setTplFields((prev) => prev.map((x) => (x.id === f.id ? { ...x, label: e.target.value } : x)))
+                            }
+                          />
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Checkbox
+                            id={`req-${f.id}`}
+                            checked={!!f.required}
+                            onCheckedChange={(c) =>
+                              setTplFields((prev) => prev.map((x) => (x.id === f.id ? { ...x, required: c === true } : x)))
+                            }
+                          />
+                          <Label htmlFor={`req-${f.id}`} className="cursor-pointer text-xs">
+                            {tr("required")}
+                          </Label>
+                        </div>
+                        {(f.type === "select" || f.type === "radio" || f.type === "checkbox_group") && (
+                          <div className="grid gap-2">
+                            <Label className="text-xs">{tr("options_one_per_line")}</Label>
+                            <Textarea
+                              rows={3}
+                              value={(f.options ?? []).join("\n")}
+                              onChange={(e) =>
+                                setTplFields((prev) =>
+                                  prev.map((x) => (x.id === f.id ? { ...x, options: optionsFromMultiline(e.target.value) } : x)),
+                                )
+                              }
+                            />
+                          </div>
+                        )}
+                        <div className="grid gap-2">
+                          <Label className="text-xs">{tr("helper_optional")}</Label>
+                          <Input
+                            value={f.helper ?? ""}
+                            onChange={(e) =>
+                              setTplFields((prev) => prev.map((x) => (x.id === f.id ? { ...x, helper: e.target.value } : x)))
+                            }
+                          />
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-8 text-xs"
+                          onClick={() => {
+                            setTplFields((prev) => {
+                              const cp = [...prev];
+                              const i = cp.findIndex((x) => x.id === f.id);
+                              if (i <= 0) return prev;
+                              [cp[i - 1], cp[i]] = [cp[i], cp[i - 1]];
+                              return cp;
+                            });
+                          }}
+                        >
+                          {tr("move_up")}
+                        </Button>
+                      </Card>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : null}
           </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setTplDialog(false)}>
+
+          <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-between">
+            <Button type="button" variant="ghost" onClick={() => setTplDialog(false)}>
               {tr("cancel")}
             </Button>
-            <Button type="button" className="gap-2 bg-pastel-blue text-pastel-blue-foreground" onClick={() => void saveTemplate()} disabled={tplSaving}>
-              {tplSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              {tr("save")}
-            </Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              {tplWizardStep > 1 ? (
+                <Button type="button" variant="outline" onClick={() => setTplWizardStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3) : s))}>
+                  {tr("wizard_back")}
+                </Button>
+              ) : null}
+              {tplWizardStep < 3 ? (
+                <Button type="button" className="bg-pastel-blue text-pastel-blue-foreground" onClick={goWizardNext}>
+                  {tr("wizard_next")}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  className="gap-2 bg-pastel-blue text-pastel-blue-foreground"
+                  onClick={() => {
+                    if (!validateWizardStep(3)) return;
+                    void saveTemplate();
+                  }}
+                  disabled={tplSaving}
+                >
+                  {tplSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  {editingTpl ? tr("wizard_save_edit") : tr("wizard_save")}
+                </Button>
+              )}
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>

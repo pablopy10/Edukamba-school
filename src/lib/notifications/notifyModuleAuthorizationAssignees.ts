@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { fetchClassroomRosterByEnrollments } from "@/lib/classroomRoster";
 import { moduleMeta, type ModuleKey } from "@/context/ModulesContext";
 
 export type AuthorizationNotifyModule = "extracurricular" | "transport" | "meal" | "event" | "enrollment";
@@ -21,55 +22,89 @@ const MODULE_LABEL_PT: Record<AuthorizationNotifyModule, string> = {
 
 function normalizeClassIds(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
-  return raw.filter((x): x is string => typeof x === "string");
+  return raw.filter((x): x is string => typeof x === "string" && x.trim().length > 0);
 }
 
-async function resolveRecipientIds(args: {
+function uniqueProfileIds(ids: Array<string | null | undefined>): string[] {
+  return [
+    ...new Set(
+      ids
+        .map((x) => (typeof x === "string" ? x.trim() : ""))
+        .filter((x) => x.length > 0),
+    ),
+  ];
+}
+
+/**
+ * Resolve perfis PARENT a notificar:
+ * - alunos específicos → assignee_profile_id (encarregado)
+ * - turmas → encarregados dos alunos matriculados nessas turmas no ano letivo
+ */
+async function resolveParentRecipientIds(args: {
   templateId: string;
   schoolId: string;
+  academicYearId: string | null;
   recipientMode: string;
   recipientClassroomIds: string[];
-}): Promise<string[]> {
-  const { templateId, schoolId, recipientMode, recipientClassroomIds } = args;
-  let ids: string[] = [];
+}): Promise<{ ids: string[]; detail?: string }> {
+  const { templateId, schoolId, academicYearId, recipientMode, recipientClassroomIds } = args;
 
   if (recipientMode === "named_student_assignee") {
     const { data, error } = await supabase
       .from("module_authorization_named_recipients")
-      .select("assignee_profile_id")
+      .select("assignee_profile_id, student_id")
       .eq("template_id", templateId);
-    if (error?.message?.includes("does not exist")) return [];
+    if (error?.message?.includes("does not exist")) {
+      return { ids: [], detail: "Tabela de destinatários nominal indisponível." };
+    }
     if (error) throw error;
-    ids = [...new Set((data ?? []).map((r: { assignee_profile_id?: string }) => r.assignee_profile_id).filter(Boolean))];
-  } else if (recipientMode === "classroom_homeroom_teachers") {
-    if (recipientClassroomIds.length === 0) return [];
-    const { data, error } = await supabase
-      .from("students")
-      .select("parent_id")
-      .eq("school_id", schoolId)
-      .in("classroom_id", recipientClassroomIds)
-      .not("parent_id", "is", null);
-    if (error) throw error;
-    ids = [
-      ...new Set(
-        (data ?? [])
-          .map((r: { parent_id?: string | null }) => r.parent_id)
-          .filter((x): x is string => typeof x === "string" && x.trim() !== ""),
-      ),
-    ];
+    const ids = uniqueProfileIds(
+      (data ?? []).map((r: { assignee_profile_id?: string | null }) => r.assignee_profile_id),
+    );
+    if (ids.length === 0) {
+      return { ids: [], detail: "Nenhum encarregado associado aos alunos seleccionados." };
+    }
+    return { ids };
   }
 
-  const selfFiltered = [...new Set(ids.flatMap((u) => (typeof u === "string" && u.trim() ? [u.trim()] : [])))];
-  return selfFiltered;
+  if (recipientClassroomIds.length === 0) {
+    return { ids: [], detail: "Nenhuma turma seleccionada." };
+  }
+  if (!academicYearId) {
+    return { ids: [], detail: "Seleccione o ano letivo no cabeçalho para notificar as turmas." };
+  }
+
+  const roster = await fetchClassroomRosterByEnrollments({
+    academicYearId,
+    classroomIds: recipientClassroomIds,
+    schoolId,
+    studentSelect: "id, full_name, enrollment_number, avatar_color, school_id, parent_id",
+  });
+
+  const ids = uniqueProfileIds(roster.map((s) => (s as { parent_id?: string | null }).parent_id));
+  if (roster.length === 0) {
+    return { ids: [], detail: "Não há alunos matriculados nas turmas seleccionadas neste ano." };
+  }
+  if (ids.length === 0) {
+    return {
+      ids: [],
+      detail: `Há ${roster.length} aluno(s) nas turmas, mas nenhum tem encarregado associado.`,
+    };
+  }
+  return { ids };
 }
 
 const INSERT_CHUNK = 45;
 
-/** Inserts one `notifications` row per assignee → webhooks notifications-email / notifications-push. */
+/**
+ * Insere uma linha em `notifications` por encarregado.
+ * O webhook da BD dispara push (OneSignal) e email (Brevo) via edge functions.
+ */
 export async function notifyModuleAuthorizationAssignees(args: {
   schoolId: string;
   actorId: string;
   module: AuthorizationNotifyModule;
+  academicYearId?: string | null;
   template: {
     id: string;
     title: string;
@@ -77,10 +112,10 @@ export async function notifyModuleAuthorizationAssignees(args: {
     recipient_mode?: string | null;
     recipient_classroom_ids?: unknown;
   };
-}): Promise<{ sent: number; error?: string }> {
-  const { schoolId, actorId, module, template } = args;
+}): Promise<{ sent: number; error?: string; detail?: string }> {
+  const { schoolId, actorId, module, template, academicYearId = null } = args;
   if (!template.is_active || !schoolId.trim() || !actorId.trim()) {
-    return { sent: 0 };
+    return { sent: 0, detail: "Autorização inactiva ou sessão inválida." };
   }
 
   const rawMode =
@@ -91,19 +126,23 @@ export async function notifyModuleAuthorizationAssignees(args: {
     rawMode === "named_student_assignee" ? "named_student_assignee" : "classroom_homeroom_teachers";
 
   let recipientIds: string[] = [];
+  let resolveDetail: string | undefined;
   try {
-    recipientIds = await resolveRecipientIds({
+    const resolved = await resolveParentRecipientIds({
       templateId: template.id,
       schoolId,
+      academicYearId,
       recipientMode,
       recipientClassroomIds: normalizeClassIds(template.recipient_classroom_ids),
     });
+    recipientIds = resolved.ids;
+    resolveDetail = resolved.detail;
   } catch (e) {
     return { sent: 0, error: e instanceof Error ? e.message : String(e) };
   }
 
   if (recipientIds.length === 0) {
-    return { sent: 0 };
+    return { sent: 0, detail: resolveDetail ?? "Nenhum encarregado para notificar." };
   }
 
   const { data: actor } = await supabase.from("profiles").select("full_name").eq("id", actorId).maybeSingle();
@@ -111,12 +150,13 @@ export async function notifyModuleAuthorizationAssignees(args: {
 
   const path = `${moduleMeta[MODULE_ROUTE_KEY[module]].path}?tab=autorizacoes`;
   const area = MODULE_LABEL_PT[module];
+  const formTitle = template.title.trim() || "Autorização";
 
-  const title = `Nova autorização: ${template.title.trim()}`;
+  const title = `Nova autorização: ${formTitle}`;
   const description = [
-    `A escola publicou o formulário «${template.title.trim()}» (${area}) para preenchimento pelo encarregado de educação.`,
+    `A escola publicou a autorização «${formTitle}» (${area}) para preenchimento pelo encarregado de educação.`,
     "",
-    `Abra a área Autorizações neste módulo para preencher e submeter.`,
+    "Abra a área Autorizações neste módulo para preencher e submeter.",
   ].join("\n");
 
   const rows = recipientIds.map((recipient_id) => ({

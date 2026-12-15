@@ -68,6 +68,7 @@ import { supabaseRestTable } from "@/lib/supabaseRestUrls";
 import { isNativeMobileApp, showPageKpiCards } from "@/lib/nativeApp";
 import { useTranslation } from "react-i18next";
 import { uploadFileToR2 } from "@/lib/r2/uploadFileToR2";
+import { fetchEnrollmentClassroomIdsForStudents } from "@/lib/classroomRoster";
 
 type Status = AttendanceStatus;
 
@@ -434,7 +435,7 @@ const Presencas = () => {
     [isTeacher, teacherPersistedClassrooms, generalClassrooms],
   );
 
-  // Load classrooms (não-professor: consulta Supabase)
+  // Load classrooms (não-professor: consulta Supabase; encarregado/aluno via matrículas do ano)
   useEffect(() => {
     if (isTeacher) return;
     if (!resolvedSchoolId) return;
@@ -446,28 +447,47 @@ const Presencas = () => {
       return;
     }
     (async () => {
+      let scopedClassroomIds: string[] | null = null;
+      if (isParent) {
+        if (childIds.length === 0) {
+          setGeneralClassrooms([]);
+          setClassroomId("all");
+          return;
+        }
+        scopedClassroomIds = await fetchEnrollmentClassroomIdsForStudents({
+          academicYearId: ctxYearId,
+          studentIds: childIds,
+        });
+        if (scopedClassroomIds.length === 0) {
+          setGeneralClassrooms([]);
+          setClassroomId("all");
+          return;
+        }
+      }
+      if (isStudent) {
+        if (!studentId) {
+          setGeneralClassrooms([]);
+          setClassroomId("all");
+          return;
+        }
+        scopedClassroomIds = await fetchEnrollmentClassroomIdsForStudents({
+          academicYearId: ctxYearId,
+          studentIds: [studentId],
+        });
+        if (scopedClassroomIds.length === 0) {
+          setGeneralClassrooms([]);
+          setClassroomId("all");
+          return;
+        }
+      }
+
       let q = supabase
         .from("classrooms")
         .select("id, name")
         .eq("school_id", resolvedSchoolId)
         .eq("academic_year_id", ctxYearId)
         .order("name");
-      if (isParent) {
-        if (parentClassroomIds.length === 0) {
-          setGeneralClassrooms([]);
-          setClassroomId("all");
-          return;
-        }
-        q = q.in("id", parentClassroomIds);
-      }
-      if (isStudent) {
-        if (!studentClassroomId) {
-          setGeneralClassrooms([]);
-          setClassroomId("all");
-          return;
-        }
-        q = q.eq("id", studentClassroomId);
-      }
+      if (scopedClassroomIds) q = q.in("id", scopedClassroomIds);
       const { data } = await q;
       const list = data ?? [];
       setGeneralClassrooms(list);
@@ -478,11 +498,11 @@ const Presencas = () => {
     ctxYearId,
     isParent,
     parentLoading,
-    parentClassroomIds.join(","),
+    childIds.join(","),
     isTeacher,
     isStudent,
     studentLoading,
-    studentClassroomId,
+    studentId,
   ]);
 
   const teacherPrefetchClassroomsFingerprint = useMemo(
@@ -560,9 +580,10 @@ const Presencas = () => {
   const persistRestoring = useIsRestoring();
 
   const studentsKeyInput: PresencasStudentsKeyInput | null = useMemo(() => {
-    if (!resolvedSchoolId) return null;
+    if (!resolvedSchoolId || !resolvedYearId) return null;
     return {
       schoolId: resolvedSchoolId,
+      academicYearId: resolvedYearId,
       classroomId,
       isTeacher,
       teacherClassroomIds,
@@ -575,6 +596,7 @@ const Presencas = () => {
     };
   }, [
     resolvedSchoolId,
+    resolvedYearId,
     classroomId,
     isTeacher,
     teacherClassroomIds.join(","),

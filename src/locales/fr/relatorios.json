@@ -1,6 +1,11 @@
 {
   "title": "Rapports",
   "subtitle": "Filtrez les données de l'école et exportez en Excel ou PDF",
+  "subtitle_with_year": "Données de l'année scolaire {{year}} — filtrez et exportez en Excel ou PDF",
+  "select_year": {
+    "title": "Sélectionnez une année scolaire",
+    "message": "Les rapports sont séparés par année scolaire. Choisissez l'année dans l'en-tête de l'application pour continuer."
+  },
   "access_denied": {
     "title": "Accès restreint",
     "message": "Seuls les administrateurs peuvent accéder aux rapports."
@@ -172,6 +177,7 @@
     }
   },
   "filter_summary": {
+    "academic_year": "Année scolaire : {{value}}",
     "search": "Recherche : « {{value}} »",
     "classroom": "Classe : {{value}}",
     "course": "Cours : {{value}}",
@@ -183,6 +189,7 @@
   "pdf": {
     "default_title": "Rapport",
     "report_title": "Rapport {{label}}",
+    "academic_year": "Année scolaire : {{label}}",
     "generated_at": "Généré le {{date}}",
     "records_count": "{{count}} enregistrement(s)",
     "filters_prefix": "Filtres :"

@@ -44,6 +44,7 @@ import {
   isModuleAllowedForPlan,
   type ModuleKey,
 } from "@/context/ModulesContext";
+import { isProductModuleDisabled } from "@/lib/productDisabledModules";
 import { showPageKpiCards } from "@/lib/nativeApp";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -103,20 +104,22 @@ export function ModulosPanel({ embedded = false }: { embedded?: boolean }) {
   const [confirmDisableAll, setConfirmDisableAll] = useState(false);
 
   const allRows = useMemo(() => {
-    return (Object.keys(moduleMeta) as ModuleKey[]).map((k) => {
-      const meta = moduleMeta[k];
-      return {
-        key: k,
-        path: meta.path,
-        label: t(`modulos.items.${k}.label`),
-        description: t(`modulos.items.${k}.description`),
-        enabled: modules[k],
-        platformLock: isPlatformForcedOff(k),
-        requiredPlan: modulePlan[k],
-        allowed: isModuleAllowedForPlan(k, plan),
-        domain: moduleDomain[k],
-      };
-    });
+    return (Object.keys(moduleMeta) as ModuleKey[])
+      .filter((k) => !isProductModuleDisabled(k))
+      .map((k) => {
+        const meta = moduleMeta[k];
+        return {
+          key: k,
+          path: meta.path,
+          label: t(`modulos.items.${k}.label`),
+          description: t(`modulos.items.${k}.description`),
+          enabled: modules[k],
+          platformLock: isPlatformForcedOff(k),
+          requiredPlan: modulePlan[k],
+          allowed: isModuleAllowedForPlan(k, plan),
+          domain: moduleDomain[k],
+        };
+      });
   }, [modules, plan, isPlatformForcedOff, t, i18n.language]);
 
   const list = useMemo(() => {

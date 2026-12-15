@@ -1,5 +1,6 @@
 import type { Database } from "@/integrations/supabase/types";
 import { moduleMeta, type ModuleKey as AppRouteModuleKey } from "@/context/ModulesContext";
+import { isProductModuleDisabled } from "@/lib/productDisabledModules";
 
 export type SchoolUserRole = Database["public"]["Enums"]["user_role"];
 
@@ -37,7 +38,6 @@ export const PERMISSION_ROUTE_ORDER: readonly AppRouteModuleKey[] = [
   "financas",
   "orcamentos",
   "relatorios",
-  "timesheet",
   "website",
   "leads",
 ] as const;
@@ -45,7 +45,10 @@ export const PERMISSION_ROUTE_ORDER: readonly AppRouteModuleKey[] = [
 export const ADMIN_ONLY_PERMISSION_MODULES: readonly PermissionModuleKey[] = ["modulos", "definicoes"];
 
 export function allPermissionModuleKeys(): PermissionModuleKey[] {
-  return [...PERMISSION_ROUTE_ORDER, ...ADMIN_ONLY_PERMISSION_MODULES];
+  return [
+    ...PERMISSION_ROUTE_ORDER.filter((k) => !isProductModuleDisabled(k)),
+    ...ADMIN_ONLY_PERMISSION_MODULES,
+  ];
 }
 
 export function fullAccessMatrix(): Record<PermissionModuleKey, ModulePermissionFlags> {

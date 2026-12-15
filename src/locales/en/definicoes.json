@@ -503,6 +503,17 @@
   },
   "notificacoes": {
     "apply_hint": "Will apply to {{count}} active user(s) with role {{role}}.",
+    "website_cta": {
+      "section_title": "Public website emails",
+      "section_desc": "Choose where emails go when someone uses pre-enrolment, information request, or visit booking on the site. Staff also get an in-app notification.",
+      "email_placeholder": "e.g. office@school.com",
+      "pre_enrollment_label": "Pre-enrolment email",
+      "pre_enrollment_desc": "Notified when an online pre-enrolment is signed and submitted.",
+      "info_label": "Support / information email",
+      "info_desc": "Notified for information requests from the site.",
+      "visit_label": "Visit booking email",
+      "visit_desc": "Notified for visit requests from the site."
+    },
     "channels": {
       "absence_alert": {
         "desc": "Notify guardian if absent.",
@@ -676,6 +687,7 @@
     "invite_error": "Could not invite",
     "logo_uploaded": "Logo uploaded. Remember to save.",
     "notif_prefs_applied": "Preferences applied to {{count}} user(s).",
+    "website_cta_emails_saved": "Public website emails saved.",
     "proof_error": "Could not upload the proof.",
     "proof_open_failed": "Could not open the proof.",
     "proof_submitted": "Proof submitted. Pending validation.",
@@ -740,6 +752,7 @@
     "terms_fields": "Fill in all term fields.",
     "update_email_failed": "Could not update the login email.",
     "users_required_for_notif": "No users in this role.",
+    "website_cta_email_invalid": "Enter a valid email in each filled field.",
     "wizard_dates": "Invalid dates",
     "wizard_dates_desc": "The end date must be after the start date.",
     "wizard_school_missing": "School not found",

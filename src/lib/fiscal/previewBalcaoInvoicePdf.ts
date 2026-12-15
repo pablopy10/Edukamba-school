@@ -13,7 +13,8 @@ export type BalcaoPreviewLine = {
 
 /**
  * PDF de pré-visualização do balcão — não cria pagamento nem documento fiscal.
- * Serve para validar linhas e totais antes de emitir FR/FT reais.
+ * Mostra só no separador já aberto (nunca faz download).
+ * `previewWindow` deve ser aberto no clique do utilizador (antes de awaits).
  */
 export async function downloadBalcaoDraftInvoicePdf(opts: {
   schoolId: string;
@@ -22,6 +23,8 @@ export async function downloadBalcaoDraftInvoicePdf(opts: {
   customerName?: string | null;
   customerNif?: string | null;
   guardianName?: string | null;
+  /** Separador aberto de forma síncrona no clique — evita bloqueio de pop-up e download. */
+  previewWindow: Window;
 }): Promise<void> {
   const lines = (opts.lines || []).filter((l) => Number(l.amount) > 0 || (l.description || "").trim());
   if (!lines.length) throw new Error("Seleccione pelo menos um lançamento.");
@@ -114,7 +117,41 @@ export async function downloadBalcaoDraftInvoicePdf(opts: {
 
   const doc = buildInvoicePdf(payload);
   stampDraftWatermark(doc);
-  doc.save(`FR_RASCUNHO_${dateStr.replace(/-/g, "")}.pdf`);
+
+  // Forçar MIME application/pdf — evita download automático em alguns browsers
+  const raw = doc.output("blob");
+  const blob = new Blob([raw], { type: "application/pdf" });
+  const blobUrl = URL.createObjectURL(blob);
+  try {
+    const w = opts.previewWindow;
+    w.document.open();
+    w.document.write(`<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8" />
+  <title>Rascunho — não fiscal</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #525659; }
+    iframe { border: 0; width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <iframe src="${blobUrl}" title="Rascunho de fatura"></iframe>
+</body>
+</html>`);
+    w.document.close();
+    w.focus();
+  } catch {
+    try {
+      opts.previewWindow.close();
+    } catch {
+      /* ignore */
+    }
+    URL.revokeObjectURL(blobUrl);
+    throw new Error("Não foi possível mostrar o rascunho no separador.");
+  }
+  // Manter o blob enquanto o separador estiver a visualizar
+  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 120_000);
 }
 
 function stampDraftWatermark(doc: jsPDF): void {

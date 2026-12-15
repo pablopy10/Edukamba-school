@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { fetchClassroomRosterByEnrollments } from "@/lib/classroomRoster";
 
 export type AvaliacaoNotasAssessmentPack = {
   id: string;
@@ -45,7 +46,9 @@ export async function fetchAvaliacaoNotasPack(params: {
   const { assessmentId, visibleStudentId } = params;
   const { data: a, error: aErr } = await supabase
     .from("assessments")
-    .select("id, title, type, date, weight, classroom_id, subject_id, classrooms:classroom_id(name), subjects:subject_id(name)")
+    .select(
+      "id, title, type, date, weight, classroom_id, subject_id, academic_year_id, classrooms:classroom_id(name, academic_year_id), subjects:subject_id(name)",
+    )
     .eq("id", assessmentId)
     .maybeSingle();
 
@@ -71,16 +74,37 @@ export async function fetchAvaliacaoNotasPack(params: {
     };
   }
 
-  const [stuRes, gRes] = await Promise.all([
-    supabase
-      .from("students")
-      .select("id, full_name, enrollment_number, avatar_color")
-      .eq("classroom_id", assessment.classroom_id)
-      .order("full_name"),
+  const yearId =
+    (a.academic_year_id as string | null) ??
+    (a as { classrooms?: { academic_year_id?: string | null } | null }).classrooms?.academic_year_id ??
+    null;
+
+  const [roster, gRes] = await Promise.all([
+    yearId
+      ? fetchClassroomRosterByEnrollments({
+          academicYearId: yearId,
+          classroomIds: [assessment.classroom_id],
+        })
+      : supabase
+          .from("students")
+          .select("id, full_name, enrollment_number, avatar_color")
+          .eq("classroom_id", assessment.classroom_id)
+          .order("full_name")
+          .then((r) => {
+            if (r.error) throw r.error;
+            return (r.data ?? []) as AvaliacaoNotasStudentRow[];
+          }),
     supabase.from("grades").select("id, student_id, score, teacher_comment").eq("assessment_id", assessmentId),
   ]);
 
-  const studentList = (stuRes.data ?? []) as AvaliacaoNotasStudentRow[];
+  if (gRes.error) throw gRes.error;
+
+  const studentList = (Array.isArray(roster) ? roster : []).map((s) => ({
+    id: s.id,
+    full_name: s.full_name,
+    enrollment_number: s.enrollment_number ?? null,
+    avatar_color: ("avatar_color" in s ? s.avatar_color : null) ?? null,
+  })) as AvaliacaoNotasStudentRow[];
 
   const visibleStudents =
     visibleStudentId !== null ? studentList.filter((s) => s.id === visibleStudentId) : studentList;

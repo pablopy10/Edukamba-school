@@ -144,7 +144,8 @@ export function BatchPromotePanel({ schoolId }: { schoolId: string | null }) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        Promove em lote alunos com matrícula activa no ano de origem para o novo ano. Devedores podem ser bloqueados
+        Promove em lote alunos com matrícula activa no ano de origem para o novo ano (cria nova matrícula na turma de
+        destino). As turmas e matrículas do ano de origem mantêm-se no histórico. Devedores podem ser bloqueados
         automaticamente (regularizam em Propinas / Cobranças).
       </p>
       <div className="grid gap-3 sm:grid-cols-2">

@@ -511,6 +511,17 @@
   },
   "notificacoes": {
     "apply_hint": "Será aplicado a {{count}} utilizador(es) ativo(s) com a função {{role}}.",
+    "website_cta": {
+      "section_title": "Emails do site público",
+      "section_desc": "Defina para onde vão os emails quando alguém usa pré-inscrição, pedido de informações ou agendamento de visita no site. A equipa também recebe notificação no portal.",
+      "email_placeholder": "ex.: secretaria@escola.ao",
+      "pre_enrollment_label": "Email de pré-inscrições",
+      "pre_enrollment_desc": "Notificado quando uma pré-inscrição online é assinada e enviada.",
+      "info_label": "Email de suporte / informações",
+      "info_desc": "Notificado em pedidos de informações do site.",
+      "visit_label": "Email de agendamento de visita",
+      "visit_desc": "Notificado em pedidos de visita do site."
+    },
     "channels": {
       "absence_alert": {
         "desc": "Notificar encarregado em caso de falta.",
@@ -684,6 +695,7 @@
     "invite_error": "Erro ao convidar",
     "logo_uploaded": "Logotipo carregado. Lembre-se de guardar.",
     "notif_prefs_applied": "Preferências aplicadas a {{count}} utilizador(es).",
+    "website_cta_emails_saved": "Emails do site público guardados.",
     "proof_error": "Erro ao enviar comprovativo.",
     "proof_open_failed": "Não foi possível abrir o comprovativo.",
     "proof_submitted": "Comprovativo enviado. Aguarda validação.",
@@ -748,6 +760,7 @@
     "terms_fields": "Preencha todos os campos do trimestre.",
     "update_email_failed": "Não foi possível actualizar o email de login.",
     "users_required_for_notif": "Sem utilizadores nesta função.",
+    "website_cta_email_invalid": "Indique um email válido em cada campo preenchido.",
     "wizard_dates": "Datas inválidas",
     "wizard_dates_desc": "A data de fim deve ser posterior à de início.",
     "wizard_school_missing": "Escola não encontrada",

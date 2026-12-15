@@ -46,7 +46,6 @@ import FinanceiroPos from "./pages/FinanceiroPos.tsx";
 import FinanceiroTesouraria from "./pages/FinanceiroTesouraria.tsx";
 import FinanceiroFaturas from "./pages/FinanceiroFaturas.tsx";
 import Relatorios from "./pages/Relatorios.tsx";
-import Timesheet from "./pages/Timesheet.tsx";
 import Perfil from "./pages/Perfil.tsx";
 import Definicoes from "./pages/Definicoes.tsx";
 import Modulos from "./pages/Modulos.tsx";
@@ -98,6 +97,11 @@ function RouteSpinner() {
 }
 
 /** Bloqueio directo por URL — Admin/Super em módulos; Admin/Super/Director em definições. */
+/** Timesheet desactivado nesta versão — redirecciona para o dashboard. */
+function TimesheetUnavailableRoute() {
+  return <Navigate to="/dashboard" replace />;
+}
+
 function GatedModulosRoute() {
   const { role, loading } = useUserRole();
   if (loading) return <RouteSpinner />;
@@ -255,7 +259,7 @@ const App = () => (
                         <Route path="/financeiro/faturas" element={<GatedFinanceiroFaturasRoute />} />
                         <Route path="/financas" element={<Financas />} />
                         <Route path="/relatorios" element={<Relatorios />} />
-                        <Route path="/timesheet" element={<Timesheet />} />
+                        <Route path="/timesheet" element={<TimesheetUnavailableRoute />} />
                         <Route path="/perfil" element={<Perfil />} />
                         <Route path="/definicoes" element={<GatedDefinicoesRoute />} />
                         <Route path="/modulos" element={<GatedModulosRoute />} />

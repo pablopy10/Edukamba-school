@@ -404,6 +404,14 @@ const Definicoes = () => {
   });
   const [savingAcademicSettings, setSavingAcademicSettings] = useState(false);
 
+  /** Emails de destino dos CTAs do site público (schools.settings). */
+  const [websiteCtaEmails, setWebsiteCtaEmails] = useState({
+    notify_email_pre_enrollment: "",
+    notify_email_info_request: "",
+    notify_email_visit_request: "",
+  });
+  const [savingWebsiteCtaEmails, setSavingWebsiteCtaEmails] = useState(false);
+
   // Users
   type UserRow = {
     id: string;
@@ -577,6 +585,9 @@ const Definicoes = () => {
           late_fee_value?: number;
           enrollment_fee_new?: number;
           enrollment_fee_renewal?: number;
+          notify_email_pre_enrollment?: string;
+          notify_email_info_request?: string;
+          notify_email_visit_request?: string;
         };
         setAcademicSettings({
           honor_roll_min_average: typeof s.honor_roll_min_average === "number" ? s.honor_roll_min_average : 14,
@@ -586,6 +597,14 @@ const Definicoes = () => {
           late_fee_value: typeof s.late_fee_value === "number" ? s.late_fee_value : 0,
           enrollment_fee_new: typeof s.enrollment_fee_new === "number" ? s.enrollment_fee_new : 0,
           enrollment_fee_renewal: typeof s.enrollment_fee_renewal === "number" ? s.enrollment_fee_renewal : 0,
+        });
+        setWebsiteCtaEmails({
+          notify_email_pre_enrollment:
+            typeof s.notify_email_pre_enrollment === "string" ? s.notify_email_pre_enrollment : "",
+          notify_email_info_request:
+            typeof s.notify_email_info_request === "string" ? s.notify_email_info_request : "",
+          notify_email_visit_request:
+            typeof s.notify_email_visit_request === "string" ? s.notify_email_visit_request : "",
         });
       }
       if (yearRes.data) {
@@ -1188,6 +1207,43 @@ const Definicoes = () => {
     void loadUserPerms(activeUserId);
     void queryClient.invalidateQueries({ queryKey: [...schoolPermissionMatrixQueryRoot] });
     showToast("success", tr("toasts.user_perms_cleared"));
+  };
+
+  const isValidOptionalEmail = (value: string) => {
+    const v = value.trim();
+    if (!v) return true;
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+  };
+
+  const saveWebsiteCtaEmails = async () => {
+    if (!schoolId || !operationsAdmin) return;
+    const next = {
+      notify_email_pre_enrollment: websiteCtaEmails.notify_email_pre_enrollment.trim(),
+      notify_email_info_request: websiteCtaEmails.notify_email_info_request.trim(),
+      notify_email_visit_request: websiteCtaEmails.notify_email_visit_request.trim(),
+    };
+    if (
+      !isValidOptionalEmail(next.notify_email_pre_enrollment) ||
+      !isValidOptionalEmail(next.notify_email_info_request) ||
+      !isValidOptionalEmail(next.notify_email_visit_request)
+    ) {
+      return showToast("error", tr("validation.website_cta_email_invalid"));
+    }
+    setSavingWebsiteCtaEmails(true);
+    const { data: current } = await supabase
+      .from("schools")
+      .select("settings")
+      .eq("id", schoolId)
+      .maybeSingle();
+    const merged = {
+      ...((current?.settings ?? {}) as Record<string, unknown>),
+      ...next,
+    };
+    const { error } = await supabase.from("schools").update({ settings: merged }).eq("id", schoolId);
+    setSavingWebsiteCtaEmails(false);
+    if (error) return showToast("error", error.message);
+    setWebsiteCtaEmails(next);
+    showToast("success", tr("toasts.website_cta_emails_saved"));
   };
 
   // ===== Save notification prefs =====
@@ -2264,41 +2320,99 @@ const Definicoes = () => {
 
         {/* NOTIFICAÇÕES */}
         {activeTab === "notificacoes" && (
-          <SectionCard title={tr("notificacoes.section_title")} desc={tr("notificacoes.section_desc")}>
-            <div className="flex flex-wrap gap-2">
-              {ROLES.map((r) => (
-                <button
-                  key={r}
-                  onClick={() => setNotifRole(r)}
-                  className={cn(
-                    "rounded-xl px-4 py-2 text-sm font-medium transition-[var(--transition-smooth)]",
-                    notifRole === r ? "bg-pastel-blue text-pastel-blue-foreground shadow-soft" : "bg-muted text-muted-foreground hover:bg-accent",
-                  )}
-                >
-                  {roleLabel(r)}
-                </button>
-              ))}
-            </div>
-            <p className="mt-3 text-xs text-muted-foreground">
-              {tr("notificacoes.apply_hint", { count: memoizedUsersForNotif, role: roleLabel(notifRole) })}
-            </p>
-            <div className="mt-4 flex flex-col divide-y divide-border">
-              {NOTIFICATION_CHANNELS.map((c) => (
-                <div key={c.key} className="flex items-center justify-between py-4">
-                  <div>
-                    <p className="text-sm font-medium text-foreground">{c.label}</p>
-                    <p className="text-xs text-muted-foreground">{c.desc}</p>
-                  </div>
-                  <Toggle
-                    checked={notifPrefs[c.key] ?? true}
+          <div className="flex flex-col gap-6">
+            <SectionCard
+              title={tr("notificacoes.website_cta.section_title")}
+              desc={tr("notificacoes.website_cta.section_desc")}
+            >
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-1">
+                <Field label={tr("notificacoes.website_cta.pre_enrollment_label")}>
+                  <input
+                    type="email"
+                    className={inputCls(false)}
+                    value={websiteCtaEmails.notify_email_pre_enrollment}
+                    placeholder={tr("notificacoes.website_cta.email_placeholder")}
                     disabled={!operationsAdmin}
-                    onChange={(v) => setNotifPrefs((p) => ({ ...p, [c.key]: v }))}
+                    onChange={(e) =>
+                      setWebsiteCtaEmails((s) => ({ ...s, notify_email_pre_enrollment: e.target.value }))
+                    }
                   />
-                </div>
-              ))}
-            </div>
-            <SaveBar onClick={saveNotifPrefs} saving={saving} canSave={operationsAdmin} />
-          </SectionCard>
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    {tr("notificacoes.website_cta.pre_enrollment_desc")}
+                  </p>
+                </Field>
+                <Field label={tr("notificacoes.website_cta.info_label")}>
+                  <input
+                    type="email"
+                    className={inputCls(false)}
+                    value={websiteCtaEmails.notify_email_info_request}
+                    placeholder={tr("notificacoes.website_cta.email_placeholder")}
+                    disabled={!operationsAdmin}
+                    onChange={(e) =>
+                      setWebsiteCtaEmails((s) => ({ ...s, notify_email_info_request: e.target.value }))
+                    }
+                  />
+                  <p className="mt-1.5 text-xs text-muted-foreground">{tr("notificacoes.website_cta.info_desc")}</p>
+                </Field>
+                <Field label={tr("notificacoes.website_cta.visit_label")}>
+                  <input
+                    type="email"
+                    className={inputCls(false)}
+                    value={websiteCtaEmails.notify_email_visit_request}
+                    placeholder={tr("notificacoes.website_cta.email_placeholder")}
+                    disabled={!operationsAdmin}
+                    onChange={(e) =>
+                      setWebsiteCtaEmails((s) => ({ ...s, notify_email_visit_request: e.target.value }))
+                    }
+                  />
+                  <p className="mt-1.5 text-xs text-muted-foreground">{tr("notificacoes.website_cta.visit_desc")}</p>
+                </Field>
+              </div>
+              <SaveBar
+                onClick={() => void saveWebsiteCtaEmails()}
+                saving={savingWebsiteCtaEmails}
+                canSave={operationsAdmin}
+              />
+            </SectionCard>
+
+            <SectionCard title={tr("notificacoes.section_title")} desc={tr("notificacoes.section_desc")}>
+              <div className="flex flex-wrap gap-2">
+                {ROLES.map((r) => (
+                  <button
+                    key={r}
+                    onClick={() => setNotifRole(r)}
+                    className={cn(
+                      "rounded-xl px-4 py-2 text-sm font-medium transition-[var(--transition-smooth)]",
+                      notifRole === r
+                        ? "bg-pastel-blue text-pastel-blue-foreground shadow-soft"
+                        : "bg-muted text-muted-foreground hover:bg-accent",
+                    )}
+                  >
+                    {roleLabel(r)}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-3 text-xs text-muted-foreground">
+                {tr("notificacoes.apply_hint", { count: memoizedUsersForNotif, role: roleLabel(notifRole) })}
+              </p>
+              <div className="mt-4 flex flex-col divide-y divide-border">
+                {NOTIFICATION_CHANNELS.map((c) => (
+                  <div key={c.key} className="flex items-center justify-between py-4">
+                    <div>
+                      <p className="text-sm font-medium text-foreground">{c.label}</p>
+                      <p className="text-xs text-muted-foreground">{c.desc}</p>
+                    </div>
+                    <Toggle
+                      checked={notifPrefs[c.key] ?? true}
+                      disabled={!operationsAdmin}
+                      onChange={(v) => setNotifPrefs((p) => ({ ...p, [c.key]: v }))}
+                    />
+                  </div>
+                ))}
+              </div>
+              <SaveBar onClick={saveNotifPrefs} saving={saving} canSave={operationsAdmin} />
+            </SectionCard>
+          </div>
         )}
 
         {/* FATURAÇÃO ELECTRÓNICA AGT v2 */}

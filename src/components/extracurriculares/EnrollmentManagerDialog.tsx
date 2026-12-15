@@ -9,12 +9,6 @@ import { cn } from "@/lib/utils";
 import type { ActivityRow } from "./ActivityFormDialog";
 import { useTranslation } from "react-i18next";
 
-function intlLocaleForI18nLang(lang: string) {
-  if (lang === "en") return "en-GB";
-  if (lang === "fr") return "fr-FR";
-  return "pt-PT";
-}
-
 type Student = { id: string; full_name: string; classroom_id: string | null; classroom?: { name: string | null } | null };
 type Enrollment = { id: string; student_id: string; status: string };
 
@@ -22,6 +16,8 @@ type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   activity: ActivityRow | null;
+  /** Lista para escolher atividade quando o diálogo abre sem uma pré-seleccionada. */
+  activities?: ActivityRow[];
   schoolId: string | null;
   canEdit: boolean;
   isParent?: boolean;
@@ -30,6 +26,8 @@ type Props = {
   restrictStudentIds?: string[];
   /** Existe regra avançada (activity_charge_rules) — geração preferida pelo RPC. */
   hasChargeRule?: boolean;
+  /** Mapa activityId → tem regra (quando a actividade é escolhida no diálogo). */
+  activitiesWithRules?: Set<string> | ReadonlySet<string>;
   onViewCharges?: () => void;
 };
 
@@ -37,16 +35,17 @@ export function EnrollmentManagerDialog({
   open,
   onOpenChange,
   activity,
+  activities = [],
   schoolId,
   canEdit,
   isParent,
   childIds,
   restrictStudentIds,
   hasChargeRule = false,
+  activitiesWithRules,
   onViewCharges,
 }: Props) {
-  const { t, i18n } = useTranslation("pages", { keyPrefix: "extracurriculares" });
-  const localeTag = intlLocaleForI18nLang(i18n.language ?? "pt");
+  const { t } = useTranslation("pages", { keyPrefix: "extracurriculares" });
 
   const [loading, setLoading] = useState(false);
   const [working, setWorking] = useState(false);
@@ -54,9 +53,29 @@ export function EnrollmentManagerDialog({
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [search, setSearch] = useState("");
   const [generatingId, setGeneratingId] = useState<string | null>(null);
+  const [selectedActivityId, setSelectedActivityId] = useState<string>("");
+
+  const activityOptions = useMemo(() => {
+    if (activities.length > 0) return activities;
+    return activity ? [activity] : [];
+  }, [activities, activity]);
+
+  const selectedActivity = useMemo(() => {
+    const id = selectedActivityId || activity?.id || "";
+    return activityOptions.find((a) => a.id === id) ?? activity ?? null;
+  }, [selectedActivityId, activity, activityOptions]);
+
+  const effectiveHasChargeRule =
+    hasChargeRule || (!!selectedActivity && !!activitiesWithRules?.has(selectedActivity.id));
+
+  useEffect(() => {
+    if (!open) return;
+    setSearch("");
+    setSelectedActivityId(activity?.id ?? activities[0]?.id ?? "");
+  }, [open, activity?.id, activities]);
 
   const load = async () => {
-    if (!activity || !schoolId) return;
+    if (!selectedActivity || !schoolId) return;
     setLoading(true);
     let studentsQuery = supabase
       .from("students")
@@ -87,7 +106,7 @@ export function EnrollmentManagerDialog({
       supabase
         .from("extracurricular_enrollments")
         .select("id, student_id, status")
-        .eq("activity_id", activity.id),
+        .eq("activity_id", selectedActivity.id),
     ]);
     setStudents((studs ?? []) as Student[]);
     setEnrollments((enrolls ?? []) as Enrollment[]);
@@ -95,9 +114,9 @@ export function EnrollmentManagerDialog({
   };
 
   useEffect(() => {
-    if (open) void load();
+    if (open && selectedActivity?.id) void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, activity?.id, restrictStudentIds?.join(","), isParent, childIds?.join(",")]);
+  }, [open, selectedActivity?.id, restrictStudentIds?.join(","), isParent, childIds?.join(",")]);
 
   const enrolledMap = useMemo(() => {
     const m = new Map<string, Enrollment>();
@@ -106,7 +125,7 @@ export function EnrollmentManagerDialog({
   }, [enrollments]);
 
   const activeCount = enrollments.filter((e) => e.status === "ativa").length;
-  const capacity = activity?.capacity ?? 0;
+  const capacity = selectedActivity?.capacity ?? 0;
 
   const filteredStudents = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -115,7 +134,7 @@ export function EnrollmentManagerDialog({
   }, [students, search]);
 
   const toggleEnrollment = async (studentId: string, checked: boolean) => {
-    if (!activity || !schoolId) return;
+    if (!selectedActivity || !schoolId) return;
     setWorking(true);
     if (checked) {
       if (capacity > 0 && activeCount >= capacity) {
@@ -129,7 +148,7 @@ export function EnrollmentManagerDialog({
         if (error) toast.error(error.message);
       } else {
         const { error } = await supabase.from("extracurricular_enrollments").insert({
-          activity_id: activity.id,
+          activity_id: selectedActivity.id,
           student_id: studentId,
           school_id: schoolId,
           status: "ativa",
@@ -147,11 +166,10 @@ export function EnrollmentManagerDialog({
     setWorking(false);
   };
 
-  const canGenerateCharges =
-    hasChargeRule || (!!activity?.enrollment_fee && activity.enrollment_fee > 0);
+  const canGenerateCharges = effectiveHasChargeRule;
 
   const generateAllFees = async () => {
-    if (!activity) return;
+    if (!selectedActivity) return;
     if (!canGenerateCharges) {
       toast.error(t("enrollment_dialog.toast_set_fee_first"));
       return;
@@ -183,10 +201,7 @@ export function EnrollmentManagerDialog({
     else toast.success(t("enrollment_dialog.toast_fees_generated", { count: (data as number) ?? 0 }));
   };
 
-  const feeFormatted =
-    activity?.enrollment_fee && activity.enrollment_fee > 0
-      ? Number(activity.enrollment_fee).toLocaleString(localeTag)
-      : "";
+  const showActivityPicker = activityOptions.length > 1 || (!activity && activityOptions.length >= 1);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -194,32 +209,47 @@ export function EnrollmentManagerDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Users className="h-5 w-5" />
-            {t("enrollment_dialog.title", { name: activity?.name ?? "" })}
+            {selectedActivity
+              ? t("enrollment_dialog.title", { name: selectedActivity.name })
+              : t("enroll_student")}
           </DialogTitle>
         </DialogHeader>
 
+        {showActivityPicker ? (
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-muted-foreground">{t("select_activity")}</label>
+            <select
+              className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+              value={selectedActivity?.id ?? ""}
+              onChange={(e) => setSelectedActivityId(e.target.value)}
+            >
+              {activityOptions.length === 0 ? (
+                <option value="">{t("enroll_disabled_no_activities")}</option>
+              ) : (
+                activityOptions.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+        ) : null}
+
+        {!selectedActivity ? (
+          <div className="p-8 text-center text-sm text-muted-foreground">{t("enroll_disabled_no_activities")}</div>
+        ) : (
+          <>
         <div className="flex flex-wrap items-center justify-between gap-3 py-2">
           <div className="text-sm text-muted-foreground">
             <span className="font-semibold text-foreground">{activeCount}</span>
             {capacity > 0 && <> / {capacity}</>} {t("enrollment_dialog.enrolled_suffix")}
-            {activity?.enrollment_fee && activity.enrollment_fee > 0 ? (
-              <>
-                <span className="mx-2">•</span>
-                {t("enrollment_dialog.fee_label")}{" "}
-                <span className="font-semibold text-foreground">
-                  {feeFormatted} Kz
-                </span>
-                {activity.billing_frequency === "mensal" && <span className="ml-1 text-xs">{t("enrollment_dialog.monthly_abbr")}</span>}
-              </>
-            ) : (
-              <>
-                <span className="mx-2">•</span>
-                <span className="text-xs">{t("enrollment_dialog.free_activity")}</span>
-              </>
-            )}
-            {hasChargeRule && (
-              <p className="mt-1 text-xs text-muted-foreground">{t("enrollment_dialog.rule_active_hint")}</p>
-            )}
+            <span className="mx-2">•</span>
+            <span className="text-xs">
+              {effectiveHasChargeRule
+                ? t("enrollment_dialog.rule_active_hint")
+                : t("enrollment_dialog.billing_via_rules_hint")}
+            </span>
           </div>
           {canEdit && canGenerateCharges && (
             <Button size="sm" onClick={() => void generateAllFees()} disabled={working}>
@@ -294,6 +324,8 @@ export function EnrollmentManagerDialog({
             </ul>
           )}
         </div>
+          </>
+        )}
 
         <DialogFooter className="gap-2 sm:gap-2">
           {onViewCharges && (

@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { fetchClassroomRosterByEnrollments } from "@/lib/classroomRoster";
 
 export type PresencasStudentRow = {
   id: string;
@@ -119,6 +120,7 @@ export function attendancePackRangeFromDates(days: readonly Date[]): { startDate
 
 export type PresencasStudentsKeyInput = {
   schoolId: string;
+  academicYearId: string;
   classroomId: string;
   isTeacher: boolean;
   teacherClassroomIds: string[];
@@ -140,6 +142,7 @@ export function presencasStudentsQueryKey(input: PresencasStudentsKeyInput) {
     "presencas",
     "students",
     input.schoolId,
+    input.academicYearId,
     input.classroomId,
     teacherKey,
     parentKey,
@@ -151,34 +154,39 @@ export function presencasStudentsQueryKey(input: PresencasStudentsKeyInput) {
 }
 
 export async function fetchPresencasStudents(input: PresencasStudentsKeyInput): Promise<PresencasStudentRow[]> {
+  if (!input.academicYearId) return [];
   if (input.isParent && input.parentLoading) return [];
   if (input.isStudent && input.studentLoading) return [];
   if (input.isTeacher && input.teacherClassroomIds.length === 0) return [];
+  if (input.isParent && input.childIds.length === 0) return [];
+  if (input.isStudent && !input.studentId) return [];
 
-  let studentsQuery = supabase
-    .from("students")
-    .select("id, full_name, classroom_id, enrollment_number")
-    .eq("school_id", input.schoolId)
-    .order("full_name");
-
+  let classroomIds: string[] | undefined;
   if (input.classroomId !== "all") {
-    studentsQuery = studentsQuery.eq("classroom_id", input.classroomId);
+    classroomIds = [input.classroomId];
   } else if (input.isTeacher && input.teacherClassroomIds.length > 0) {
-    studentsQuery = studentsQuery.in("classroom_id", input.teacherClassroomIds);
+    classroomIds = input.teacherClassroomIds;
   }
 
-  if (input.isParent) {
-    if (input.childIds.length === 0) return [];
-    studentsQuery = studentsQuery.in("id", input.childIds);
-  }
-  if (input.isStudent) {
-    if (!input.studentId) return [];
-    studentsQuery = studentsQuery.eq("id", input.studentId);
-  }
+  const studentIds = input.isParent
+    ? input.childIds
+    : input.isStudent && input.studentId
+      ? [input.studentId]
+      : undefined;
 
-  const { data, error } = await studentsQuery;
-  if (error) throw error;
-  return (data ?? []) as PresencasStudentRow[];
+  const rows = await fetchClassroomRosterByEnrollments({
+    academicYearId: input.academicYearId,
+    classroomIds,
+    schoolId: input.schoolId,
+    studentIds,
+  });
+
+  return rows.map((r) => ({
+    id: r.id,
+    full_name: r.full_name,
+    classroom_id: r.classroom_id,
+    enrollment_number: r.enrollment_number,
+  }));
 }
 
 export type PresencasAttendanceKeyInput = {

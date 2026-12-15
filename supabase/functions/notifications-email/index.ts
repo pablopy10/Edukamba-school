@@ -83,6 +83,7 @@ interface NotificationRow {
   category?: string | null;
   school_id?: string | null;
   actor_name?: string | null;
+  delivery_email?: string | null;
 }
 
 function extractRecord(body: unknown): NotificationRow | null {
@@ -118,6 +119,10 @@ const CATEGORY_META: Record<string, CategoryMeta> = {
   DOCUMENT_SIGNED:        { color: "#22c55e", headerIcon: "✅", label: "Documento Assinado" },
   MODULE_AUTHORIZATION:   { color: "#059669", headerIcon: "📋", label: "Autorização para encarregado" },
   EVENTO:                 { color: "#0369a1", headerIcon: "📅", label: "Calendário escolar" },
+  WEBSITE_PRE_ENROLLMENT: { color: "#0ea5e9", headerIcon: "📝", label: "Pré-inscrição" },
+  WEBSITE_INFO:           { color: "#6366f1", headerIcon: "💬", label: "Pedido de informações" },
+  WEBSITE_VISIT:          { color: "#14b8a6", headerIcon: "🏫", label: "Pedido de visita" },
+  LEAD:                   { color: "#6366f1", headerIcon: "💬", label: "Lead do website" },
 };
 
 function buildHtml(opts: {
@@ -271,8 +276,16 @@ Deno.serve(async (req) => {
     });
   }
 
-  if (!recipientId || !title) {
-    return new Response(JSON.stringify({ error: "recipient_id e title obrigatórios" }), {
+  // Portal-only website CTA copies (one email goes via delivery_email on a separate row).
+  if (category === "website_cta_portal") {
+    return new Response(JSON.stringify({ ok: true, skipped: "website_cta_portal_push_only" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  if (!title) {
+    return new Response(JSON.stringify({ error: "title obrigatório" }), {
       status: 400,
       headers: { "Content-Type": "application/json" },
     });
@@ -295,43 +308,55 @@ Deno.serve(async (req) => {
 
   const admin = createClient(supabaseUrl, serviceRole);
 
-  // 1. Check email preference
-  const { data: emailPref } = await admin
-    .from("notification_preferences")
-    .select("enabled")
-    .eq("user_id", recipientId)
-    .eq("channel", USER_EMAIL_CHANNEL)
-    .maybeSingle();
-
-  if (emailPref?.enabled === false) {
-    return new Response(JSON.stringify({ ok: true, skipped: "email_disabled" }), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
-
-  // 2. Fetch recipient email + name (profiles first, fallback to auth.users)
-  const { data: profile } = await admin
-    .from("profiles")
-    .select("email, full_name")
-    .eq("id", recipientId)
-    .maybeSingle();
-
-  const recipientName = profile?.full_name?.trim() ?? "Utilizador";
-  let recipientEmail = profile?.email?.trim() || null;
+  const deliveryEmail = record.delivery_email?.trim().toLowerCase() || null;
+  let recipientName = "Escola";
+  let recipientEmail: string | null = deliveryEmail;
 
   if (!recipientEmail) {
-    // Fallback: buscar email em auth.users
-    const { data: authUser } = await admin.auth.admin.getUserById(recipientId);
-    recipientEmail = authUser?.user?.email?.trim() || null;
-  }
+    if (!recipientId) {
+      return new Response(JSON.stringify({ error: "recipient_id e title obrigatórios" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
 
-  if (!recipientEmail) {
-    console.warn(`notifications-email: sem email para recipient_id=${recipientId}`);
-    return new Response(JSON.stringify({ ok: true, skipped: "no_email" }), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    });
+    // 1. Check email preference (skipped when delivery_email is set for school CTA inbox)
+    const { data: emailPref } = await admin
+      .from("notification_preferences")
+      .select("enabled")
+      .eq("user_id", recipientId)
+      .eq("channel", USER_EMAIL_CHANNEL)
+      .maybeSingle();
+
+    if (emailPref?.enabled === false) {
+      return new Response(JSON.stringify({ ok: true, skipped: "email_disabled" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    // 2. Fetch recipient email + name (profiles first, fallback to auth.users)
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("email, full_name")
+      .eq("id", recipientId)
+      .maybeSingle();
+
+    recipientName = profile?.full_name?.trim() ?? "Utilizador";
+    recipientEmail = profile?.email?.trim() || null;
+
+    if (!recipientEmail) {
+      const { data: authUser } = await admin.auth.admin.getUserById(recipientId);
+      recipientEmail = authUser?.user?.email?.trim() || null;
+    }
+
+    if (!recipientEmail) {
+      console.warn(`notifications-email: sem email para recipient_id=${recipientId}`);
+      return new Response(JSON.stringify({ ok: true, skipped: "no_email" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
   }
 
   // 3. Fetch school name

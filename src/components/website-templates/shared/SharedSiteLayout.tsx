@@ -55,7 +55,7 @@ export function SharedSiteLayout({ payload, preview, previewDevice }: Props) {
   const secondary = website.secondary_color || school.secondary_color || "#E8B86D";
   const templateId = website.template_id || "modern-academy";
 
-  const [leadTab, setLeadTab] = useState<"info" | "visit">("info");
+  const [leadTab, setLeadTab] = useState<"pre" | "info" | "visit">("pre");
   const [galleryFilter, setGalleryFilter] = useState<string>("Todas");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [lightbox, setLightbox] = useState<string | null>(null);
@@ -521,41 +521,53 @@ export function SharedSiteLayout({ payload, preview, previewDevice }: Props) {
           <div>
             <h2 className={cn("text-2xl font-bold @md:text-3xl", isClassic && "font-serif")}>Admissões</h2>
             <p className={cn("mt-2 text-sm", isTech ? "text-white/60" : "text-slate-500")}>
-              Peça informações, agende uma visita ou faça a pré-inscrição online pelo telemóvel.
+              Faça a pré-inscrição online, peça informações ou agende uma visita.
             </p>
-            <a
-              href={`/s/${website.slug}/pre-matricula`}
-              className="mt-3 inline-flex min-h-11 items-center justify-center rounded-full px-5 text-sm font-semibold text-white"
-              style={{ background: primary }}
-            >
-              Pré-inscrição online
-            </a>
-            <div className="mt-5 grid w-full grid-cols-2 gap-1 rounded-2xl border border-black/10 bg-white p-1 text-slate-800 @sm:inline-flex @sm:w-auto @sm:rounded-full">
-              <button
-                type="button"
-                className={cn(
-                  "min-h-11 rounded-xl px-2 text-center text-[11px] font-semibold leading-tight @sm:rounded-full @sm:px-4 @sm:text-xs",
-                  leadTab === "info" && "text-white",
-                )}
-                style={leadTab === "info" ? { background: primary } : undefined}
-                onClick={() => setLeadTab("info")}
-              >
-                Pedir informações
-              </button>
-              <button
-                type="button"
-                className={cn(
-                  "min-h-11 rounded-xl px-2 text-center text-[11px] font-semibold leading-tight @sm:rounded-full @sm:px-4 @sm:text-xs",
-                  leadTab === "visit" && "text-white",
-                )}
-                style={leadTab === "visit" ? { background: primary } : undefined}
-                onClick={() => setLeadTab("visit")}
-              >
-                Agendar visita
-              </button>
+            <div className="mt-5 grid w-full grid-cols-3 gap-1 rounded-2xl border border-black/10 bg-white p-1 text-slate-800">
+              {(
+                [
+                  { id: "pre" as const, label: "Pré-inscrição online" },
+                  { id: "info" as const, label: "Pedir informações" },
+                  { id: "visit" as const, label: "Agendar visita" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={cn(
+                    "min-h-11 rounded-xl px-1.5 text-center text-[10px] font-semibold leading-tight @sm:px-3 @sm:text-xs",
+                    leadTab === tab.id && "text-white",
+                  )}
+                  style={leadTab === tab.id ? { background: primary } : undefined}
+                  onClick={() => setLeadTab(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
             <div className="mt-5 rounded-3xl border border-black/5 bg-white p-4 text-slate-900 shadow-sm @sm:p-5">
-              <LeadCaptureForm slug={website.slug} mode={leadTab} />
+              {leadTab === "pre" ? (
+                <div className="space-y-4 text-sm">
+                  <p className="font-semibold text-slate-900">Pré-inscrição online</p>
+                  <p className={cn(isTech ? "text-slate-600" : "text-slate-600")}>
+                    Complete a candidatura com dados do aluno e encarregado, documentos e assinatura do termo. Sem
+                    pagamento nesta etapa. A escola acompanha o processo em Matrículas → Pré-inscrições.
+                  </p>
+                  <a
+                    href={`/s/${website.slug}/pre-matricula`}
+                    className="inline-flex min-h-11 w-full items-center justify-center rounded-full px-5 text-sm font-semibold text-white @sm:w-auto"
+                    style={{ background: primary }}
+                  >
+                    Iniciar pré-inscrição
+                  </a>
+                </div>
+              ) : (
+                <LeadCaptureForm
+                  slug={website.slug}
+                  mode={leadTab}
+                  preEnrollmentHref={`/s/${website.slug}/pre-matricula`}
+                />
+              )}
             </div>
           </div>
           <div className="space-y-4">

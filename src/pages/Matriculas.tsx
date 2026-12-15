@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { writeTabSearchParam } from "@/lib/syncTabSearchParam";
-import { Search, Plus, Pencil, Trash2, Loader2, CheckCircle2 } from "lucide-react";
+import { Search, Plus, Pencil, Trash2, Loader2, CheckCircle2, Wallet, XCircle, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { EnrollmentFormDialog, EnrollmentRow } from "@/components/matriculas/EnrollmentFormDialog";
@@ -18,9 +18,11 @@ import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton"
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
 import { isNativeMobileApp, showPageKpiCards, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApplicationsPanel } from "@/components/matriculas/ApplicationsPanel";
 import { BatchPromotePanel } from "@/components/matriculas/BatchPromotePanel";
+import { PagamentosFinanceHub } from "@/pages/Pagamentos";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { canValidateSchoolPaymentProofs } from "@/lib/schoolStaffRoles";
 import { intlLocaleTagFromLng } from "@/lib/intlLocale";
@@ -28,7 +30,8 @@ import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 
 type EnrollmentFeeStatus = "paid" | "pending" | "none";
-type MatriculasTab = "lista" | "candidaturas" | "promocao";
+type MatriculasTab = "lista" | "candidaturas" | "promocao" | "cobrancas";
+type BulkEnrollmentStatus = "ACTIVE" | "PENDING" | "CANCELLED";
 
 type Opt = { id: string; name: string };
 type YearOpt = { id: string; label: string; is_active: boolean | null };
@@ -73,7 +76,8 @@ const Matriculas = () => {
   const allowEnrollmentMutations = isParent || !enrollmentReadOnly;
   const showEnrollmentRowActions = !isParent && !enrollmentReadOnly;
   const canManageChargeRules = !isParent && canValidateSchoolPaymentProofs(role);
-  const enrollmentTableColSpan = showEnrollmentRowActions ? 7 : 6;
+  const showChargesTab = !isParent && !enrollmentReadOnly;
+  const enrollmentTableColSpan = showEnrollmentRowActions ? 8 : 6;
   const [matriculasTab, setMatriculasTab] = useState<MatriculasTab>("lista");
   const [enrollments, setEnrollments] = useState<EnrollmentRow[]>([]);
   const [feeStatusByEnrollment, setFeeStatusByEnrollment] = useState<Record<string, EnrollmentFeeStatus>>({});
@@ -85,6 +89,9 @@ const Matriculas = () => {
   const [filterClassroom, setFilterClassroom] = useState<string>("all");
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [filterYear, setFilterYear] = useState<string>("all");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [chargesReloadToken, setChargesReloadToken] = useState(0);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<EnrollmentRow | null>(null);
@@ -118,14 +125,14 @@ const Matriculas = () => {
 
   useEffect(() => {
     const tab = searchParams.get("tab");
-    if (tab === "cobrancas" || tab === "pagamentos") {
-      navigate("/financeiro/cobrancas?origem=matriculas", { replace: true });
+    if ((tab === "cobrancas" || tab === "pagamentos") && showChargesTab) {
+      setMatriculasTab("cobrancas");
       return;
     }
-    if (tab === "candidaturas") setMatriculasTab("candidaturas");
-    else if (tab === "promocao") setMatriculasTab("promocao");
+    if (tab === "candidaturas" && canManageChargeRules) setMatriculasTab("candidaturas");
+    else if (tab === "promocao" && canManageChargeRules) setMatriculasTab("promocao");
     else setMatriculasTab("lista");
-  }, [searchParams, navigate]);
+  }, [searchParams, showChargesTab, canManageChargeRules]);
 
   useEffect(() => {
     const fromLead = (location.state as {
@@ -289,6 +296,15 @@ const Matriculas = () => {
   const { paged, pageFrom, pageTo, page, totalPages, goPrev, goNext, canPrev, canNext } =
     useClientPagination(filtered, resetKey);
 
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [resetKey]);
+
+  const goToCharges = () => {
+    if (showChargesTab) changeMatriculasTab("cobrancas");
+    else navigate("/financeiro/cobrancas?origem=matriculas");
+  };
+
   const feeBadge = (enrollmentId: string) => {
     const status = feeStatusByEnrollment[enrollmentId] ?? "none";
     if (status === "paid") {
@@ -300,13 +316,14 @@ const Matriculas = () => {
     }
     if (status === "pending") {
       return (
-        <Link
-          to="/financeiro/cobrancas?origem=matriculas"
+        <button
+          type="button"
+          onClick={goToCharges}
           className="inline-flex items-center rounded-full bg-pastel-yellow/70 px-2.5 py-1 text-xs font-medium text-pastel-yellow-foreground hover:opacity-90"
           title={t("matriculas.fee_goto_charges")}
         >
           {t("matriculas.fee_pending")}
-        </Link>
+        </button>
       );
     }
     return (
@@ -314,6 +331,59 @@ const Matriculas = () => {
         {t("matriculas.fee_none")}
       </span>
     );
+  };
+
+  const toggleSelected = (id: string, on: boolean) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+
+  const pageIds = useMemo(() => paged.map((e) => e.id), [paged]);
+  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.has(id));
+  const somePageSelected = pageIds.some((id) => selectedIds.has(id));
+
+  const toggleSelectPage = (on: boolean) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (on) pageIds.forEach((id) => next.add(id));
+      else pageIds.forEach((id) => next.delete(id));
+      return next;
+    });
+  };
+
+  const selectAllFiltered = () => {
+    setSelectedIds(new Set(filtered.map((e) => e.id)));
+  };
+
+  const clearSelection = () => setSelectedIds(new Set());
+
+  const applyBulkStatus = async (status: BulkEnrollmentStatus) => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    setBulkBusy(true);
+    const { error } = await supabase.from("enrollments").update({ status }).in("id", ids);
+    setBulkBusy(false);
+    if (error) {
+      toast({
+        title: t("matriculas.toast_bulk_status_error"),
+        description: error.message,
+        variant: "destructive",
+      });
+      return;
+    }
+    toast({
+      title: t("matriculas.toast_bulk_status_ok", {
+        count: ids.length,
+        status: statusLabel(status),
+      }),
+    });
+    clearSelection();
+    await load();
+    if (status === "ACTIVE") setChargesReloadToken((n) => n + 1);
   };
 
   const handleDelete = async () => {
@@ -324,6 +394,11 @@ const Matriculas = () => {
     } else {
       toast({ title: t("matriculas.toast_removed_title") });
       setDeleting(null);
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(deleting.id);
+        return next;
+      });
       load();
     }
   };
@@ -345,12 +420,24 @@ const Matriculas = () => {
     const initials = initialsOf(name) || "??";
     const color = (e.students?.avatar_color as string) || "blue";
     const st = e.status ?? "ACTIVE";
+    const selected = selectedIds.has(e.id);
     return (
       <div
         key={e.id}
-        className="rounded-2xl border border-border bg-background p-4 shadow-soft transition-colors hover:bg-muted/30"
+        className={cn(
+          "rounded-2xl border border-border bg-background p-4 shadow-soft transition-colors hover:bg-muted/30",
+          selected && "border-primary/40 bg-primary/5",
+        )}
       >
         <div className="flex gap-3">
+          {showEnrollmentRowActions ? (
+            <Checkbox
+              className="mt-1"
+              checked={selected}
+              onCheckedChange={(v) => toggleSelected(e.id, v === true)}
+              aria-label={t("matriculas.aria_select_row", { name })}
+            />
+          ) : null}
           <div className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sm font-bold", avatarStyles[color] ?? avatarStyles.blue)}>
             {initials}
           </div>
@@ -414,7 +501,10 @@ const Matriculas = () => {
       <div
         className={cn(
           "flex flex-col gap-6",
-          native && allowEnrollmentMutations && matriculasTab === "lista" && "relative pb-28",
+          native &&
+            allowEnrollmentMutations &&
+            matriculasTab === "lista" &&
+            "relative pb-28",
         )}
       >
         <div className="flex flex-wrap items-end justify-between gap-4">
@@ -442,11 +532,17 @@ const Matriculas = () => {
         </div>
 
         <Tabs value={matriculasTab} onValueChange={(v) => changeMatriculasTab(v as MatriculasTab)} className="w-full">
-          {canManageChargeRules && (
+          {(canManageChargeRules || showChargesTab) && (
             <TabsList className="flex h-auto w-full flex-wrap gap-1">
               <TabsTrigger value="lista">{t("matriculas.tab_list")}</TabsTrigger>
-              <TabsTrigger value="candidaturas">Pré-inscrições</TabsTrigger>
-              <TabsTrigger value="promocao">Promoção em lote</TabsTrigger>
+              {canManageChargeRules && <TabsTrigger value="candidaturas">Pré-inscrições</TabsTrigger>}
+              {canManageChargeRules && <TabsTrigger value="promocao">Promoção em lote</TabsTrigger>}
+              {showChargesTab && (
+                <TabsTrigger value="cobrancas">
+                  <Wallet className="mr-2 h-4 w-4" />
+                  {t("matriculas.tab_payments")}
+                </TabsTrigger>
+              )}
             </TabsList>
           )}
 
@@ -570,10 +666,57 @@ const Matriculas = () => {
               )}
 
               <div className="rounded-2xl bg-card shadow-card">
-                <div className="flex items-center justify-between border-b border-border p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-5">
                   <h2 className="text-lg font-bold text-foreground">
                     {isParent ? t("matriculas.list_parent_history") : t("matriculas.list_staff")}
                   </h2>
+                  {showEnrollmentRowActions && selectedIds.size > 0 ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm text-muted-foreground">
+                        {t("matriculas.selected_count", { count: selectedIds.size })}
+                      </span>
+                      {selectedIds.size < filtered.length ? (
+                        <Button type="button" variant="ghost" size="sm" onClick={selectAllFiltered}>
+                          {t("matriculas.select_all", { count: filtered.length })}
+                        </Button>
+                      ) : null}
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="gap-1"
+                        disabled={bulkBusy}
+                        onClick={() => void applyBulkStatus("ACTIVE")}
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        {t("matriculas.bulk_confirm")}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="gap-1"
+                        disabled={bulkBusy}
+                        onClick={() => void applyBulkStatus("PENDING")}
+                      >
+                        <Clock className="h-4 w-4" />
+                        {t("matriculas.bulk_pending")}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="gap-1"
+                        disabled={bulkBusy}
+                        onClick={() => void applyBulkStatus("CANCELLED")}
+                      >
+                        <XCircle className="h-4 w-4" />
+                        {t("matriculas.bulk_cancel")}
+                      </Button>
+                      <Button type="button" variant="ghost" size="sm" disabled={bulkBusy} onClick={clearSelection}>
+                        {t("matriculas.clear_selection")}
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
 
                 {native ? (
@@ -593,7 +736,19 @@ const Matriculas = () => {
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="bg-pastel-blue/40 text-left text-xs uppercase tracking-wider text-pastel-blue-foreground">
-                          <th className="py-4 pl-5 pr-4 font-semibold">{tCommon("nav.students")}</th>
+                          {showEnrollmentRowActions ? (
+                            <th className="w-10 py-4 pl-5 pr-2">
+                              <Checkbox
+                                checked={allPageSelected ? true : somePageSelected ? "indeterminate" : false}
+                                onCheckedChange={(v) => toggleSelectPage(v === true)}
+                                aria-label={t("matriculas.select_all", { count: pageIds.length })}
+                                disabled={loading || pageIds.length === 0}
+                              />
+                            </th>
+                          ) : null}
+                          <th className={cn("py-4 pr-4 font-semibold", !showEnrollmentRowActions && "pl-5")}>
+                            {tCommon("nav.students")}
+                          </th>
                           <th className="py-4 pr-4 font-semibold">{t("matriculas.col_class")}</th>
                           <th className="py-4 pr-4 font-semibold">{t("matriculas.col_year")}</th>
                           <th className="py-4 pr-4 font-semibold">{t("matriculas.col_date")}</th>
@@ -625,12 +780,25 @@ const Matriculas = () => {
                             const initials = initialsOf(name) || "??";
                             const color = (e.students?.avatar_color as string) || "blue";
                             const st = e.status ?? "ACTIVE";
+                            const selected = selectedIds.has(e.id);
                             return (
                               <tr
                                 key={e.id}
-                                className="border-b border-border last:border-0 transition-colors hover:bg-muted/40"
+                                className={cn(
+                                  "border-b border-border last:border-0 transition-colors hover:bg-muted/40",
+                                  selected && "bg-primary/5",
+                                )}
                               >
-                                <td className="py-4 pl-5 pr-4">
+                                {showEnrollmentRowActions ? (
+                                  <td className="py-4 pl-5 pr-2">
+                                    <Checkbox
+                                      checked={selected}
+                                      onCheckedChange={(v) => toggleSelected(e.id, v === true)}
+                                      aria-label={t("matriculas.aria_select_row", { name })}
+                                    />
+                                  </td>
+                                ) : null}
+                                <td className={cn("py-4 pr-4", !showEnrollmentRowActions && "pl-5")}>
                                   <div className="flex items-center gap-3">
                                     <div
                                       className={cn(
@@ -733,6 +901,17 @@ const Matriculas = () => {
               </TabsContent>
             </>
           )}
+
+          {showChargesTab && (
+            <TabsContent value="cobrancas" className="mt-4 border-0 bg-transparent p-0 shadow-none">
+              <p className="mb-4 text-sm text-muted-foreground">{t("matriculas.charges_tab_hint")}</p>
+              <PagamentosFinanceHub
+                financePage="enrollmentCharges"
+                hidePageChrome
+                reloadToken={chargesReloadToken}
+              />
+            </TabsContent>
+          )}
         </Tabs>
 
         {native && allowEnrollmentMutations && matriculasTab === "lista" && (
@@ -760,8 +939,11 @@ const Matriculas = () => {
         classrooms={classrooms}
         years={years}
         enrollment={editing}
-        onSaved={() => void load()}
-        onViewCharges={() => navigate("/financeiro/cobrancas?origem=matriculas")}
+        onSaved={() => {
+          void load();
+          setChargesReloadToken((n) => n + 1);
+        }}
+        onViewCharges={goToCharges}
         schoolId={schoolId}
       />
 

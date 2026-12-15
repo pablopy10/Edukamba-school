@@ -5,6 +5,7 @@ import {
   LayoutGrid,
   List,
   Loader2,
+  Merge,
   MessageCircle,
   Plus,
   UserPlus,
@@ -23,6 +24,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 
 type LeadStatus = "novo" | "contactado" | "visita_agendada" | "pre_matricula" | "matriculado" | "perdido";
 
@@ -53,6 +55,19 @@ const STAGES: { key: LeadStatus; label: string }[] = [
   { key: "perdido", label: "Perdido" },
 ];
 
+const STATUS_RANK: Record<LeadStatus, number> = {
+  perdido: 0,
+  novo: 1,
+  contactado: 2,
+  visita_agendada: 3,
+  pre_matricula: 4,
+  matriculado: 5,
+};
+
+function normalizePhone(phone: string) {
+  return phone.replace(/[^\d+]/g, "").replace(/^\+/, "");
+}
+
 export default function LeadsCrm() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -62,6 +77,10 @@ export default function LeadsCrm() {
   const [view, setView] = useState<"kanban" | "list">("kanban");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [newOpen, setNewOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [keepId, setKeepId] = useState<string | null>(null);
+  const [merging, setMerging] = useState(false);
   const [draft, setDraft] = useState({
     parent_name: "",
     parent_phone: "",
@@ -115,6 +134,64 @@ export default function LeadsCrm() {
     });
     return map;
   }, [leads]);
+
+  const duplicatePhoneKeys = useMemo(() => {
+    const counts = new Map<string, number>();
+    leads.forEach((l) => {
+      const key = normalizePhone(l.parent_phone);
+      if (key.length < 8) return;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    });
+    return new Set([...counts.entries()].filter(([, n]) => n > 1).map(([k]) => k));
+  }, [leads]);
+
+  const selectedLeads = useMemo(
+    () => leads.filter((l) => selectedIds.has(l.id)),
+    [leads, selectedIds],
+  );
+
+  const toggleSelected = (id: string, checked?: boolean) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      const on = checked ?? !next.has(id);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+
+  const openMergeDialog = () => {
+    if (selectedLeads.length < 2) {
+      toast.error("Seleccione pelo menos 2 leads para mesclar.");
+      return;
+    }
+    const preferred = [...selectedLeads].sort(
+      (a, b) => (STATUS_RANK[b.status] ?? 0) - (STATUS_RANK[a.status] ?? 0) || a.created_at.localeCompare(b.created_at),
+    )[0];
+    setKeepId(preferred?.id ?? selectedLeads[0].id);
+    setMergeOpen(true);
+  };
+
+  const confirmMerge = async () => {
+    if (!keepId || selectedLeads.length < 2) return;
+    const mergeIds = selectedLeads.map((l) => l.id).filter((id) => id !== keepId);
+    if (mergeIds.length === 0) {
+      toast.error("Escolha um lead principal e pelo menos um a fundir.");
+      return;
+    }
+    setMerging(true);
+    const { error } = await supabase.rpc("merge_school_leads", {
+      p_keep_id: keepId,
+      p_merge_ids: mergeIds,
+    });
+    setMerging(false);
+    if (error) return toast.error(error.message);
+    setMergeOpen(false);
+    setSelectedIds(new Set());
+    setKeepId(null);
+    toast.success("Leads mesclados.");
+    void load();
+  };
 
   const setStatus = async (id: string, status: LeadStatus) => {
     setBusyId(id);
@@ -200,7 +277,7 @@ export default function LeadsCrm() {
         <div>
           <h1 className="text-2xl font-bold">Leads & Funil de Matrículas</h1>
           <p className="text-sm text-muted-foreground">
-            Captação do website e acompanhamento até à matrícula.
+            Captação do website e acompanhamento até à matrícula. Seleccione leads duplicados para mesclar.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -220,6 +297,22 @@ export default function LeadsCrm() {
               <List className="h-4 w-4" />
             </button>
           </div>
+          {selectedIds.size > 0 && (
+            <Button
+              variant="outline"
+              className="rounded-full"
+              disabled={selectedIds.size < 2}
+              onClick={openMergeDialog}
+            >
+              <Merge className="mr-2 h-4 w-4" />
+              Mesclar ({selectedIds.size})
+            </Button>
+          )}
+          {selectedIds.size > 0 && (
+            <Button variant="ghost" className="rounded-full" onClick={() => setSelectedIds(new Set())}>
+              Limpar selecção
+            </Button>
+          )}
           <Button onClick={() => setNewOpen(true)} className="rounded-full">
             <Plus className="mr-2 h-4 w-4" /> Lead manual
           </Button>
@@ -248,6 +341,9 @@ export default function LeadsCrm() {
                     key={lead.id}
                     lead={lead}
                     busy={busyId === lead.id}
+                    selected={selectedIds.has(lead.id)}
+                    duplicate={duplicatePhoneKeys.has(normalizePhone(lead.parent_phone))}
+                    onToggleSelect={(on) => toggleSelected(lead.id, on)}
                     onWhatsApp={() => openWhatsApp(lead)}
                     onConvert={() => convertToEnrollment(lead)}
                     onStatus={(s) => void setStatus(lead.id, s)}
@@ -262,6 +358,7 @@ export default function LeadsCrm() {
           <table className="min-w-full text-sm">
             <thead className="bg-muted/50 text-left">
               <tr>
+                <th className="w-10 px-3 py-2" />
                 <th className="px-3 py-2">Encarregado</th>
                 <th className="px-3 py-2">Telefone</th>
                 <th className="px-3 py-2">Classe</th>
@@ -271,44 +368,68 @@ export default function LeadsCrm() {
               </tr>
             </thead>
             <tbody>
-              {leads.map((lead) => (
-                <tr key={lead.id} className="border-t border-border">
-                  <td className="px-3 py-2 font-medium">{lead.parent_name}</td>
-                  <td className="px-3 py-2">{lead.parent_phone}</td>
-                  <td className="px-3 py-2">{lead.desired_grade || "—"}</td>
-                  <td className="px-3 py-2">
-                    <select
-                      className="rounded-lg border border-border bg-background px-2 py-1"
-                      value={lead.status}
-                      onChange={(e) => void setStatus(lead.id, e.target.value as LeadStatus)}
-                    >
-                      {STAGES.map((s) => (
-                        <option key={s.key} value={s.key}>
-                          {s.label}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="px-3 py-2 text-muted-foreground">{lead.source}</td>
-                  <td className="px-3 py-2">
-                    <div className="flex gap-1">
-                      <button type="button" className="rounded-full border px-2 py-1" onClick={() => openWhatsApp(lead)}>
-                        <MessageCircle className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        className="rounded-full border px-2 py-1"
-                        onClick={() => convertToEnrollment(lead)}
+              {leads.map((lead) => {
+                const isDup = duplicatePhoneKeys.has(normalizePhone(lead.parent_phone));
+                return (
+                  <tr
+                    key={lead.id}
+                    className={cn(
+                      "border-t border-border",
+                      selectedIds.has(lead.id) && "bg-primary/5",
+                      isDup && "bg-amber-500/5",
+                    )}
+                  >
+                    <td className="px-3 py-2">
+                      <Checkbox
+                        checked={selectedIds.has(lead.id)}
+                        onCheckedChange={(v) => toggleSelected(lead.id, v === true)}
+                        aria-label={`Seleccionar ${lead.parent_name}`}
+                      />
+                    </td>
+                    <td className="px-3 py-2 font-medium">
+                      {lead.parent_name}
+                      {isDup && (
+                        <span className="ml-2 text-[10px] font-normal uppercase tracking-wide text-amber-700">
+                          duplicado?
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2">{lead.parent_phone}</td>
+                    <td className="px-3 py-2">{lead.desired_grade || "—"}</td>
+                    <td className="px-3 py-2">
+                      <select
+                        className="rounded-lg border border-border bg-background px-2 py-1"
+                        value={lead.status}
+                        onChange={(e) => void setStatus(lead.id, e.target.value as LeadStatus)}
                       >
-                        <GraduationCap className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                        {STAGES.map((s) => (
+                          <option key={s.key} value={s.key}>
+                            {s.label}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="px-3 py-2 text-muted-foreground">{lead.source}</td>
+                    <td className="px-3 py-2">
+                      <div className="flex gap-1">
+                        <button type="button" className="rounded-full border px-2 py-1" onClick={() => openWhatsApp(lead)}>
+                          <MessageCircle className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          className="rounded-full border px-2 py-1"
+                          onClick={() => convertToEnrollment(lead)}
+                        >
+                          <GraduationCap className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
               {leads.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-3 py-8 text-center text-muted-foreground">
+                  <td colSpan={7} className="px-3 py-8 text-center text-muted-foreground">
                     Sem leads ainda. Publique o website ou adicione um lead manual.
                   </td>
                 </tr>
@@ -381,6 +502,58 @@ export default function LeadsCrm() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <Dialog open={mergeOpen} onOpenChange={setMergeOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Mesclar leads</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Escolha o lead que fica. Os outros são fundidos nele (dados em falta, notas e candidaturas) e depois
+            removidos.
+          </p>
+          <div className="max-h-72 space-y-2 overflow-y-auto">
+            {selectedLeads.map((lead) => (
+              <label
+                key={lead.id}
+                className={cn(
+                  "flex cursor-pointer gap-3 rounded-xl border border-border p-3",
+                  keepId === lead.id && "border-primary bg-primary/5",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="keep-lead"
+                  className="mt-1"
+                  checked={keepId === lead.id}
+                  onChange={() => setKeepId(lead.id)}
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold">{lead.parent_name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {lead.parent_phone}
+                    {lead.student_name ? ` · ${lead.student_name}` : ""}
+                    {lead.desired_grade ? ` · ${lead.desired_grade}` : ""}
+                  </p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {STAGES.find((s) => s.key === lead.status)?.label ?? lead.status} · {lead.source} ·{" "}
+                    {new Date(lead.created_at).toLocaleDateString("pt-PT")}
+                  </p>
+                </div>
+              </label>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setMergeOpen(false)} disabled={merging}>
+              Cancelar
+            </Button>
+            <Button onClick={() => void confirmMerge()} disabled={merging || !keepId}>
+              {merging ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Merge className="mr-2 h-4 w-4" />}
+              Confirmar mesclagem
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -388,12 +561,18 @@ export default function LeadsCrm() {
 function LeadCard({
   lead,
   busy,
+  selected,
+  duplicate,
+  onToggleSelect,
   onWhatsApp,
   onConvert,
   onStatus,
 }: {
   lead: LeadRow;
   busy: boolean;
+  selected: boolean;
+  duplicate: boolean;
+  onToggleSelect: (on: boolean) => void;
   onWhatsApp: () => void;
   onConvert: () => void;
   onStatus: (s: LeadStatus) => void;
@@ -402,15 +581,32 @@ function LeadCard({
     <article
       draggable
       onDragStart={(e) => e.dataTransfer.setData("text/lead-id", lead.id)}
-      className="cursor-grab rounded-xl border border-border bg-card p-3 shadow-sm active:cursor-grabbing"
+      className={cn(
+        "cursor-grab rounded-xl border border-border bg-card p-3 shadow-sm active:cursor-grabbing",
+        selected && "border-primary ring-1 ring-primary/30",
+        duplicate && !selected && "border-amber-500/40",
+      )}
     >
       <div className="flex items-start justify-between gap-2">
-        <div>
-          <p className="text-sm font-semibold">{lead.parent_name}</p>
-          <p className="text-xs text-muted-foreground">{lead.parent_phone}</p>
+        <div className="flex min-w-0 items-start gap-2">
+          <Checkbox
+            checked={selected}
+            onCheckedChange={(v) => onToggleSelect(v === true)}
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            aria-label={`Seleccionar ${lead.parent_name}`}
+            className="mt-0.5"
+          />
+          <div className="min-w-0">
+            <p className="text-sm font-semibold">{lead.parent_name}</p>
+            <p className="text-xs text-muted-foreground">{lead.parent_phone}</p>
+          </div>
         </div>
         {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
       </div>
+      {duplicate && (
+        <p className="mt-1 text-[10px] font-medium uppercase tracking-wide text-amber-700">Possível duplicado</p>
+      )}
       {(lead.student_name || lead.desired_grade) && (
         <p className="mt-2 text-xs">
           {lead.student_name}

@@ -25,6 +25,9 @@ import {
 import { queryClient } from "@/lib/queryClient";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { intlLocaleTagFromLng } from "@/lib/intlLocale";
+import {
+  fetchClassroomRosterByEnrollments as fetchYearClassroomRoster,
+} from "@/lib/classroomRoster";
 
 type ClassroomOpt = { id: string; name: string };
 
@@ -205,14 +208,19 @@ const Alunos = () => {
       }
       studentsQuery = studentsQuery.in("id", childIds);
     } else if (enrollmentScope === "year" && selectedYearId) {
-      const { data: yearEnrollments, error: enrErr } = await supabase
-        .from("enrollments")
-        .select("student_id")
-        .eq("academic_year_id", selectedYearId);
-      if (enrErr) {
+      const [{ data: cDataOnly, error: cErr }, roster] = await Promise.all([
+        classroomsQuery,
+        fetchYearClassroomRoster({
+          academicYearId: selectedYearId,
+          schoolId: schoolId ?? undefined,
+          studentSelect:
+            "id, full_name, email, phone, birth_date, gender, enrollment_number, avatar_color, school_id, user_id",
+        }),
+      ]);
+      if (cErr) {
         toast({
           title: t("alunos.toast_load_error"),
-          description: enrErr.message,
+          description: cErr.message,
           variant: "destructive",
         });
         setStudents([]);
@@ -220,17 +228,23 @@ const Alunos = () => {
         setLoading(false);
         return;
       }
-      const enrolledIds = [
-        ...new Set((yearEnrollments ?? []).map((e) => e.student_id).filter(Boolean)),
-      ] as string[];
-      if (enrolledIds.length === 0) {
-        const { data: cDataOnly } = await classroomsQuery;
-        setStudents([]);
-        setClassrooms(sortByName([...(cDataOnly ?? [])] as ClassroomOpt[]));
-        setLoading(false);
-        return;
-      }
-      studentsQuery = studentsQuery.in("id", enrolledIds);
+      const classroomList = sortByName([...(cDataOnly ?? [])] as ClassroomOpt[]);
+      const classroomMeta = new Map(classroomList.map((c) => [c.id, c]));
+      setStudents(
+        roster.map((r) => ({
+          ...r,
+          classrooms: r.classroom_id
+            ? {
+                id: r.classroom_id,
+                name: classroomMeta.get(r.classroom_id)?.name ?? "",
+                homeroom_teacher: null,
+              }
+            : null,
+        })) as unknown as StudentRow[],
+      );
+      setClassrooms(classroomList);
+      setLoading(false);
+      return;
     }
     const [{ data: sData, error: sErr }, { data: cData }] = await Promise.all([
       studentsQuery,

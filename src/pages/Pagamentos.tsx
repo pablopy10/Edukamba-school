@@ -87,6 +87,7 @@ import {
   formatBillingPeriodRange,
   rulePeriodPayloadFromMonthKeys,
 } from "@/lib/finance/chargeRuleBillingPeriod";
+import { cn } from "@/lib/utils";
 
 type StaffValidatedInsertResult = { error: string | null; paymentId?: string };
 
@@ -483,6 +484,8 @@ export function PagamentosFinanceHub({
   const [loading, setLoading] = useState(true);
 
   const [ruleDialog, setRuleDialog] = useState(false);
+  const [ruleWizardStep, setRuleWizardStep] = useState<1 | 2 | 3>(1);
+  const [showTuitionExceptStudents, setShowTuitionExceptStudents] = useState(false);
   const [editingRule, setEditingRule] = useState<FeeRule | null>(null);
   const [ruleStudentSearch, setRuleStudentSearch] = useState("");
   const [ruleForm, setRuleForm] = useState({
@@ -509,7 +512,6 @@ export function PagamentosFinanceHub({
 
   const [allFees, setAllFees] = useState<FeeListRow[]>([]);
   const [feeFilter, setFeeFilter] = useState<"all" | "paid" | "pending" | "overdue">("all");
-  const [feeYearFilter, setFeeYearFilter] = useState<string>(() => globalAcademicYearId || "all");
   const [feeClassroomFilter, setFeeClassroomFilter] = useState<string>("all");
   const [feeSearch, setFeeSearch] = useState("");
   const [remindingFeeId, setRemindingFeeId] = useState<string | null>(null);
@@ -541,7 +543,6 @@ export function PagamentosFinanceHub({
   const [allActivityFees, setAllActivityFees] = useState<ActivityFeeRow[]>([]);
   const [activityPayments, setActivityPayments] = useState<PaymentListRow[]>([]);
   const [actFilter, setActFilter] = useState<"all" | "paid" | "pending" | "overdue">("all");
-  const [actYearFilter, setActYearFilter] = useState<string>("all");
   const [actActivityFilter, setActActivityFilter] = useState<string>("all");
   const [actSearch, setActSearch] = useState("");
   const [activitiesList, setActivitiesList] = useState<Array<{ id: string; name: string }>>([]);
@@ -551,7 +552,6 @@ export function PagamentosFinanceHub({
   const [allTransportFees, setAllTransportFees] = useState<TransportFeeRow[]>([]);
   const [transportPayments, setTransportPayments] = useState<PaymentListRow[]>([]);
   const [trFilter, setTrFilter] = useState<"all" | "paid" | "pending" | "overdue">("all");
-  const [trYearFilter, setTrYearFilter] = useState<string>("all");
   const [trRouteFilter, setTrRouteFilter] = useState<string>("all");
   const [trSearch, setTrSearch] = useState("");
   const [routesList, setRoutesList] = useState<Array<{ id: string; name: string }>>([]);
@@ -560,7 +560,6 @@ export function PagamentosFinanceHub({
   const [allMealFees, setAllMealFees] = useState<MealFeeRow[]>([]);
   const [mealPayments, setMealPayments] = useState<PaymentListRow[]>([]);
   const [meFilter, setMeFilter] = useState<"all" | "paid" | "pending" | "overdue">("all");
-  const [meYearFilter, setMeYearFilter] = useState<string>("all");
   const [meProgramFilter, setMeProgramFilter] = useState<string>("all");
   const [meSearch, setMeSearch] = useState("");
   const [mealProgramsList, setMealProgramsList] = useState<Array<{ id: string; name: string }>>([]);
@@ -569,7 +568,6 @@ export function PagamentosFinanceHub({
   const [allEventFees, setAllEventFees] = useState<EventFeeRow[]>([]);
   const [eventPayments, setEventPayments] = useState<PaymentListRow[]>([]);
   const [evFilter, setEvFilter] = useState<"all" | "paid" | "pending" | "overdue">("all");
-  const [evYearFilter, setEvYearFilter] = useState<string>("all");
   const [evEventFilter, setEvEventFilter] = useState<string>("all");
   const [evSearch, setEvSearch] = useState("");
   const [eventsList, setEventsList] = useState<Array<{ id: string; title: string }>>([]);
@@ -579,7 +577,6 @@ export function PagamentosFinanceHub({
   const [allEnrollmentFees, setAllEnrollmentFees] = useState<EnrollmentFeeRow[]>([]);
   const [enrollmentPayments, setEnrollmentPayments] = useState<PaymentListRow[]>([]);
   const [enFilter, setEnFilter] = useState<"all" | "paid" | "pending" | "overdue">("all");
-  const [enYearFilter, setEnYearFilter] = useState<string>("all");
   const [enTypeFilter, setEnTypeFilter] = useState<"all" | "NEW" | "RENEWAL">("all");
   const [enSearch, setEnSearch] = useState("");
   const [remindingEnFeeId, setRemindingEnFeeId] = useState<string | null>(null);
@@ -1748,41 +1745,6 @@ export function PagamentosFinanceHub({
     reloadToken,
   ]);
 
-  /** Ano letivo global (header): alinha filtros aos separadores visíveis. */
-  useEffect(() => {
-    if (!globalAcademicYearId) return;
-    setFeeYearFilter(globalAcademicYearId);
-    if (allChargesMode) {
-      setActYearFilter(globalAcademicYearId);
-      setTrYearFilter(globalAcademicYearId);
-      setMeYearFilter(globalAcademicYearId);
-      setEvYearFilter(globalAcademicYearId);
-      setEnYearFilter(globalAcademicYearId);
-      return;
-    }
-    if (tuitionOnly) return;
-    if (activityChargesOnly) {
-      setActYearFilter(globalAcademicYearId);
-      return;
-    }
-    if (transportChargesOnly) {
-      setTrYearFilter(globalAcademicYearId);
-      return;
-    }
-    if (mealChargesOnly) {
-      setMeYearFilter(globalAcademicYearId);
-      return;
-    }
-    if (eventChargesOnly) {
-      setEvYearFilter(globalAcademicYearId);
-      return;
-    }
-    if (enrollmentChargesOnly) {
-      setEnYearFilter(globalAcademicYearId);
-      return;
-    }
-  }, [globalAcademicYearId, allChargesMode, tuitionOnly, activityChargesOnly, transportChargesOnly, mealChargesOnly, eventChargesOnly, enrollmentChargesOnly]);
-
   useEffect(() => {
     if (!tuitionOnly) return;
     const tab = (searchParams.get("tab") || "").toLowerCase();
@@ -1805,6 +1767,8 @@ export function PagamentosFinanceHub({
   // Fee rules
   const openNewRule = () => {
     setEditingRule(null);
+    setRuleWizardStep(1);
+    setShowTuitionExceptStudents(false);
     setRuleStudentSearch("");
     const activeYear = years.find((y) => y.id === activeYearId);
     const defaults = defaultBillingMonthKeys(activeYear);
@@ -1826,16 +1790,18 @@ export function PagamentosFinanceHub({
   };
   const openEditRule = (r: FeeRule) => {
     setEditingRule(r);
+    setRuleWizardStep(1);
     setRuleStudentSearch("");
     const ts = (r.target_scope as FeeTargetScope) || "grade_level";
     const yearForRule = years.find((y) => y.id === (r.academic_year_id ?? activeYearId));
     const periodKeys = billingMonthKeysFromRule(r, yearForRule);
+    const exceptIds = (r.fee_rule_except_students ?? []).map((x) => x.student_id);
     setRuleForm({
       target_scope: ts,
       grade_level: r.grade_level ?? "",
       classroom_ids: (r.fee_rule_classrooms ?? []).map((x) => x.classroom_id),
       student_ids: (r.fee_rule_students ?? []).map((x) => x.student_id),
-      except_student_ids: (r.fee_rule_except_students ?? []).map((x) => x.student_id),
+      except_student_ids: exceptIds,
       monthly_amount: String(r.monthly_amount),
       recurrence: (r.recurrence as FeeRecurrence) || "monthly",
       due_day: String(r.due_day),
@@ -1844,12 +1810,57 @@ export function PagamentosFinanceHub({
       notes: r.notes ?? "",
       generate_all_upfront: !!r.generate_all_upfront,
     });
+    setShowTuitionExceptStudents(exceptIds.length > 0);
     setRuleDialog(true);
   };
+
+  const validateTuitionRuleWizardStep = (step: 1 | 2 | 3): boolean => {
+    if (step === 1) {
+      if (ruleForm.target_scope === "grade_level" && !ruleForm.grade_level.trim()) {
+        toast({ title: tuitionT("toast_pick_grade_level"), variant: "destructive" });
+        return false;
+      }
+      if (ruleForm.target_scope === "classrooms" && ruleForm.classroom_ids.length === 0) {
+        toast({ title: tuitionT("toast_pick_classroom"), variant: "destructive" });
+        return false;
+      }
+      if (ruleForm.target_scope === "students" && ruleForm.student_ids.length === 0) {
+        toast({ title: tuitionT("toast_pick_students"), variant: "destructive" });
+        return false;
+      }
+      return true;
+    }
+    if (step === 2) {
+      if (!ruleForm.billing_period_start || !ruleForm.billing_period_end) {
+        toast({ title: tuitionT("toast_pick_period"), variant: "destructive" });
+        return false;
+      }
+      const amount = Number(ruleForm.monthly_amount);
+      if (!Number.isFinite(amount) || amount < 0) {
+        toast({ title: tuitionT("toast_pick_amount"), variant: "destructive" });
+        return false;
+      }
+      return true;
+    }
+    return true;
+  };
+
+  const goTuitionRuleWizardNext = () => {
+    if (!validateTuitionRuleWizardStep(ruleWizardStep)) return;
+    setRuleWizardStep((s) => (s < 3 ? ((s + 1) as 1 | 2 | 3) : s));
+  };
+
   const saveRule = async () => {
     if (!schoolId) return;
+    if (
+      !validateTuitionRuleWizardStep(1) ||
+      !validateTuitionRuleWizardStep(2) ||
+      !validateTuitionRuleWizardStep(3)
+    ) {
+      return;
+    }
     if (!ruleForm.billing_period_start || !ruleForm.billing_period_end) {
-      toast({ title: "Indica o período de cobrança (início e fim)", variant: "destructive" });
+      toast({ title: tuitionT("toast_pick_period"), variant: "destructive" });
       return;
     }
     const periodPayload = rulePeriodPayloadFromMonthKeys(
@@ -1858,15 +1869,15 @@ export function PagamentosFinanceHub({
       ruleForm.recurrence,
     );
     if (ruleForm.target_scope === "grade_level" && !ruleForm.grade_level.trim()) {
-      toast({ title: "Indica o nível de ensino", variant: "destructive" });
+      toast({ title: tuitionT("toast_pick_grade_level"), variant: "destructive" });
       return;
     }
     if (ruleForm.target_scope === "classrooms" && ruleForm.classroom_ids.length === 0) {
-      toast({ title: "Seleccione pelo menos uma turma", variant: "destructive" });
+      toast({ title: tuitionT("toast_pick_classroom"), variant: "destructive" });
       return;
     }
     if (ruleForm.target_scope === "students" && ruleForm.student_ids.length === 0) {
-      toast({ title: "Seleccione pelo menos um aluno", variant: "destructive" });
+      toast({ title: tuitionT("toast_pick_students"), variant: "destructive" });
       return;
     }
     const payload = {
@@ -2116,7 +2127,7 @@ export function PagamentosFinanceHub({
     const now = Date.now();
     const search = feeSearch.trim().toLowerCase();
     return allFees.filter((f) => {
-      if (feeYearFilter !== "all" && f.academic_year_id !== feeYearFilter) return false;
+      if (globalAcademicYearId && f.academic_year_id !== globalAcademicYearId) return false;
       if (feeClassroomFilter !== "all" && f.student?.classroom_id !== feeClassroomFilter) return false;
       if (feeFilter === "paid" && !f.is_paid) return false;
       if (feeFilter === "pending" && f.is_paid) return false;
@@ -2124,11 +2135,11 @@ export function PagamentosFinanceHub({
       if (search && !(f.student?.full_name ?? "").toLowerCase().includes(search)) return false;
       return true;
     });
-  }, [allFees, feeFilter, feeYearFilter, feeClassroomFilter, feeSearch]);
+  }, [allFees, feeFilter, globalAcademicYearId, feeClassroomFilter, feeSearch]);
 
   const feesPage = useClientPagination(
     filteredFees,
-    `fees|${feeFilter}|${feeYearFilter}|${feeClassroomFilter}|${feeSearch}`,
+    `fees|${feeFilter}|${globalAcademicYearId ?? ""}|${feeClassroomFilter}|${feeSearch}`,
   );
 
   const feeStats = useMemo(() => {
@@ -3011,7 +3022,7 @@ export function PagamentosFinanceHub({
     const now = Date.now();
     const search = actSearch.trim().toLowerCase();
     return allActivityFees.filter((f) => {
-      if (actYearFilter !== "all" && f.academic_year_id !== actYearFilter) return false;
+      if (globalAcademicYearId && f.academic_year_id !== globalAcademicYearId) return false;
       if (actActivityFilter !== "all" && f.activity_id !== actActivityFilter) return false;
       if (actFilter === "paid" && !f.is_paid) return false;
       if (actFilter === "pending" && f.is_paid) return false;
@@ -3019,11 +3030,11 @@ export function PagamentosFinanceHub({
       if (search && !(f.student?.full_name ?? "").toLowerCase().includes(search) && !(f.activity?.name ?? "").toLowerCase().includes(search)) return false;
       return true;
     });
-  }, [allActivityFees, actFilter, actYearFilter, actActivityFilter, actSearch]);
+  }, [allActivityFees, actFilter, globalAcademicYearId, actActivityFilter, actSearch]);
 
   const actPage = useClientPagination(
     filteredActivityFees,
-    `act|${actFilter}|${actYearFilter}|${actActivityFilter}|${actSearch}`,
+    `act|${actFilter}|${globalAcademicYearId ?? ""}|${actActivityFilter}|${actSearch}`,
   );
 
   const activityFeeStats = useMemo(() => {
@@ -3165,7 +3176,7 @@ export function PagamentosFinanceHub({
     const now = Date.now();
     const search = trSearch.trim().toLowerCase();
     return allTransportFees.filter((f) => {
-      if (trYearFilter !== "all" && f.academic_year_id !== trYearFilter) return false;
+      if (globalAcademicYearId && f.academic_year_id !== globalAcademicYearId) return false;
       if (trRouteFilter !== "all" && f.route_id !== trRouteFilter) return false;
       if (trFilter === "paid" && !f.is_paid) return false;
       if (trFilter === "pending" && f.is_paid) return false;
@@ -3173,11 +3184,11 @@ export function PagamentosFinanceHub({
       if (search && !(f.student?.full_name ?? "").toLowerCase().includes(search) && !(f.route?.name ?? "").toLowerCase().includes(search)) return false;
       return true;
     });
-  }, [allTransportFees, trFilter, trYearFilter, trRouteFilter, trSearch]);
+  }, [allTransportFees, trFilter, globalAcademicYearId, trRouteFilter, trSearch]);
 
   const trPage = useClientPagination(
     filteredTransportFees,
-    `tr|${trFilter}|${trYearFilter}|${trRouteFilter}|${trSearch}`,
+    `tr|${trFilter}|${globalAcademicYearId ?? ""}|${trRouteFilter}|${trSearch}`,
   );
 
   const transportFeeStats = useMemo(() => {
@@ -3319,7 +3330,7 @@ export function PagamentosFinanceHub({
     const now = Date.now();
     const search = meSearch.trim().toLowerCase();
     return allMealFees.filter((f) => {
-      if (meYearFilter !== "all" && f.academic_year_id !== meYearFilter) return false;
+      if (globalAcademicYearId && f.academic_year_id !== globalAcademicYearId) return false;
       if (meProgramFilter !== "all" && f.meal_program_id !== meProgramFilter) return false;
       if (meFilter === "paid" && !f.is_paid) return false;
       if (meFilter === "pending" && f.is_paid) return false;
@@ -3332,11 +3343,11 @@ export function PagamentosFinanceHub({
         return false;
       return true;
     });
-  }, [allMealFees, meFilter, meYearFilter, meProgramFilter, meSearch]);
+  }, [allMealFees, meFilter, globalAcademicYearId, meProgramFilter, meSearch]);
 
   const mealPage = useClientPagination(
     filteredMealFees,
-    `meal|${meFilter}|${meYearFilter}|${meProgramFilter}|${meSearch}`,
+    `meal|${meFilter}|${globalAcademicYearId ?? ""}|${meProgramFilter}|${meSearch}`,
   );
 
   const mealFeeStats = useMemo(() => {
@@ -3478,7 +3489,7 @@ export function PagamentosFinanceHub({
     const now = Date.now();
     const search = evSearch.trim().toLowerCase();
     return allEventFees.filter((f) => {
-      if (evYearFilter !== "all" && f.academic_year_id !== evYearFilter) return false;
+      if (globalAcademicYearId && f.academic_year_id !== globalAcademicYearId) return false;
       if (evEventFilter !== "all" && f.event_id !== evEventFilter) return false;
       if (evFilter === "paid" && !f.is_paid) return false;
       if (evFilter === "pending" && f.is_paid) return false;
@@ -3491,11 +3502,11 @@ export function PagamentosFinanceHub({
         return false;
       return true;
     });
-  }, [allEventFees, evFilter, evYearFilter, evEventFilter, evSearch]);
+  }, [allEventFees, evFilter, globalAcademicYearId, evEventFilter, evSearch]);
 
   const evPage = useClientPagination(
     filteredEventFees,
-    `ev|${evFilter}|${evYearFilter}|${evEventFilter}|${evSearch}`,
+    `ev|${evFilter}|${globalAcademicYearId ?? ""}|${evEventFilter}|${evSearch}`,
   );
 
   const eventFeeStats = useMemo(() => {
@@ -3637,7 +3648,7 @@ export function PagamentosFinanceHub({
     const now = Date.now();
     const search = enSearch.trim().toLowerCase();
     return allEnrollmentFees.filter((f) => {
-      if (enYearFilter !== "all" && f.academic_year_id !== enYearFilter) return false;
+      if (globalAcademicYearId && f.academic_year_id !== globalAcademicYearId) return false;
       if (enTypeFilter !== "all" && f.fee_type !== enTypeFilter) return false;
       if (enFilter === "paid" && !f.is_paid) return false;
       if (enFilter === "pending" && f.is_paid) return false;
@@ -3645,11 +3656,11 @@ export function PagamentosFinanceHub({
       if (search && !(f.student?.full_name ?? "").toLowerCase().includes(search)) return false;
       return true;
     });
-  }, [allEnrollmentFees, enFilter, enYearFilter, enTypeFilter, enSearch]);
+  }, [allEnrollmentFees, enFilter, globalAcademicYearId, enTypeFilter, enSearch]);
 
   const enPage = useClientPagination(
     filteredEnrollmentFees,
-    `en|${enFilter}|${enYearFilter}|${enTypeFilter}|${enSearch}`,
+    `en|${enFilter}|${globalAcademicYearId ?? ""}|${enTypeFilter}|${enSearch}`,
   );
 
   const rulesPage = useClientPagination(rules, "rules");
@@ -4596,13 +4607,6 @@ export function PagamentosFinanceHub({
                       <SelectItem value="paid">{tuitionT("filter_paid")}</SelectItem>
                     </SelectContent>
                   </Select>
-                  <Select value={feeYearFilter} onValueChange={setFeeYearFilter}>
-                    <SelectTrigger className="md:w-52"><SelectValue placeholder={tuitionT("school_year_placeholder")} /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">{tuitionT("all_years")}</SelectItem>
-                      {years.map((y) => <SelectItem key={y.id} value={y.id}>{y.label}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
                   <Select value={feeClassroomFilter} onValueChange={setFeeClassroomFilter} disabled={isParent}>
                     <SelectTrigger className="md:w-52"><SelectValue placeholder={tuitionT("class_placeholder")} /></SelectTrigger>
                     <SelectContent>
@@ -5057,13 +5061,6 @@ export function PagamentosFinanceHub({
                       <SelectItem value="paid">{tuitionT("filter_paid")}</SelectItem>
                     </SelectContent>
                   </Select>
-                  <Select value={actYearFilter} onValueChange={setActYearFilter}>
-                    <SelectTrigger className="md:w-52"><SelectValue placeholder={tuitionT("school_year_placeholder")} /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">{tuitionT("all_years")}</SelectItem>
-                      {years.map((y) => <SelectItem key={y.id} value={y.id}>{y.label}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
                   <Select value={actActivityFilter} onValueChange={setActActivityFilter}>
                     <SelectTrigger className="md:w-52"><SelectValue placeholder={embeddedT("activity_filter_label")} /></SelectTrigger>
                     <SelectContent>
@@ -5488,13 +5485,6 @@ export function PagamentosFinanceHub({
                       <SelectItem value="pending">{tuitionT("filter_unpaid")}</SelectItem>
                       <SelectItem value="overdue">{tuitionT("filter_overdue")}</SelectItem>
                       <SelectItem value="paid">{tuitionT("filter_paid")}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <Select value={trYearFilter} onValueChange={setTrYearFilter}>
-                    <SelectTrigger className="md:w-52"><SelectValue placeholder={tuitionT("school_year_placeholder")} /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">{tuitionT("all_years")}</SelectItem>
-                      {years.map((y) => <SelectItem key={y.id} value={y.id}>{y.label}</SelectItem>)}
                     </SelectContent>
                   </Select>
                   <Select value={trRouteFilter} onValueChange={setTrRouteFilter}>
@@ -5923,13 +5913,6 @@ export function PagamentosFinanceHub({
                       <SelectItem value="paid">{tuitionT("filter_paid")}</SelectItem>
                     </SelectContent>
                   </Select>
-                  <Select value={meYearFilter} onValueChange={setMeYearFilter}>
-                    <SelectTrigger className="md:w-52"><SelectValue placeholder={tuitionT("school_year_placeholder")} /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">{tuitionT("all_years")}</SelectItem>
-                      {years.map((y) => <SelectItem key={y.id} value={y.id}>{y.label}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
                   <Select value={meProgramFilter} onValueChange={setMeProgramFilter}>
                     <SelectTrigger className="md:w-52"><SelectValue placeholder={embeddedT("meal_filter_label")} /></SelectTrigger>
                     <SelectContent>
@@ -6354,13 +6337,6 @@ export function PagamentosFinanceHub({
                       <SelectItem value="pending">{tuitionT("filter_unpaid")}</SelectItem>
                       <SelectItem value="overdue">{tuitionT("filter_overdue")}</SelectItem>
                       <SelectItem value="paid">{tuitionT("filter_paid")}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <Select value={evYearFilter} onValueChange={setEvYearFilter}>
-                    <SelectTrigger className="md:w-52"><SelectValue placeholder={tuitionT("school_year_placeholder")} /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">{tuitionT("all_years")}</SelectItem>
-                      {years.map((y) => <SelectItem key={y.id} value={y.id}>{y.label}</SelectItem>)}
                     </SelectContent>
                   </Select>
                   <Select value={evEventFilter} onValueChange={setEvEventFilter}>
@@ -6789,13 +6765,6 @@ export function PagamentosFinanceHub({
                       <SelectItem value="paid">{tuitionT("filter_paid")}</SelectItem>
                     </SelectContent>
                   </Select>
-                  <Select value={enYearFilter} onValueChange={setEnYearFilter}>
-                    <SelectTrigger className="md:w-52"><SelectValue placeholder={tuitionT("school_year_placeholder")} /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">{tuitionT("all_years")}</SelectItem>
-                      {years.map((y) => <SelectItem key={y.id} value={y.id}>{y.label}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
                   <Select value={enTypeFilter} onValueChange={(v) => setEnTypeFilter(v as typeof enTypeFilter)}>
                     <SelectTrigger className="md:w-44"><SelectValue placeholder="Tipo" /></SelectTrigger>
                     <SelectContent>
@@ -7145,221 +7114,322 @@ export function PagamentosFinanceHub({
       {showTuitionRules && (
       <>
       {/* RULE DIALOG */}
-      <Dialog open={ruleDialog} onOpenChange={setRuleDialog}>
+      <Dialog
+        open={ruleDialog}
+        onOpenChange={(open) => {
+          setRuleDialog(open);
+          if (!open) {
+            setRuleWizardStep(1);
+            setShowTuitionExceptStudents(false);
+          }
+        }}
+      >
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editingRule ? tuitionT("rule_dialog_edit_title") : tuitionT("rule_dialog_new_title")}</DialogTitle>
-            <DialogDescription>
-              Defina quem é cobrado, excepções, valor e calendário. O Excepto é opcional.
-            </DialogDescription>
+            <DialogDescription>{tuitionT("rule_dialog_desc")}</DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4">
-            <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-3">
-              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">1. Quem cobrar</Label>
-              <Select
-                value={ruleForm.target_scope}
-                onValueChange={(v) =>
-                  setRuleForm((f) => ({ ...f, target_scope: v as FeeTargetScope }))
-                }
-              >
-                <SelectTrigger className="bg-card"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="grade_level">{tuitionT("target_grade_level")}</SelectItem>
-                  <SelectItem value="classrooms">{tuitionT("target_classrooms")}</SelectItem>
-                  <SelectItem value="students">{tuitionT("target_students")}</SelectItem>
-                </SelectContent>
-              </Select>
 
-              {ruleForm.target_scope === "grade_level" && (
-                <div className="grid gap-2">
-                  <Label>{tuitionT("grade_level_label")}</Label>
-                  <Select
-                    value={ruleForm.grade_level}
-                    onValueChange={(v) => setRuleForm((f) => ({ ...f, grade_level: v }))}
+          <div className="flex gap-2">
+            {([1, 2, 3] as const).map((step) => (
+              <button
+                key={step}
+                type="button"
+                onClick={() => {
+                  if (step < ruleWizardStep) setRuleWizardStep(step);
+                  else if (step > ruleWizardStep) {
+                    for (let s = ruleWizardStep; s < step; s++) {
+                      if (!validateTuitionRuleWizardStep(s as 1 | 2 | 3)) return;
+                    }
+                    setRuleWizardStep(step);
+                  }
+                }}
+                className={cn(
+                  "flex-1 rounded-xl border px-2 py-2 text-center transition-colors",
+                  ruleWizardStep === step
+                    ? "border-primary bg-primary/10 text-foreground"
+                    : step < ruleWizardStep
+                      ? "border-border bg-muted/40 text-foreground"
+                      : "border-border text-muted-foreground",
+                )}
+              >
+                <span className="block text-[10px] font-semibold uppercase tracking-wide">
+                  {step}. {tuitionT(`wizard_step_${step}`)}
+                </span>
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">{tuitionT(`wizard_step_${ruleWizardStep}_hint`)}</p>
+
+          <div className="grid gap-4 py-1">
+            {ruleWizardStep === 1 ? (
+              <>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {(
+                    [
+                      ["grade_level", "target_grade_level", "target_hint_grade"],
+                      ["classrooms", "target_classrooms", "target_hint_classrooms"],
+                      ["students", "target_students", "target_hint_students"],
+                    ] as const
+                  ).map(([value, titleKey, hintKey]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setRuleForm((f) => ({ ...f, target_scope: value }))}
+                      className={cn(
+                        "rounded-xl border px-3 py-3 text-left transition-colors",
+                        ruleForm.target_scope === value
+                          ? "border-primary bg-primary/10 shadow-sm"
+                          : "border-border bg-card hover:bg-muted/50",
+                      )}
+                    >
+                      <span className="block text-sm font-semibold">{tuitionT(titleKey)}</span>
+                      <span className="mt-1 block text-[11px] leading-snug text-muted-foreground">
+                        {tuitionT(hintKey)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                {ruleForm.target_scope === "grade_level" && (
+                  <div className="grid gap-2">
+                    <Label>{tuitionT("grade_level_label")}</Label>
+                    <Select
+                      value={ruleForm.grade_level}
+                      onValueChange={(v) => setRuleForm((f) => ({ ...f, grade_level: v }))}
+                    >
+                      <SelectTrigger className="bg-card">
+                        <SelectValue placeholder={tuitionT("select_level_placeholder")} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {GRADE_LEVELS.map((g) => (
+                          <SelectItem key={g} value={g}>
+                            {g}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+
+                {ruleForm.target_scope === "classrooms" && (
+                  <div className="grid gap-2">
+                    <Label>{activeYearId ? tuitionT("classrooms_active_year") : tuitionT("target_classrooms")}</Label>
+                    <ScrollArea className="h-44 rounded-md border border-border bg-card px-2 py-2">
+                      {classroomsForRulePicker.length === 0 ? (
+                        <p className="py-2 text-xs text-muted-foreground">{tuitionT("no_classes_for_year")}</p>
+                      ) : (
+                        <div className="space-y-2 pr-2">
+                          {classroomsForRulePicker.map((c) => (
+                            <label key={c.id} className="flex cursor-pointer items-center gap-2 text-sm">
+                              <Checkbox
+                                checked={ruleForm.classroom_ids.includes(c.id)}
+                                onCheckedChange={(checked) => {
+                                  const on = checked === true;
+                                  setRuleForm((f) => ({
+                                    ...f,
+                                    classroom_ids: on
+                                      ? [...f.classroom_ids, c.id]
+                                      : f.classroom_ids.filter((id) => id !== c.id),
+                                  }));
+                                }}
+                              />
+                              <span>{c.name}</span>
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                    </ScrollArea>
+                    <p className="text-xs text-muted-foreground">
+                      {tuitionT("classes_selected_suffix", { count: ruleForm.classroom_ids.length })}
+                    </p>
+                  </div>
+                )}
+
+                {ruleForm.target_scope === "students" && (
+                  <div className="grid gap-2">
+                    <Label>{tuitionT("students_label")}</Label>
+                    <Input
+                      type="search"
+                      placeholder={tuitionT("search_student_placeholder")}
+                      value={ruleStudentSearch}
+                      onChange={(e) => setRuleStudentSearch(e.target.value)}
+                      className="h-8 bg-card text-xs"
+                    />
+                    <ScrollArea className="h-44 rounded-md border border-border bg-card px-2 py-2">
+                      <div className="space-y-2 pr-2">
+                        {students
+                          .filter((s) => {
+                            const q = ruleStudentSearch.trim().toLowerCase();
+                            return !q || s.full_name.toLowerCase().includes(q);
+                          })
+                          .map((s) => (
+                            <label key={s.id} className="flex cursor-pointer items-center gap-2 text-sm">
+                              <Checkbox
+                                checked={ruleForm.student_ids.includes(s.id)}
+                                onCheckedChange={(checked) => {
+                                  const on = checked === true;
+                                  setRuleForm((f) => ({
+                                    ...f,
+                                    student_ids: on
+                                      ? [...f.student_ids, s.id]
+                                      : f.student_ids.filter((id) => id !== s.id),
+                                    except_student_ids: on
+                                      ? f.except_student_ids.filter((id) => id !== s.id)
+                                      : f.except_student_ids,
+                                  }));
+                                }}
+                              />
+                              <span>{s.full_name}</span>
+                            </label>
+                          ))}
+                        {students.filter((s) => {
+                          const q = ruleStudentSearch.trim().toLowerCase();
+                          return !q || s.full_name.toLowerCase().includes(q);
+                        }).length === 0 && (
+                          <p className="py-2 text-center text-xs text-muted-foreground">
+                            {tuitionT("no_student_found")}
+                          </p>
+                        )}
+                      </div>
+                    </ScrollArea>
+                    <p className="text-xs text-muted-foreground">
+                      {tuitionT("students_selected_suffix", { count: ruleForm.student_ids.length })}
+                    </p>
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    className="text-left text-xs font-medium text-primary underline-offset-2 hover:underline"
+                    onClick={() => setShowTuitionExceptStudents((v) => !v)}
                   >
-                    <SelectTrigger className="bg-card"><SelectValue placeholder={tuitionT("select_level_placeholder")} /></SelectTrigger>
+                    {showTuitionExceptStudents
+                      ? tuitionT("hide_except_students")
+                      : tuitionT("show_except_students")}
+                  </button>
+                  {showTuitionExceptStudents ? (
+                    <ChargeRuleExceptStudentsField
+                      students={students}
+                      selectedIds={ruleForm.except_student_ids}
+                      excludeFromListIds={ruleForm.target_scope === "students" ? ruleForm.student_ids : []}
+                      onChange={(ids) => setRuleForm((f) => ({ ...f, except_student_ids: ids }))}
+                    />
+                  ) : null}
+                </div>
+              </>
+            ) : null}
+
+            {ruleWizardStep === 2 ? (
+              <>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="grid gap-2">
+                    <Label>{tuitionT("amount_per_period_label")}</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      className="bg-card"
+                      value={ruleForm.monthly_amount}
+                      onChange={(e) => setRuleForm((f) => ({ ...f, monthly_amount: e.target.value }))}
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label>{tuitionT("due_day_label")}</Label>
+                    <Input
+                      type="number"
+                      min="1"
+                      max="28"
+                      className="bg-card"
+                      value={ruleForm.due_day}
+                      onChange={(e) => setRuleForm((f) => ({ ...f, due_day: e.target.value }))}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-2">
+                  <Label>{tuitionT("payment_recurrence_label")}</Label>
+                  <Select
+                    value={ruleForm.recurrence}
+                    onValueChange={(v) => setRuleForm((f) => ({ ...f, recurrence: v as FeeRecurrence }))}
+                  >
+                    <SelectTrigger className="bg-card">
+                      <SelectValue />
+                    </SelectTrigger>
                     <SelectContent>
-                      {GRADE_LEVELS.map((g) => (
-                        <SelectItem key={g} value={g}>{g}</SelectItem>
+                      {(Object.keys(recurrenceLabels) as FeeRecurrence[]).map((k) => (
+                        <SelectItem key={k} value={k}>
+                          {recurrenceLabels[k]}
+                        </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
+                  <p className="text-xs text-muted-foreground">{tuitionT("recurrence_help")}</p>
                 </div>
-              )}
 
-              {ruleForm.target_scope === "classrooms" && (
-                <div className="grid gap-2">
-                  <Label>{activeYearId ? tuitionT("classrooms_active_year") : tuitionT("target_classrooms")}</Label>
-                  <ScrollArea className="h-36 rounded-md border border-border bg-card px-2 py-2">
-                    {classroomsForRulePicker.length === 0 ? (
-                      <p className="text-xs text-muted-foreground py-2">{tuitionT("no_classes_for_year")}</p>
-                    ) : (
-                      <div className="space-y-2 pr-2">
-                        {classroomsForRulePicker.map((c) => (
-                          <label key={c.id} className="flex cursor-pointer items-center gap-2 text-sm">
-                            <Checkbox
-                              checked={ruleForm.classroom_ids.includes(c.id)}
-                              onCheckedChange={(checked) => {
-                                const on = checked === true;
-                                setRuleForm((f) => ({
-                                  ...f,
-                                  classroom_ids: on
-                                    ? [...f.classroom_ids, c.id]
-                                    : f.classroom_ids.filter((id) => id !== c.id),
-                                }));
-                              }}
-                            />
-                            <span>{c.name}</span>
-                          </label>
-                        ))}
-                      </div>
-                    )}
-                  </ScrollArea>
-                  <p className="text-xs text-muted-foreground">{tuitionT("classes_selected_suffix", { count: ruleForm.classroom_ids.length })}</p>
-                </div>
-              )}
-
-              {ruleForm.target_scope === "students" && (
-                <div className="grid gap-2">
-                  <Label>{tuitionT("students_label")}</Label>
-                  <Input
-                    type="search"
-                    placeholder="Pesquisar aluno…"
-                    value={ruleStudentSearch}
-                    onChange={(e) => setRuleStudentSearch(e.target.value)}
-                    className="h-8 bg-card text-xs"
-                  />
-                  <ScrollArea className="h-36 rounded-md border border-border bg-card px-2 py-2">
-                    <div className="space-y-2 pr-2">
-                      {students
-                        .filter((s) => {
-                          const q = ruleStudentSearch.trim().toLowerCase();
-                          return !q || s.full_name.toLowerCase().includes(q);
-                        })
-                        .map((s) => (
-                        <label key={s.id} className="flex cursor-pointer items-center gap-2 text-sm">
-                          <Checkbox
-                            checked={ruleForm.student_ids.includes(s.id)}
-                            onCheckedChange={(checked) => {
-                              const on = checked === true;
-                              setRuleForm((f) => ({
-                                ...f,
-                                student_ids: on
-                                  ? [...f.student_ids, s.id]
-                                  : f.student_ids.filter((id) => id !== s.id),
-                                except_student_ids: on
-                                  ? f.except_student_ids.filter((id) => id !== s.id)
-                                  : f.except_student_ids,
-                              }));
-                            }}
-                          />
-                          <span>{s.full_name}</span>
-                        </label>
-                      ))}
-                      {students.filter((s) => {
-                        const q = ruleStudentSearch.trim().toLowerCase();
-                        return !q || s.full_name.toLowerCase().includes(q);
-                      }).length === 0 && (
-                        <p className="py-2 text-center text-xs text-muted-foreground">Nenhum aluno encontrado.</p>
-                      )}
-                    </div>
-                  </ScrollArea>
-                  <p className="text-xs text-muted-foreground">{tuitionT("students_selected_suffix", { count: ruleForm.student_ids.length })}</p>
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">2. Excepto</Label>
-              <ChargeRuleExceptStudentsField
-                students={students}
-                selectedIds={ruleForm.except_student_ids}
-                excludeFromListIds={ruleForm.target_scope === "students" ? ruleForm.student_ids : []}
-                onChange={(ids) => setRuleForm((f) => ({ ...f, except_student_ids: ids }))}
-              />
-            </div>
-
-            <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-3">
-              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">3. Valor e calendário</Label>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <div className="grid gap-2">
-                  <Label>{tuitionT("amount_per_period_label")}</Label>
-                  <Input
-                    type="number"
-                    min="0"
-                    className="bg-card"
-                    value={ruleForm.monthly_amount}
-                    onChange={(e) => setRuleForm({ ...ruleForm, monthly_amount: e.target.value })}
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label>{tuitionT("due_day_label")}</Label>
-                  <Input
-                    type="number"
-                    min="1"
-                    max="28"
-                    className="bg-card"
-                    value={ruleForm.due_day}
-                    onChange={(e) => setRuleForm({ ...ruleForm, due_day: e.target.value })}
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-2">
-                <Label>{tuitionT("payment_recurrence_label")}</Label>
-                <Select
-                  value={ruleForm.recurrence}
-                  onValueChange={(v) => setRuleForm((f) => ({ ...f, recurrence: v as FeeRecurrence }))}
-                >
-                  <SelectTrigger className="bg-card"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {(Object.keys(recurrenceLabels) as FeeRecurrence[]).map((k) => (
-                      <SelectItem key={k} value={k}>{recurrenceLabels[k]}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">{tuitionT("recurrence_help")}</p>
-              </div>
-
-              <ChargeRulePeriodFields
-                startValue={ruleForm.billing_period_start}
-                endValue={ruleForm.billing_period_end}
-                onStartChange={(v) => setRuleForm((f) => ({ ...f, billing_period_start: v }))}
-                onEndChange={(v) => setRuleForm((f) => ({ ...f, billing_period_end: v }))}
-                startLabel={tuitionT("billing_period_start_label")}
-                endLabel={tuitionT("billing_period_end_label")}
-                hint={tuitionT("billing_period_hint")}
-              />
-            </div>
-
-            <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-3">
-              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">4. Opções</Label>
-              <div className="flex flex-col gap-2 rounded-lg border border-border bg-card px-3 py-2">
-                <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor="gen-all" className="text-sm font-normal leading-tight">
-                    {tuitionT("switch_generate_all_upfront")}
-                  </Label>
-                  <Switch
-                    id="gen-all"
-                    checked={ruleForm.generate_all_upfront}
-                    onCheckedChange={(v) => setRuleForm((f) => ({ ...f, generate_all_upfront: v }))}
-                  />
-                </div>
-                <p className="text-xs text-muted-foreground">{tuitionT("switch_generate_all_hint")}</p>
-              </div>
-              <div className="grid gap-2">
-                <Label>{tuitionT("notes_optional")}</Label>
-                <Input
-                  className="bg-card"
-                  value={ruleForm.notes}
-                  onChange={(e) => setRuleForm({ ...ruleForm, notes: e.target.value })}
+                <ChargeRulePeriodFields
+                  startValue={ruleForm.billing_period_start}
+                  endValue={ruleForm.billing_period_end}
+                  onStartChange={(v) => setRuleForm((f) => ({ ...f, billing_period_start: v }))}
+                  onEndChange={(v) => setRuleForm((f) => ({ ...f, billing_period_end: v }))}
+                  startLabel={tuitionT("billing_period_start_label")}
+                  endLabel={tuitionT("billing_period_end_label")}
+                  hint={tuitionT("billing_period_hint")}
                 />
-              </div>
-            </div>
+              </>
+            ) : null}
+
+            {ruleWizardStep === 3 ? (
+              <>
+                <div className="flex flex-col gap-2 rounded-lg border border-border bg-card px-3 py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="gen-all" className="text-sm font-medium leading-tight">
+                      {tuitionT("switch_generate_all_upfront")}
+                    </Label>
+                    <Switch
+                      id="gen-all"
+                      checked={ruleForm.generate_all_upfront}
+                      onCheckedChange={(v) => setRuleForm((f) => ({ ...f, generate_all_upfront: v }))}
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground">{tuitionT("switch_generate_all_hint")}</p>
+                </div>
+                <div className="grid gap-2">
+                  <Label>{tuitionT("notes_optional")}</Label>
+                  <Input
+                    className="bg-card"
+                    value={ruleForm.notes}
+                    onChange={(e) => setRuleForm((f) => ({ ...f, notes: e.target.value }))}
+                  />
+                </div>
+              </>
+            ) : null}
           </div>
-          <DialogFooter>
-            <Button variant="outline" type="button" onClick={() => setRuleDialog(false)}>{tuitionT("cancel")}</Button>
-            <Button type="button" onClick={() => void saveRule()}>{tuitionT("save")}</Button>
+
+          <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-between">
+            <Button variant="ghost" type="button" onClick={() => setRuleDialog(false)}>
+              {tuitionT("cancel")}
+            </Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              {ruleWizardStep > 1 ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setRuleWizardStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3) : s))}
+                >
+                  {tuitionT("wizard_back")}
+                </Button>
+              ) : null}
+              {ruleWizardStep < 3 ? (
+                <Button type="button" onClick={goTuitionRuleWizardNext}>
+                  {tuitionT("wizard_next")}
+                </Button>
+              ) : (
+                <Button type="button" onClick={() => void saveRule()}>
+                  {editingRule ? tuitionT("wizard_save_edit") : tuitionT("wizard_save")}
+                </Button>
+              )}
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>

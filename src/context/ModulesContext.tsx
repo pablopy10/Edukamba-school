@@ -3,6 +3,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import { TENANT_CHANGED_EVENT } from "@/lib/tenantBroadcast";
+import { isProductModuleDisabled } from "@/lib/productDisabledModules";
+
+export { isProductModuleDisabled, PRODUCT_DISABLED_MODULE_KEYS as PRODUCT_DISABLED_MODULES } from "@/lib/productDisabledModules";
 
 export type ModuleKey =
   | "professores"
@@ -141,7 +144,7 @@ const SETTINGS_VISIBILITY_KEY = "module_visibility";
 const moduleKeysAll = Object.keys(moduleMeta) as ModuleKey[];
 
 const defaults: Record<ModuleKey, boolean> = moduleKeysAll.reduce(
-  (acc, k) => ({ ...acc, [k]: true }),
+  (acc, k) => ({ ...acc, [k]: !isProductModuleDisabled(k) }),
   {} as Record<ModuleKey, boolean>,
 );
 
@@ -155,7 +158,7 @@ function buildEffectivePrefs(
 ): Record<ModuleKey, boolean> {
   const next = { ...prefs };
   moduleKeysAll.forEach((k) => {
-    if (!isModuleAllowedForPlan(k, plan)) next[k] = false;
+    if (isProductModuleDisabled(k) || !isModuleAllowedForPlan(k, plan)) next[k] = false;
   });
   return next;
 }
@@ -304,7 +307,11 @@ export const ModulesProvider = ({ children }: { children: ReactNode }) => {
   const modules = useMemo(() => {
     const out = { ...defaults };
     moduleKeysAll.forEach((k) => {
-      out[k] = prefs[k] && isModuleAllowedForPlan(k, plan) && !platformForcedOff[k];
+      out[k] =
+        !isProductModuleDisabled(k) &&
+        prefs[k] &&
+        isModuleAllowedForPlan(k, plan) &&
+        !platformForcedOff[k];
     });
     return out;
   }, [prefs, platformForcedOff, plan]);
@@ -313,7 +320,7 @@ export const ModulesProvider = ({ children }: { children: ReactNode }) => {
     () => ({
       modules,
       setModule: (key, enabled) => {
-        if (platformForcedOff[key]) {
+        if (isProductModuleDisabled(key) || platformForcedOff[key]) {
           toast.error("Este módulo foi desactivado pela Edukamba. Contacte-nos para o reactivar.");
           return;
         }
@@ -324,7 +331,7 @@ export const ModulesProvider = ({ children }: { children: ReactNode }) => {
         setPrefs(() =>
           moduleKeysAll.reduce(
             (acc, k) => {
-              let next = enabled && isModuleAllowedForPlan(k, plan);
+              let next = enabled && isModuleAllowedForPlan(k, plan) && !isProductModuleDisabled(k);
               if (platformForcedOff[k]) next = false;
               acc[k] = next;
               return acc;
@@ -337,14 +344,17 @@ export const ModulesProvider = ({ children }: { children: ReactNode }) => {
           moduleKeysAll.reduce(
             (acc, k) => ({
               ...acc,
-              [k]: isModuleAllowedForPlan(k, plan) && !platformForcedOff[k],
+              [k]:
+                !isProductModuleDisabled(k) &&
+                isModuleAllowedForPlan(k, plan) &&
+                !platformForcedOff[k],
             }),
             {} as Record<ModuleKey, boolean>,
           ),
         ),
       plan,
-      isAllowed: (key) => isModuleAllowedForPlan(key, plan),
-      isPlatformForcedOff: (key) => platformForcedOff[key] === true,
+      isAllowed: (key) => !isProductModuleDisabled(key) && isModuleAllowedForPlan(key, plan),
+      isPlatformForcedOff: (key) => isProductModuleDisabled(key) || platformForcedOff[key] === true,
     }),
     [modules, platformForcedOff, plan],
   );

@@ -32,7 +32,6 @@ const STAFF_NAV: Record<StaffOperationalRole, readonly string[]> = {
     "/reclamacoes",
     "/material",
     "/relatorios",
-    "/timesheet",
     "/documentos",
     "/website",
     "/leads",

@@ -43,6 +43,7 @@ import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { ModuleAuthorizationsPanel } from "@/components/authorizations/ModuleAuthorizationsPanel";
 import { useAcademicYear } from "@/context/AcademicYearContext";
+import { downloadPassengerListPdf } from "@/lib/transportes/passengerListPdf";
 
 type TransportTab = "rotas" | "inscricoes" | "lista" | "regras" | "autorizacoes" | "cobrancas";
 type EnrollmentFeeStatus = "paid" | "pending" | "none";
@@ -284,12 +285,106 @@ const Transportes = () => {
   const handleRegenerateFees = async (enrollmentId: string) => {
     const { error, data } = await supabase.rpc("generate_transport_fees", { _enrollment_id: enrollmentId });
     if (error) toast.error(error.message);
+    else if (!data) toast.error(t("toast_fees_need_rule"));
     else toast.success(t("toast_fees_generated", { data }));
   };
 
-  const handlePrintList = () => window.print();
-
+  const [printingList, setPrintingList] = useState(false);
   const selectedListRoute = routes.find((r) => r.id === listRouteId);
+
+  const handlePrintList = async () => {
+    if (!schoolId || !selectedListRoute) {
+      toast.error(t("choose_route_hint"));
+      return;
+    }
+
+    const routeStops = stopsByRoute.get(listRouteId) ?? [];
+    const stopGroups = [
+      ...routeStops.map((stop) => ({
+        stopName: stop.name,
+        position: stop.position,
+        address: stop.address,
+        pickupTime: stop.pickup_time,
+        dropoffTime: stop.dropoff_time,
+        passengers: (passengerList.get(stop.id) ?? []).map((e) => ({
+          fullName: e.student?.full_name ?? t("em_dash"),
+          direction: e.direction,
+        })),
+      })),
+      ...((passengerList.get("__no_stop__")?.length ?? 0) > 0
+        ? [
+            {
+              stopName: t("no_stop_assigned"),
+              position: null as number | null,
+              address: null as string | null,
+              pickupTime: null as string | null,
+              dropoffTime: null as string | null,
+              passengers: (passengerList.get("__no_stop__") ?? []).map((e) => ({
+                fullName: e.student?.full_name ?? t("em_dash"),
+                direction: e.direction,
+              })),
+            },
+          ]
+        : []),
+    ];
+
+    setPrintingList(true);
+    try {
+      const dateLocale = t("pdf.date_locale");
+      await downloadPassengerListPdf({
+        schoolId,
+        routeName: selectedListRoute.name,
+        shift: selectedListRoute.shift,
+        driverName: selectedListRoute.driver_name,
+        driverPhone: selectedListRoute.driver_phone,
+        vehiclePlate: selectedListRoute.vehicle_plate,
+        vehicleModel: selectedListRoute.vehicle_model,
+        capacity: selectedListRoute.capacity,
+        academicYearLabel: selectedYear?.label ?? null,
+        stopGroups,
+        labels: {
+          documentTitle: t("pdf.document_title"),
+          academicYear: t("pdf.academic_year"),
+          generatedAt: t("pdf.generated_at", {
+            date: new Date().toLocaleString(dateLocale),
+          }),
+          shift: t("pdf.shift"),
+          driver: t("pdf.driver"),
+          phone: t("pdf.phone"),
+          vehicle: t("pdf.vehicle"),
+          plate: t("pdf.plate"),
+          capacity: t("pdf.capacity"),
+          totalPassengers: t("pdf.total_passengers"),
+          stop: t("pdf.stop"),
+          pickup: t("pdf.pickup"),
+          dropoff: t("pdf.dropoff"),
+          noStop: t("no_stop_assigned"),
+          noPassengers: t("no_passengers_stop"),
+          colIndex: t("pdf.col_index"),
+          colStudent: t("pdf.col_student"),
+          colDirection: t("pdf.col_direction"),
+          colPresent: t("pdf.col_present"),
+          pageOf: t("pdf.page_of"),
+          directions: {
+            BOTH: t("directions.BOTH"),
+            PICKUP: t("directions.PICKUP"),
+            DROPOFF: t("directions.DROPOFF"),
+          },
+          shifts: {
+            MORNING: t("shifts.MORNING"),
+            AFTERNOON: t("shifts.AFTERNOON"),
+            BOTH: t("shifts.BOTH"),
+          },
+        },
+        locale: dateLocale,
+      });
+      toast.success(t("pdf.toast_ready"));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("pdf.toast_error"));
+    } finally {
+      setPrintingList(false);
+    }
+  };
 
   return (
     <>
@@ -414,38 +509,24 @@ const Transportes = () => {
                       <div className="grid grid-cols-2 gap-2 text-sm">
                         <div><span className="text-muted-foreground">{t("label_shift")}</span> {t(`shifts.${r.shift}`)}</div>
                         <div><span className="text-muted-foreground">{t("label_capacity")}</span> {r.capacity}</div>
-                        <div><span className="text-muted-foreground">{t("label_monthly_fee")}</span> {r.monthly_fee} AOA</div>
                         <div><span className="text-muted-foreground">{t("label_enrolled")}</span> {enrolled}/{r.capacity}</div>
+                        {!isParent && (
+                          <div>
+                            <span className="text-muted-foreground">{t("label_billing")}</span>{" "}
+                            {routesWithRules.has(r.id) ? (
+                              <span className="inline-flex rounded-md bg-pastel-blue/40 px-2 py-0.5 text-[10px] font-semibold text-pastel-blue-foreground">
+                                {t("billing_mode_rules")}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">{t("billing_mode_none")}</span>
+                            )}
+                          </div>
+                        )}
                         {r.driver_name && <div className="col-span-2"><span className="text-muted-foreground">{t("label_driver")}</span> {r.driver_name}{r.driver_phone ? ` · ${r.driver_phone}` : ""}</div>}
                         {(r.vehicle_plate || r.vehicle_model) && (
                           <div className="col-span-2"><span className="text-muted-foreground">{t("label_vehicle")}</span> {[r.vehicle_model, r.vehicle_plate].filter(Boolean).join(" · ")}</div>
                         )}
                       </div>
-
-                      {!isParent && (() => {
-                        const hasSimple = Number(r.monthly_fee) > 0;
-                        const hasRule = routesWithRules.has(r.id);
-                        if (!hasSimple && !hasRule) return null;
-                        return (
-                          <div className="flex flex-col gap-1">
-                            <div className="flex flex-wrap gap-1.5">
-                              {hasSimple && (
-                                <span className="inline-flex rounded-md bg-secondary px-2 py-0.5 text-[10px] font-semibold">
-                                  {t("billing_mode_simple")}
-                                </span>
-                              )}
-                              {hasRule && (
-                                <span className="inline-flex rounded-md bg-pastel-blue/40 px-2 py-0.5 text-[10px] font-semibold text-pastel-blue-foreground">
-                                  {t("billing_mode_rules")}
-                                </span>
-                              )}
-                            </div>
-                            {hasSimple && hasRule && (
-                              <p className="text-[10px] text-amber-700 dark:text-amber-400">{t("billing_mode_both_warn")}</p>
-                            )}
-                          </div>
-                        );
-                      })()}
 
                       <div className="border-t border-border pt-3">
                         <div className="mb-2 flex items-center justify-between">
@@ -682,8 +763,8 @@ const Transportes = () => {
                   </SelectContent>
                 </Select>
               </div>
-              <Button variant="outline" onClick={handlePrintList}>
-                <Printer className="mr-2 h-4 w-4" /> {t("print_list")}
+              <Button variant="outline" onClick={() => void handlePrintList()} disabled={!selectedListRoute || printingList}>
+                <Printer className="mr-2 h-4 w-4" /> {printingList ? t("pdf.generating") : t("print_list")}
               </Button>
             </div>
 

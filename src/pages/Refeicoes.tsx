@@ -76,9 +76,8 @@ type MealEnrollmentRow = {
 };
 
 const Refeicoes = () => {
-  const { t, i18n } = useTranslation("pages", { keyPrefix: "refeicoes" });
+  const { t } = useTranslation("pages", { keyPrefix: "refeicoes" });
   const { t: tRules } = useTranslation("pages", { keyPrefix: "domain_charge_rules" });
-  const locale = i18n.language?.startsWith("fr") ? "fr-FR" : i18n.language?.startsWith("en") ? "en-GB" : "pt-PT";
   const [searchParams, setSearchParams] = useSearchParams();
   const native = isNativeMobileApp();
   const rulesPanelRef = useRef<DomainChargeRulesPanelHandle>(null);
@@ -101,7 +100,6 @@ const Refeicoes = () => {
   const [progForm, setProgForm] = useState({
     name: "",
     academic_year_id: "",
-    default_monthly_fee: "0",
     is_active: true,
   });
 
@@ -247,7 +245,6 @@ const Refeicoes = () => {
     setProgForm({
       name: "",
       academic_year_id: selectedYearId ?? "",
-      default_monthly_fee: "0",
       is_active: true,
     });
     setProgOpen(true);
@@ -258,7 +255,6 @@ const Refeicoes = () => {
     setProgForm({
       name: p.name,
       academic_year_id: p.academic_year_id ?? "",
-      default_monthly_fee: String(p.default_monthly_fee ?? 0),
       is_active: p.is_active,
     });
     setProgOpen(true);
@@ -274,7 +270,7 @@ const Refeicoes = () => {
       school_id: schoolId,
       name: progForm.name.trim(),
       academic_year_id: progForm.academic_year_id.trim() || null,
-      default_monthly_fee: Number(progForm.default_monthly_fee) || 0,
+      default_monthly_fee: 0,
       is_active: progForm.is_active,
     };
     if (editProg) {
@@ -300,6 +296,11 @@ const Refeicoes = () => {
   };
 
   const openNewEnroll = () => {
+    if (programs.length === 0) {
+      toast.error(t("toast_need_plan_before_enroll"));
+      if (canManageMealFinance) changeMealTab("planos");
+      return;
+    }
     setEditEnroll(null);
     setEnrollForm({
       student_id: "",
@@ -384,7 +385,10 @@ const Refeicoes = () => {
             </Button>
           )}
           {canEnroll && !native && tab === "inscricoes" && (
-            <Button onClick={openNewEnroll} disabled={programs.length === 0}>
+            <Button
+              onClick={openNewEnroll}
+              title={programs.length === 0 ? t("enroll_disabled_no_plans") : undefined}
+            >
               <Plus className="mr-2 h-4 w-4" /> {t("enroll_student")}
             </Button>
           )}
@@ -429,7 +433,6 @@ const Refeicoes = () => {
                     <TableHeader>
                       <TableRow>
                         <TableHead>{t("col_name")}</TableHead>
-                        <TableHead>{t("col_base_fee")}</TableHead>
                         <TableHead>{t("col_status")}</TableHead>
                         <TableHead>{t("col_fee")}</TableHead>
                         <TableHead className="text-right">{t("col_actions")}</TableHead>
@@ -437,33 +440,23 @@ const Refeicoes = () => {
                     </TableHeader>
                     <TableBody>
                       {programs.map((p) => {
-                        const hasSimple = Number(p.default_monthly_fee) > 0;
                         const hasRule = programsWithRules.has(p.id);
                         return (
                           <TableRow key={p.id}>
                             <TableCell className="font-medium">{p.name}</TableCell>
-                            <TableCell>{Number(p.default_monthly_fee ?? 0).toLocaleString(locale)}</TableCell>
                             <TableCell>
-                              <Badge variant={p.is_active ? "default" : "secondary"}>{p.is_active ? t("status_active") : t("status_inactive")}</Badge>
+                              <Badge variant={p.is_active ? "default" : "secondary"}>
+                                {p.is_active ? t("status_active") : t("status_inactive")}
+                              </Badge>
                             </TableCell>
                             <TableCell>
-                              <div className="flex flex-col gap-1">
-                                <div className="flex flex-wrap gap-1">
-                                  {hasSimple && (
-                                    <span className="inline-flex rounded-md bg-secondary px-2 py-0.5 text-[10px] font-semibold">
-                                      {t("billing_mode_simple")}
-                                    </span>
-                                  )}
-                                  {hasRule && (
-                                    <span className="inline-flex rounded-md bg-pastel-blue/40 px-2 py-0.5 text-[10px] font-semibold text-pastel-blue-foreground">
-                                      {t("billing_mode_rules")}
-                                    </span>
-                                  )}
-                                </div>
-                                {hasSimple && hasRule && (
-                                  <p className="text-[10px] text-amber-700 dark:text-amber-400">{t("billing_mode_both_warn")}</p>
-                                )}
-                              </div>
+                              {hasRule ? (
+                                <span className="inline-flex rounded-md bg-pastel-blue/40 px-2 py-0.5 text-[10px] font-semibold text-pastel-blue-foreground">
+                                  {t("billing_mode_rules")}
+                                </span>
+                              ) : (
+                                <span className="text-xs text-muted-foreground">{t("billing_mode_none")}</span>
+                              )}
                             </TableCell>
                             <TableCell className="text-right">
                               <Button size="sm" variant="ghost" onClick={() => openEditProgram(p)}>
@@ -499,6 +492,23 @@ const Refeicoes = () => {
             {role === "TEACHER" && homeroomStudentIds.length === 0 && (
               <p className="mb-3 rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
                 {t("teacher_homeroom_hint")}
+              </p>
+            )}
+            {programs.length === 0 && (
+              <p className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-foreground">
+                {canManageMealFinance ? t("enroll_need_plan_staff") : t("enroll_need_plan_user")}
+                {canManageMealFinance && (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      className="font-medium text-primary underline-offset-2 hover:underline"
+                      onClick={() => changeMealTab("planos")}
+                    >
+                      {t("tab_plans")}
+                    </button>
+                  </>
+                )}
               </p>
             )}
             <div className="mb-4">
@@ -604,7 +614,7 @@ const Refeicoes = () => {
             type="button"
             className={NATIVE_MOBILE_FAB_BUTTON_CLASSNAME}
             onClick={openNewEnroll}
-            disabled={programs.length === 0}
+            title={programs.length === 0 ? t("enroll_disabled_no_plans") : undefined}
           >
             <Plus className="h-5 w-5" /> {t("enroll_short")}
           </Button>
@@ -636,10 +646,7 @@ const Refeicoes = () => {
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid gap-2">
-              <Label>{t("program_monthly_fee")}</Label>
-              <Input type="number" min={0} value={progForm.default_monthly_fee} onChange={(e) => setProgForm({ ...progForm, default_monthly_fee: e.target.value })} />
-            </div>
+            <p className="text-xs text-muted-foreground">{t("program_fee_via_rules_hint")}</p>
             <div className="flex items-center gap-2 pt-1">
               <Checkbox
                 id="meal-prog-active"

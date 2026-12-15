@@ -187,7 +187,7 @@ const Turmas = () => {
         classroomsRes,
         { data: cs, error: coursesError },
         { data: ys, error: yearsError },
-        { data: students, error: studentsError },
+        { data: enrollmentRows, error: enrollmentsError },
       ] = await Promise.all([
         (async () => {
           let q = supabase.from("classrooms").select(classroomSelect).order("name", { ascending: true });
@@ -196,18 +196,27 @@ const Turmas = () => {
         })(),
         supabase.from("courses").select("id, name").order("name"),
         supabase.from("academic_years").select("id, label, is_active").order("start_date", { ascending: true }),
-        supabase.from("students").select("id, classroom_id"),
+        // Contagem por matrícula do ano (não por students.classroom_id), para o histórico sobreviver à promoção
+        (async () => {
+          let q = supabase
+            .from("enrollments")
+            .select("classroom_id")
+            .not("classroom_id", "is", null)
+            .neq("status", "CANCELLED");
+          if (selectedYearId) q = q.eq("academic_year_id", selectedYearId);
+          return q;
+        })(),
       ]);
 
-      const aggregateError = classroomsRes.error ?? coursesError ?? yearsError ?? studentsError;
+      const aggregateError = classroomsRes.error ?? coursesError ?? yearsError ?? enrollmentsError;
       if (aggregateError) throw aggregateError;
 
       const list = classroomsRes.data ?? [];
 
       const studentCountByClass = new Map<string, number>();
-      (students ?? []).forEach((s) => {
-        if (s.classroom_id) {
-          studentCountByClass.set(s.classroom_id, (studentCountByClass.get(s.classroom_id) ?? 0) + 1);
+      (enrollmentRows ?? []).forEach((e) => {
+        if (e.classroom_id) {
+          studentCountByClass.set(e.classroom_id, (studentCountByClass.get(e.classroom_id) ?? 0) + 1);
         }
       });
 

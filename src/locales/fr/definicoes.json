@@ -503,6 +503,17 @@
   },
   "notificacoes": {
     "apply_hint": "S’appliquera à {{count}} utilisateur(s) actif(s) avec le rôle {{role}}.",
+    "website_cta": {
+      "section_title": "E-mails du site public",
+      "section_desc": "Définissez où partent les e-mails pour préinscription, demande d’informations ou visite sur le site. L’équipe reçoit aussi une notification dans le portail.",
+      "email_placeholder": "ex. : secretariat@ecole.com",
+      "pre_enrollment_label": "E-mail de préinscription",
+      "pre_enrollment_desc": "Notifié lorsqu’une préinscription en ligne est signée et envoyée.",
+      "info_label": "E-mail support / informations",
+      "info_desc": "Notifié pour les demandes d’informations du site.",
+      "visit_label": "E-mail de demande de visite",
+      "visit_desc": "Notifié pour les demandes de visite du site."
+    },
     "channels": {
       "absence_alert": {
         "desc": "Notifier le responsable en cas d’absence.",
@@ -676,6 +687,7 @@
     "invite_error": "Erreur d’invitation",
     "logo_uploaded": "Logo téléversé. Pensez à enregistrer.",
     "notif_prefs_applied": "Préférences appliquées à {{count}} utilisateur(s).",
+    "website_cta_emails_saved": "E-mails du site public enregistrés.",
     "proof_error": "Erreur d’envoi du justificatif.",
     "proof_open_failed": "Impossible d’ouvrir le justificatif.",
     "proof_submitted": "Justificatif envoyé. En attente de validation.",
@@ -740,6 +752,7 @@
     "terms_fields": "Remplissez tous les champs du trimestre.",
     "update_email_failed": "Impossible de mettre à jour l’e-mail de connexion.",
     "users_required_for_notif": "Aucun utilisateur pour cette fonction.",
+    "website_cta_email_invalid": "Indiquez un e-mail valide dans chaque champ rempli.",
     "wizard_dates": "Dates invalides",
     "wizard_dates_desc": "La date de fin doit être postérieure au début.",
     "wizard_school_missing": "École introuvable",

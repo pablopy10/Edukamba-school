@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { StudentRow } from "@/components/alunos/StudentFormDialog";
 import type { ClassroomRow } from "@/components/turmas/ClassroomFormDialog";
+import { fetchClassroomRosterByEnrollments } from "@/lib/classroomRoster";
 
 type ClassroomOpt = { id: string; name: string };
 
@@ -37,14 +38,6 @@ export async function fetchTeacherAlunosQuery(args: {
     return { students: [], classrooms: [] };
   }
 
-  const studentsQuery = supabase
-    .from("students")
-    .select(
-      "id, full_name, email, phone, birth_date, gender, enrollment_number, classroom_id, avatar_color, school_id, user_id, classrooms(id, name, homeroom_teacher:profiles!classrooms_homeroom_teacher_id_fkey(full_name))",
-    )
-    .order("created_at", { ascending: false })
-    .in("classroom_id", classroomIds);
-
   const classroomsQuery = supabase
     .from("classrooms")
     .select("id, name")
@@ -52,17 +45,30 @@ export async function fetchTeacherAlunosQuery(args: {
     .in("id", classroomIds)
     .order("name");
 
-  const [{ data: sData, error: sErr }, { data: cData, error: cErr }] = await Promise.all([
-    studentsQuery,
+  const [{ data: cData, error: cErr }, roster] = await Promise.all([
     classroomsQuery,
+    fetchClassroomRosterByEnrollments({
+      academicYearId,
+      classroomIds,
+      studentSelect:
+        "id, full_name, email, phone, birth_date, gender, enrollment_number, avatar_color, school_id, user_id",
+    }),
   ]);
 
-  if (sErr) throw sErr;
   if (cErr) throw cErr;
 
   const classroomList = (cData ?? []) as ClassroomOpt[];
+  const classroomMeta = new Map(classroomList.map((c) => [c.id, c]));
+
+  const students = roster.map((r) => ({
+    ...r,
+    classrooms: r.classroom_id
+      ? { id: r.classroom_id, name: classroomMeta.get(r.classroom_id)?.name ?? "", homeroom_teacher: null }
+      : null,
+  })) as unknown as StudentRow[];
+
   return {
-    students: (sData ?? []) as unknown as StudentRow[],
+    students,
     classrooms: classroomList,
   };
 }
@@ -106,7 +112,7 @@ export async function fetchTeacherTurmasQuery(args: {
     classroomsRes,
     { data: cs, error: coursesError },
     { data: ys, error: yearsError },
-    { data: studentRows, error: studentsError },
+    { data: enrollmentRows, error: enrollmentsError },
   ] = await Promise.all([
     supabase
       .from("classrooms")
@@ -116,18 +122,23 @@ export async function fetchTeacherTurmasQuery(args: {
       .order("name", { ascending: true }),
     supabase.from("courses").select("id, name").order("name"),
     supabase.from("academic_years").select("id, label, is_active").order("start_date", { ascending: true }),
-    supabase.from("students").select("id, classroom_id"),
+    supabase
+      .from("enrollments")
+      .select("classroom_id")
+      .eq("academic_year_id", academicYearId)
+      .in("classroom_id", classroomIds)
+      .neq("status", "CANCELLED"),
   ]);
 
   const aggregateError =
-    classroomsRes.error ?? coursesError ?? yearsError ?? studentsError;
+    classroomsRes.error ?? coursesError ?? yearsError ?? enrollmentsError;
   if (aggregateError) throw aggregateError;
 
   const list = classroomsRes.data ?? [];
   const studentCountByClass = new Map<string, number>();
-  (studentRows ?? []).forEach((s) => {
-    if (s.classroom_id) {
-      studentCountByClass.set(s.classroom_id, (studentCountByClass.get(s.classroom_id) ?? 0) + 1);
+  (enrollmentRows ?? []).forEach((e) => {
+    if (e.classroom_id) {
+      studentCountByClass.set(e.classroom_id, (studentCountByClass.get(e.classroom_id) ?? 0) + 1);
     }
   });
 

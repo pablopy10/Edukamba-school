@@ -181,12 +181,16 @@ const TurmaDetalhe = () => {
           schedulesQuery = schedulesQuery.or(`academic_year_id.eq.${yearId},academic_year_id.is.null`);
         }
 
-        const [{ data: studs, error: sErr }, { data: schRows, error: schErr }] = await Promise.all([
-          supabase
-            .from("students")
-            .select("id, full_name, email, enrollment_number, avatar_color")
-            .eq("classroom_id", id)
-            .order("full_name", { ascending: true }),
+        // Alunos da turma via matrículas do ano da turma (histórico preservado após promoção)
+        let enrollmentsQuery = supabase
+          .from("enrollments")
+          .select("students(id, full_name, email, enrollment_number, avatar_color)")
+          .eq("classroom_id", id)
+          .neq("status", "CANCELLED");
+        if (yearId) enrollmentsQuery = enrollmentsQuery.eq("academic_year_id", yearId);
+
+        const [{ data: enrRows, error: sErr }, { data: schRows, error: schErr }] = await Promise.all([
+          enrollmentsQuery,
           schedulesQuery,
         ]);
 
@@ -194,8 +198,18 @@ const TurmaDetalhe = () => {
         if (sErr) throw sErr;
         if (schErr) throw schErr;
 
+        const rosterMap = new Map<string, StudentBrief>();
+        for (const row of enrRows ?? []) {
+          const st = (row as { students: StudentBrief | StudentBrief[] | null }).students;
+          const student = Array.isArray(st) ? st[0] : st;
+          if (student?.id) rosterMap.set(student.id, student);
+        }
+        const roster = [...rosterMap.values()].sort((a, b) =>
+          a.full_name.localeCompare(b.full_name, "pt"),
+        );
+
         setClassroom(cls);
-        setStudents((studs ?? []) as StudentBrief[]);
+        setStudents(roster);
         setSchedules(
           (schRows ?? []).map((s: ScheduleJoinRow) => ({
             ...s,

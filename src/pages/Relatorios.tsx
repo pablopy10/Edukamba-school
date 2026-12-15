@@ -29,6 +29,7 @@ import autoTable from "jspdf-autotable";
 import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { dateLocaleTag } from "@/lib/i18nDateLocale";
+import { fetchClassroomRosterByEnrollments } from "@/lib/classroomRoster";
 
 type ReportKey =
   | "alunos"
@@ -103,7 +104,7 @@ const Relatorios = () => {
   );
 
   const { user } = useAuth();
-  const { selectedYearId } = useAcademicYear();
+  const { selectedYearId, selectedYear } = useAcademicYear();
   const [schoolId, setSchoolId] = useState<string | null>(null);
   const [schoolName, setSchoolName] = useState<string>("");
   const [role, setRole] = useState<string | null>(null);
@@ -157,44 +158,129 @@ const Relatorios = () => {
   useEffect(() => {
     const load = async () => {
       if (!user) return;
+      setLoading(true);
+
+      const clearYearScoped = () => {
+        setStudents([]);
+        setClassrooms([]);
+        setAttendance([]);
+        setGrades([]);
+        setAssessments([]);
+        setMatRequests([]);
+        setEvents([]);
+        setActivities([]);
+      };
+
+      if (!selectedYearId) {
+        clearYearScoped();
+        setLoading(false);
+        return;
+      }
+
       const { data: profile } = await supabase
         .from("profiles")
         .select("school_id, support_context_school_id, role")
         .eq("id", user.id)
         .maybeSingle();
       const sid = effectiveSchoolIdFromProfile(profile);
-      if (!sid) { setLoading(false); return; }
+      if (!sid) {
+        clearYearScoped();
+        setLoading(false);
+        return;
+      }
       setSchoolId(sid);
       setRole(profile?.role ?? null);
-      const [school, st, cls, crs, prof, att, gr, asm, sub, tch, abs, mr, mat, ev, act] = await Promise.all([
+
+      const yearStart = selectedYear?.start_date?.slice(0, 10) ?? null;
+      const yearEnd = selectedYear?.end_date?.slice(0, 10) ?? null;
+
+      const [
+        school,
+        cls,
+        crs,
+        prof,
+        sub,
+        tch,
+        abs,
+        mat,
+        asm,
+        act,
+      ] = await Promise.all([
         supabase.from("schools").select("name").eq("id", sid).maybeSingle(),
-        supabase.from("students").select("*").eq("school_id", sid),
-        (selectedYearId
-          ? supabase.from("classrooms").select("id, name, course_id").eq("school_id", sid).eq("academic_year_id", selectedYearId)
-          : supabase.from("classrooms").select("id, name, course_id").eq("school_id", sid)),
+        supabase
+          .from("classrooms")
+          .select("id, name, course_id")
+          .eq("school_id", sid)
+          .eq("academic_year_id", selectedYearId),
         supabase.from("courses").select("id, name").eq("school_id", sid),
         supabase.from("profiles").select("id, full_name").eq("school_id", sid),
-        supabase.from("attendance").select("*").eq("school_id", sid),
-        supabase.from("grades").select("*"),
-        supabase.from("assessments").select("*").eq("school_id", sid),
         supabase.from("subjects").select("id, name").eq("school_id", sid),
         supabase.from("teachers").select("*").eq("school_id", sid),
         supabase.from("staff_absences").select("*").eq("school_id", sid),
-        supabase.from("material_requests").select("*").eq("school_id", sid),
         supabase.from("materials").select("*").eq("school_id", sid),
-        supabase.from("events").select("*").eq("school_id", sid),
-        supabase.from("extracurricular_activities").select("*").eq("school_id", sid),
+        supabase
+          .from("assessments")
+          .select("*")
+          .eq("school_id", sid)
+          .eq("academic_year_id", selectedYearId),
+        supabase
+          .from("extracurricular_activities")
+          .select("*")
+          .eq("school_id", sid)
+          .or(`academic_year_id.eq.${selectedYearId},academic_year_id.is.null`),
       ]);
+
+      const classroomList = cls.data ?? [];
+      const yearClassroomIds = classroomList.map((c) => c.id as string);
+      const assessmentList = asm.data ?? [];
+      const assessmentIds = assessmentList.map((a) => a.id as string);
+
+      let eventsQuery = supabase.from("events").select("*").eq("school_id", sid);
+      if (yearStart && yearEnd) {
+        eventsQuery = eventsQuery.gte("event_date", yearStart).lte("event_date", yearEnd);
+      }
+
+      let materialReqQuery = supabase.from("material_requests").select("*").eq("school_id", sid);
+      if (yearClassroomIds.length > 0) {
+        materialReqQuery = materialReqQuery.or(
+          `classroom_id.is.null,classroom_id.in.(${yearClassroomIds.join(",")})`,
+        );
+      } else {
+        materialReqQuery = materialReqQuery.is("classroom_id", null);
+      }
+
+      const [roster, att, gr, ev, mr] = await Promise.all([
+        fetchClassroomRosterByEnrollments({
+          academicYearId: selectedYearId,
+          schoolId: sid,
+          classroomIds: yearClassroomIds.length > 0 ? yearClassroomIds : undefined,
+          studentSelect:
+            "id, full_name, email, phone, birth_date, enrollment_number, avatar_color, school_id, parent_id",
+        }),
+        yearClassroomIds.length > 0
+          ? supabase
+              .from("attendance")
+              .select("*")
+              .eq("school_id", sid)
+              .in("classroom_id", yearClassroomIds)
+          : Promise.resolve({ data: [] as any[] }),
+        assessmentIds.length > 0
+          ? supabase.from("grades").select("*").in("assessment_id", assessmentIds)
+          : Promise.resolve({ data: [] as any[] }),
+        eventsQuery,
+        materialReqQuery,
+      ]);
+
       setSchoolName(school.data?.name ?? "");
-      setStudents(st.data ?? []);
-      setClassrooms(cls.data ?? []);
+      setStudents(roster as any[]);
+      setClassrooms(classroomList);
       setCourses(crs.data ?? []);
       const pm = new Map<string, string>();
       (prof.data ?? []).forEach((p: any) => pm.set(p.id, p.full_name));
       setProfilesMap(pm);
       setAttendance(att.data ?? []);
       setGrades(gr.data ?? []);
-      setAssessments(asm.data ?? []);
+      setAssessments(assessmentList);
       setSubjects(sub.data ?? []);
       setTeachers(tch.data ?? []);
       setAbsences(abs.data ?? []);
@@ -204,8 +290,8 @@ const Relatorios = () => {
       setActivities(act.data ?? []);
       setLoading(false);
     };
-    load();
-  }, [user?.id, selectedYearId]);
+    void load();
+  }, [user?.id, selectedYearId, selectedYear?.start_date, selectedYear?.end_date]);
 
   const isAdmin = isSchoolManagementRole(role);
 
@@ -459,6 +545,9 @@ const Relatorios = () => {
 
   const filtersSummary = useMemo(() => {
     const parts: string[] = [];
+    if (selectedYear?.label) {
+      parts.push(t("filter_summary.academic_year", { value: selectedYear.label }));
+    }
     if (search) parts.push(t("filter_summary.search", { value: search }));
     if (turma !== "all") parts.push(t("filter_summary.classroom", { value: classroomName(turma) }));
     if (curso !== "all") parts.push(t("filter_summary.course", { value: courseName(curso) }));
@@ -467,7 +556,27 @@ const Relatorios = () => {
     if (dataInicio) parts.push(t("filter_summary.from", { value: fmtDate(dataInicio) }));
     if (dataFim) parts.push(t("filter_summary.to", { value: fmtDate(dataFim) }));
     return parts;
-  }, [search, turma, curso, estado, professorFilter, dataInicio, dataFim, classrooms, courses, profilesMap, t, fmtDate, estadoFilterLabel]);
+  }, [
+    selectedYear?.label,
+    search,
+    turma,
+    curso,
+    estado,
+    professorFilter,
+    dataInicio,
+    dataFim,
+    classrooms,
+    courses,
+    profilesMap,
+    t,
+    fmtDate,
+    estadoFilterLabel,
+  ]);
+
+  // Ao mudar de ano, limpar filtro de turma (IDs do ano anterior não servem)
+  useEffect(() => {
+    setTurma("all");
+  }, [selectedYearId]);
 
   const exportXLSX = () => {
     const ws = XLSX.utils.aoa_to_sheet([columns, ...rows]);
@@ -492,6 +601,12 @@ const Relatorios = () => {
     doc.setFontSize(11);
     doc.setFont("helvetica", "normal");
     doc.text(t("pdf.report_title", { label: meta.label }), 40, 58);
+    if (selectedYear?.label) {
+      doc.setFontSize(9);
+      doc.setTextColor(60);
+      doc.text(t("pdf.academic_year", { label: selectedYear.label }), 40, 72);
+      doc.setTextColor(0);
+    }
 
     doc.setFontSize(9);
     doc.setTextColor(120);
@@ -508,16 +623,19 @@ const Relatorios = () => {
       { align: "right" },
     );
 
+    const filtersY = selectedYear?.label ? 88 : 75;
     if (filtersSummary.length) {
       doc.setFontSize(8);
       doc.setTextColor(80);
-      doc.text(`${t("pdf.filters_prefix")} ${filtersSummary.join(" · ")}`, 40, 75, { maxWidth: pageWidth - 80 });
+      doc.text(`${t("pdf.filters_prefix")} ${filtersSummary.join(" · ")}`, 40, filtersY, {
+        maxWidth: pageWidth - 80,
+      });
     }
 
     autoTable(doc, {
       head: [columns],
       body: rows.map((r) => r.map((c) => (c == null ? emDash : String(c)))),
-      startY: filtersSummary.length ? 90 : 75,
+      startY: filtersSummary.length ? filtersY + 15 : filtersY,
       styles: { fontSize: 8, cellPadding: 4 },
       headStyles: { fillColor: [37, 99, 235], textColor: 255, fontStyle: "bold" },
       alternateRowStyles: { fillColor: [245, 247, 250] },
@@ -551,6 +669,18 @@ const Relatorios = () => {
     );
   }
 
+  if (!loading && isAdmin && !selectedYearId) {
+    return (
+      <>
+        <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-center">
+          <Calendar className="h-10 w-10 text-muted-foreground" />
+          <h1 className="text-xl font-bold text-foreground">{t("select_year.title")}</h1>
+          <p className="max-w-md text-sm text-muted-foreground">{t("select_year.message")}</p>
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <div className="flex flex-col gap-6">
@@ -558,7 +688,11 @@ const Relatorios = () => {
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">{t("title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
+          <p className="text-sm text-muted-foreground">
+            {selectedYear?.label
+              ? t("subtitle_with_year", { year: selectedYear.label })
+              : t("subtitle")}
+          </p>
         </div>
         <div className="flex items-center gap-2">
           <button

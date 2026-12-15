@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { moduleMeta, type ModuleKey } from "@/context/ModulesContext";
+import { isProductModuleDisabled } from "@/lib/productDisabledModules";
 import { broadcastTenantChanged } from "@/lib/tenantBroadcast";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -38,7 +39,7 @@ type SchoolRow = {
 
 type SheetTab = "profile" | "locks";
 
-const moduleKeys = Object.keys(moduleMeta) as ModuleKey[];
+const moduleKeys = (Object.keys(moduleMeta) as ModuleKey[]).filter((k) => !isProductModuleDisabled(k));
 
 const formatKz = (n: number) =>
   new Intl.NumberFormat("pt-PT", { maximumFractionDigits: 0 }).format(Number.isFinite(n) ? n : 0);

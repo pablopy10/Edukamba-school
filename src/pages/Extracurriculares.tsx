@@ -465,7 +465,12 @@ const Extracurriculares = () => {
 
   return (
     <>
-      <div className={cn("flex flex-col gap-6", native && hubTab === "atividades" && canEdit && "relative pb-28")}>
+      <div
+        className={cn(
+          "flex flex-col gap-6",
+          native && ((hubTab === "atividades" && canEdit) || (hubTab === "inscricoes" && canEnroll)) && "relative pb-28",
+        )}
+      >
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("title")}</h1>
@@ -480,6 +485,21 @@ const Extracurriculares = () => {
               <Plus className="h-4 w-4" />
               {t("new_activity")}
             </button>
+          )}
+          {canEnroll && !native && hubTab === "inscricoes" && (
+            <Button
+              type="button"
+              className="gap-2"
+              disabled={activities.length === 0}
+              title={activities.length === 0 ? t("enroll_disabled_no_activities") : undefined}
+              onClick={() => {
+                setEnrollActivity(null);
+                setEnrollOpen(true);
+              }}
+            >
+              <UserPlus className="h-4 w-4" />
+              {t("enroll_student")}
+            </Button>
           )}
           {canManageChargeRules && !native && hubTab === "regras" && (
             <Button type="button" onClick={() => rulesPanelRef.current?.openNew()} className="gap-2">
@@ -709,39 +729,19 @@ const Extracurriculares = () => {
                         <span className="font-semibold text-foreground">
                           {t("capacity_label")} {a.capacity}
                         </span>
-                        {a.enrollment_fee && a.enrollment_fee > 0 ? (
-                          <span className="ml-3 inline-flex items-center gap-1 font-semibold text-foreground">
-                            <Wallet className="h-3.5 w-3.5" />
-                            {Number(a.enrollment_fee).toLocaleString(localeTag)} Kz
-                            {a.billing_frequency === "mensal" && (
-                              <span className="text-muted-foreground font-normal">{t("per_month_suffix")}</span>
-                            )}
-                          </span>
-                        ) : null}
                       </div>
 
                       {!isParent && (() => {
-                        const hasSimple = !!(a.enrollment_fee && a.enrollment_fee > 0);
                         const hasRule = activitiesWithRules.has(a.id);
                         const bs = billingStatus[a.id];
                         return (
                           <div className="flex flex-col gap-1.5">
-                            {(hasSimple || hasRule) && (
+                            {hasRule && (
                               <div className="flex flex-wrap gap-1.5">
-                                {hasSimple && (
-                                  <span className="inline-flex rounded-md bg-secondary px-2 py-0.5 text-[10px] font-semibold text-foreground">
-                                    {t("billing_mode_simple")}
-                                  </span>
-                                )}
-                                {hasRule && (
-                                  <span className="inline-flex rounded-md bg-pastel-blue/40 px-2 py-0.5 text-[10px] font-semibold text-pastel-blue-foreground">
-                                    {t("billing_mode_rules")}
-                                  </span>
-                                )}
+                                <span className="inline-flex rounded-md bg-pastel-blue/40 px-2 py-0.5 text-[10px] font-semibold text-pastel-blue-foreground">
+                                  {t("billing_mode_rules")}
+                                </span>
                               </div>
-                            )}
-                            {hasSimple && hasRule && (
-                              <p className="text-[10px] text-amber-700 dark:text-amber-400">{t("billing_mode_both_warn")}</p>
                             )}
                             {bs && bs.enrolled > 0 ? (
                               bs.billed >= bs.enrolled ? (
@@ -871,6 +871,23 @@ const Extracurriculares = () => {
           <TabsContent value="inscricoes" className="mt-4 space-y-3">
             {role === "TEACHER" && homeroomStudentIds.length === 0 && (
               <p className="text-sm text-muted-foreground rounded-lg border border-border bg-muted/30 px-3 py-2">{t("teacher_homeroom_hint")}</p>
+            )}
+            {activities.length === 0 && (
+              <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-foreground">
+                {canEdit ? t("enroll_need_activity_staff") : t("enroll_need_activity_user")}
+                {canEdit && (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      className="font-semibold text-primary underline-offset-2 hover:underline"
+                      onClick={() => changeHubTab("atividades")}
+                    >
+                      {t("go_to_activities")}
+                    </button>
+                  </>
+                )}
+              </p>
             )}
             {native ? (
               <div className="space-y-4">
@@ -1085,6 +1102,24 @@ const Extracurriculares = () => {
         </NativeMobileFabPortal>
       )}
 
+      {native && canEnroll && hubTab === "inscricoes" && (
+        <NativeMobileFabPortal>
+          <Button
+            type="button"
+            size="icon"
+            className={NATIVE_MOBILE_FAB_BUTTON_CLASSNAME}
+            aria-label={t("enroll_student")}
+            disabled={activities.length === 0}
+            onClick={() => {
+              setEnrollActivity(null);
+              setEnrollOpen(true);
+            }}
+          >
+            <UserPlus className="h-6 w-6" />
+          </Button>
+        </NativeMobileFabPortal>
+      )}
+
       <ActivityFormDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
@@ -1099,17 +1134,20 @@ const Extracurriculares = () => {
         onOpenChange={(o) => {
           setEnrollOpen(o);
           if (!o) {
+            setEnrollActivity(null);
             loadBillingStatus(activities);
             void loadEnrollmentList();
           }
         }}
         activity={enrollActivity}
+        activities={activities}
         schoolId={schoolId}
         canEdit={canEdit}
         isParent={isParent}
         childIds={childIds}
         restrictStudentIds={role === "TEACHER" ? homeroomStudentIds : undefined}
         hasChargeRule={!!enrollActivity && activitiesWithRules.has(enrollActivity.id)}
+        activitiesWithRules={activitiesWithRules}
         onViewCharges={() => {
           setEnrollOpen(false);
           changeHubTab("cobrancas");

@@ -70,6 +70,7 @@ interface NotificationRow {
   link?: string | null;
   category?: string | null;
   school_id?: string | null;
+  delivery_email?: string | null;
 }
 
 function extractRecord(body: unknown): NotificationRow | null {
@@ -135,6 +136,7 @@ Deno.serve(async (req) => {
   const recipientId = record.recipient_id?.trim();
   const title = record.title?.trim();
   const id = record.id;
+  const deliveryEmail = record.delivery_email?.trim() || null;
   if (!recipientId || !title) {
     return new Response(JSON.stringify({ error: "recipient_id e title são obrigatórios" }), {
       status: 400,
@@ -144,6 +146,49 @@ Deno.serve(async (req) => {
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceRole = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+
+  // Linha só para email CTA da escola — sem push (o webhook de notifications-email trata o envio).
+  if (deliveryEmail) {
+    const skipEmailDup = (Deno.env.get("SKIP_EVENT_NOTIFICATION_EMAIL_FROM_PUSH") ?? "").trim();
+    const shouldForwardCtaEmail =
+      skipEmailDup !== "1" &&
+      skipEmailDup !== "true" &&
+      !!supabaseUrl &&
+      !!serviceRole;
+    if (shouldForwardCtaEmail) {
+      try {
+        await fetch(`${supabaseUrl}/functions/v1/notifications-email`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${serviceRole}`,
+            apikey: serviceRole,
+          },
+          body: JSON.stringify({
+            type: "INSERT",
+            table: "notifications",
+            record: {
+              id,
+              recipient_id: recipientId,
+              title,
+              description: record.description ?? null,
+              link: record.link ?? null,
+              category: record.category,
+              school_id: record.school_id ?? null,
+              delivery_email: deliveryEmail,
+            },
+          }),
+        });
+      } catch (e) {
+        console.error("notifications-push: forward CTA email falhou", e);
+      }
+    }
+    return new Response(JSON.stringify({ ok: true, skipped: "delivery_email_only" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
   if (supabaseUrl && serviceRole) {
     const admin = createClient(supabaseUrl, serviceRole);
     const { data: pushPref, error: prefErr } = await admin

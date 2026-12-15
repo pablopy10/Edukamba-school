@@ -40,6 +40,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Eye, Loader2, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { canValidateSchoolPaymentProofs } from "@/lib/schoolStaffRoles";
+import { cn } from "@/lib/utils";
 
 type FeeRecurrence = "monthly" | "quarterly" | "semester" | "yearly";
 type ChargeTargetScope = "all_enrolled" | "classrooms" | "students";
@@ -239,6 +240,8 @@ export const DomainChargeRulesPanel = forwardRef<DomainChargeRulesPanelHandle, P
   const [loading, setLoading] = useState(true);
 
   const [ruleDialog, setRuleDialog] = useState(false);
+  const [ruleWizardStep, setRuleWizardStep] = useState<1 | 2 | 3>(1);
+  const [showExceptStudents, setShowExceptStudents] = useState(false);
   const [editingRule, setEditingRule] = useState<RuleRow | null>(null);
   const [ruleForm, setRuleForm] = useState({
     entity_id: "",
@@ -550,6 +553,8 @@ export const DomainChargeRulesPanel = forwardRef<DomainChargeRulesPanelHandle, P
 
   const openNew = () => {
     setEditingRule(null);
+    setRuleWizardStep(1);
+    setShowExceptStudents(false);
     setDialogEnrolledStudentIds(new Set());
     setStudentSearch("");
     const activeYear = years.find((y) => y.id === activeYearId);
@@ -573,6 +578,7 @@ export const DomainChargeRulesPanel = forwardRef<DomainChargeRulesPanelHandle, P
 
   const openEdit = (r: RuleRow) => {
     setEditingRule(r);
+    setRuleWizardStep(1);
     setStudentSearch("");
     const ts = (r.target_scope as ChargeTargetScope) || "all_enrolled";
     let entityId = "";
@@ -621,13 +627,62 @@ export const DomainChargeRulesPanel = forwardRef<DomainChargeRulesPanelHandle, P
     } else {
       setDialogEnrolledStudentIds(new Set());
     }
+    setShowExceptStudents(exceptIds.length > 0);
     setRuleDialog(true);
+  };
+
+  const validateRuleWizardStep = (step: 1 | 2 | 3): boolean => {
+    if (step === 1) {
+      if (!ruleForm.entity_id.trim()) {
+        toast({
+          title: t("toast_pick_entity", { entity: entityLabel }),
+          variant: "destructive",
+        });
+        return false;
+      }
+      return true;
+    }
+    if (step === 2) {
+      if (ruleForm.target_scope === "classrooms" && ruleForm.classroom_ids.length === 0) {
+        toast({ title: t("toast_pick_classroom"), variant: "destructive" });
+        return false;
+      }
+      if (ruleForm.target_scope === "students") {
+        const allowed =
+          variant === "event"
+            ? ruleForm.student_ids
+            : ruleForm.student_ids.filter((sid) => dialogEnrolledStudentIds.has(sid));
+        if (allowed.length === 0) {
+          toast({ title: t("toast_pick_students"), variant: "destructive" });
+          return false;
+        }
+      }
+      return true;
+    }
+    if (!ruleForm.billing_period_start || !ruleForm.billing_period_end) {
+      toast({ title: t("toast_pick_period"), variant: "destructive" });
+      return false;
+    }
+    const amount = Number(ruleForm.monthly_amount);
+    if (!Number.isFinite(amount) || amount < 0) {
+      toast({ title: t("toast_pick_amount"), variant: "destructive" });
+      return false;
+    }
+    return true;
+  };
+
+  const goRuleWizardNext = () => {
+    if (!validateRuleWizardStep(ruleWizardStep)) return;
+    setRuleWizardStep((s) => (s < 3 ? ((s + 1) as 1 | 2 | 3) : s));
   };
 
   const saveRule = async () => {
     if (!schoolId) return;
+    if (!validateRuleWizardStep(1) || !validateRuleWizardStep(2) || !validateRuleWizardStep(3)) {
+      return;
+    }
     if (!ruleForm.billing_period_start || !ruleForm.billing_period_end) {
-      toast({ title: "Indica o período de cobrança (início e fim)", variant: "destructive" });
+      toast({ title: t("toast_pick_period"), variant: "destructive" });
       return;
     }
     const periodPayload = rulePeriodPayloadFromMonthKeys(
@@ -1125,235 +1180,327 @@ export const DomainChargeRulesPanel = forwardRef<DomainChargeRulesPanelHandle, P
         </CardContent>
       </Card>
 
-      <Dialog open={ruleDialog} onOpenChange={setRuleDialog}>
+      <Dialog
+        open={ruleDialog}
+        onOpenChange={(open) => {
+          setRuleDialog(open);
+          if (!open) {
+            setRuleWizardStep(1);
+            setShowExceptStudents(false);
+          }
+        }}
+      >
         <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editingRule ? t("dialog_edit") : t("dialog_new")}</DialogTitle>
-            <DialogDescription>
-              Defina quem é cobrado, excepções, valor e calendário. O Excepto é opcional.
-            </DialogDescription>
+            <DialogDescription>{t("dialog_desc")}</DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4">
-            <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">1. Serviço</p>
+
+          <div className="flex gap-2">
+            {([1, 2, 3] as const).map((step) => (
+              <button
+                key={step}
+                type="button"
+                onClick={() => {
+                  if (step < ruleWizardStep) setRuleWizardStep(step);
+                  else if (step > ruleWizardStep) {
+                    for (let s = ruleWizardStep; s < step; s++) {
+                      if (!validateRuleWizardStep(s as 1 | 2 | 3)) return;
+                    }
+                    setRuleWizardStep(step);
+                  }
+                }}
+                className={cn(
+                  "flex-1 rounded-xl border px-2 py-2 text-center transition-colors",
+                  ruleWizardStep === step
+                    ? "border-primary bg-primary/10 text-foreground"
+                    : step < ruleWizardStep
+                      ? "border-border bg-muted/40 text-foreground"
+                      : "border-border text-muted-foreground",
+                )}
+              >
+                <span className="block text-[10px] font-semibold uppercase tracking-wide">
+                  {step}. {t(`wizard_step_${step}`)}
+                </span>
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">{t(`wizard_step_${ruleWizardStep}_hint`, { entity: entityLabel })}</p>
+
+          <div className="grid gap-4 py-1">
+            {ruleWizardStep === 1 ? (
               <div className="grid gap-2">
                 <Label>{entityLabel}</Label>
                 <Select
                   value={ruleForm.entity_id}
                   onValueChange={(v) => {
-                    setRuleForm((f) => ({ ...f, entity_id: v }));
+                    setRuleForm((f) => ({ ...f, entity_id: v, student_ids: [] }));
                     void loadDialogEnrolledStudents(v);
                   }}
                 >
-                  <SelectTrigger className="bg-background"><SelectValue placeholder={t("choose_entity", { entity: entityLabel })} /></SelectTrigger>
+                  <SelectTrigger className="bg-background">
+                    <SelectValue placeholder={t("choose_entity", { entity: entityLabel })} />
+                  </SelectTrigger>
                   <SelectContent>
                     {options.map((o) => (
-                      <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>
+                      <SelectItem key={o.id} value={o.id}>
+                        {o.name}
+                      </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
-            </div>
+            ) : null}
 
-            <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">2. Quem cobrar</p>
-              <div className="grid gap-2">
-                <Label>{t("charge_target")}</Label>
-                <Select value={ruleForm.target_scope} onValueChange={(v) => setRuleForm((f) => ({ ...f, target_scope: v as ChargeTargetScope }))}>
-                  <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all_enrolled">{t("target_all_enrolled_option")}</SelectItem>
-                    <SelectItem value="classrooms">{t("target_classrooms_option")}</SelectItem>
-                    <SelectItem value="students">{t("target_students_option")}</SelectItem>
-                  </SelectContent>
-                </Select>
-                {ruleForm.target_scope === "all_enrolled" && variant !== "event" && (
-                  <p className="rounded-md border border-border bg-background/80 p-2 text-xs text-muted-foreground">
-                    {t("target_all_enrolled_hint", {
-                      defaultValue: `Cobrança aplicada a todos os alunos com inscrição ativa nesta ${entityLabel.toLowerCase()}.`,
-                    })}
-                  </p>
-                )}
-              </div>
-
-            {ruleForm.target_scope === "classrooms" && (
-              <div className="grid gap-2">
-                <Label className="flex items-center gap-2"><Users className="h-4 w-4" /> {t("classrooms_label")}</Label>
-                {variant !== "event" && (
-                  <p className="rounded-md border border-border bg-muted/40 p-2 text-xs text-muted-foreground">
-                    {t("target_classrooms_hint", {
-                      defaultValue: `Apenas os alunos destas turmas inscritos nesta ${entityLabel.toLowerCase()} serão cobrados.`,
-                    })}
-                  </p>
-                )}
-                <ScrollArea className="h-40 rounded-md border border-border p-3">
-                  {classroomsForYear.map((c) => (
-                    <label key={c.id} className="flex cursor-pointer items-center gap-2 py-1">
-                      <Checkbox
-                        checked={ruleForm.classroom_ids.includes(c.id)}
-                        onCheckedChange={(v) =>
-                          setRuleForm((f) => ({
-                            ...f,
-                            classroom_ids: v
-                              ? [...f.classroom_ids, c.id]
-                              : f.classroom_ids.filter((x) => x !== c.id),
-                          }))
-                        }
-                      />
-                      <span className="text-sm">{c.name}</span>
-                    </label>
+            {ruleWizardStep === 2 ? (
+              <>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {(
+                    [
+                      ["all_enrolled", "target_all_enrolled_option", "target_all_enrolled_hint"],
+                      ["classrooms", "target_classrooms_option", "target_classrooms_hint"],
+                      ["students", "target_students_option", "target_students_hint"],
+                    ] as const
+                  ).map(([value, titleKey, hintKey]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setRuleForm((f) => ({ ...f, target_scope: value }))}
+                      className={cn(
+                        "rounded-xl border px-3 py-3 text-left transition-colors",
+                        ruleForm.target_scope === value
+                          ? "border-primary bg-primary/10 shadow-sm"
+                          : "border-border bg-background hover:bg-muted/50",
+                      )}
+                    >
+                      <span className="block text-sm font-semibold">{t(titleKey)}</span>
+                      <span className="mt-1 block text-[11px] leading-snug text-muted-foreground">
+                        {t(hintKey, { entity: entityLabel.toLowerCase() })}
+                      </span>
+                    </button>
                   ))}
-                </ScrollArea>
-              </div>
-            )}
-
-            {ruleForm.target_scope === "students" && (
-              <div className="grid gap-2">
-                <div className="flex items-center justify-between">
-                  <Label>{t("students_label")}</Label>
-                  {variant !== "event" && ruleForm.entity_id && (
-                    <span className="text-xs text-muted-foreground">
-                      {dialogEnrolledLoading ? (
-                        <span className="inline-flex items-center gap-1">
-                          <Loader2 className="h-3 w-3 animate-spin" /> {t("loading_enrolled", { defaultValue: "A verificar..." })}
-                        </span>
-                      ) : (
-                        t("enrolled_count", {
-                          count: selectableStudents.length,
-                          defaultValue: `${selectableStudents.length} aluno(s) inscrito(s)`,
-                        })
-                      )}
-                    </span>
-                  )}
                 </div>
 
-                {variant !== "event" && (
-                  <p className="rounded-md border border-border bg-muted/40 p-2 text-xs text-muted-foreground">
-                    {t("target_students_hint", {
-                      defaultValue: `Apenas alunos inscritos nesta ${entityLabel.toLowerCase()} podem ser selecionados para cobrança.`,
-                    })}
-                  </p>
-                )}
-
-                {variant !== "event" && !ruleForm.entity_id ? (
-                  <div className="rounded-md border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
-                    {t("select_entity_first", {
-                      entity: entityLabel.toLowerCase(),
-                      defaultValue: `Selecione primeiro a ${entityLabel.toLowerCase()} para listar os alunos inscritos.`,
-                    })}
-                  </div>
-                ) : dialogEnrolledLoading ? (
-                  <div className="flex items-center justify-center py-6 text-xs text-muted-foreground">
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" /> {t("loading_enrolled", { defaultValue: "A carregar alunos inscritos..." })}
-                  </div>
-                ) : selectableStudents.length === 0 && variant !== "event" ? (
-                  <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
-                    {t("no_enrolled_students", {
-                      entity: entityLabel.toLowerCase(),
-                      defaultValue: `Nenhum aluno inscrito nesta ${entityLabel.toLowerCase()} com estado ativo. Para extracurriculares, transporte e refeições, os alvos de cobranças são exclusivamente os alunos inscritos.`,
-                    })}
-                  </div>
-                ) : (
-                  <>
-                    <Input
-                      type="search"
-                      placeholder={t("search_enrolled_placeholder", { defaultValue: "Pesquisar aluno…" })}
-                      value={studentSearch}
-                      onChange={(e) => setStudentSearch(e.target.value)}
-                      className="h-8 bg-background text-xs"
-                    />
-                    <ScrollArea className="h-40 rounded-md border border-border p-3">
-                      {filteredSelectableStudents.length === 0 ? (
-                        <p className="py-4 text-center text-xs text-muted-foreground">
-                          {t("no_student_found", { defaultValue: "Nenhum aluno encontrado na pesquisa." })}
-                        </p>
-                      ) : (
-                        filteredSelectableStudents.map((s) => (
-                          <label key={s.id} className="flex cursor-pointer items-center gap-2 py-1">
-                            <Checkbox
-                              checked={ruleForm.student_ids.includes(s.id)}
-                              onCheckedChange={(v) =>
-                                setRuleForm((f) => ({
-                                  ...f,
-                                  student_ids: v ? [...f.student_ids, s.id] : f.student_ids.filter((x) => x !== s.id),
-                                }))
-                              }
-                            />
-                            <span className="text-sm">{s.full_name}</span>
-                          </label>
-                        ))
-                      )}
+                {ruleForm.target_scope === "classrooms" && (
+                  <div className="grid gap-2">
+                    <Label className="flex items-center gap-2">
+                      <Users className="h-4 w-4" /> {t("classrooms_label")}
+                    </Label>
+                    <ScrollArea className="h-44 rounded-md border border-border p-3">
+                      {classroomsForYear.map((c) => (
+                        <label key={c.id} className="flex cursor-pointer items-center gap-2 py-1">
+                          <Checkbox
+                            checked={ruleForm.classroom_ids.includes(c.id)}
+                            onCheckedChange={(v) =>
+                              setRuleForm((f) => ({
+                                ...f,
+                                classroom_ids: v
+                                  ? [...f.classroom_ids, c.id]
+                                  : f.classroom_ids.filter((x) => x !== c.id),
+                              }))
+                            }
+                          />
+                          <span className="text-sm">{c.name}</span>
+                        </label>
+                      ))}
                     </ScrollArea>
-                  </>
+                  </div>
                 )}
-              </div>
-            )}
-            </div>
 
-            <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">3. Excepto</p>
-              <ChargeRuleExceptStudentsField
-                students={variant === "event" ? students : selectableStudents.length > 0 ? selectableStudents : students}
-                selectedIds={ruleForm.except_student_ids}
-                excludeFromListIds={ruleForm.target_scope === "students" ? ruleForm.student_ids : []}
-                onChange={(ids) => setRuleForm((f) => ({ ...f, except_student_ids: ids }))}
-              />
-            </div>
+                {ruleForm.target_scope === "students" && (
+                  <div className="grid gap-2">
+                    <div className="flex items-center justify-between">
+                      <Label>{t("students_label")}</Label>
+                      {variant !== "event" && ruleForm.entity_id ? (
+                        <span className="text-xs text-muted-foreground">
+                          {dialogEnrolledLoading ? (
+                            <span className="inline-flex items-center gap-1">
+                              <Loader2 className="h-3 w-3 animate-spin" /> {t("loading_enrolled")}
+                            </span>
+                          ) : (
+                            t("enrolled_count", { count: selectableStudents.length })
+                          )}
+                        </span>
+                      ) : null}
+                    </div>
 
-            <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">4. Valor e calendário</p>
-              <div className="grid grid-cols-2 gap-3">
+                    {variant !== "event" && !ruleForm.entity_id ? (
+                      <div className="rounded-md border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+                        {t("select_entity_first", { entity: entityLabel.toLowerCase() })}
+                      </div>
+                    ) : dialogEnrolledLoading ? (
+                      <div className="flex items-center justify-center py-6 text-xs text-muted-foreground">
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" /> {t("loading_enrolled")}
+                      </div>
+                    ) : selectableStudents.length === 0 && variant !== "event" ? (
+                      <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
+                        {t("no_enrolled_students", { entity: entityLabel.toLowerCase() })}
+                      </div>
+                    ) : (
+                      <>
+                        <Input
+                          type="search"
+                          placeholder={t("search_enrolled_placeholder")}
+                          value={studentSearch}
+                          onChange={(e) => setStudentSearch(e.target.value)}
+                          className="h-8 bg-background text-xs"
+                        />
+                        <ScrollArea className="h-44 rounded-md border border-border p-3">
+                          {filteredSelectableStudents.length === 0 ? (
+                            <p className="py-4 text-center text-xs text-muted-foreground">{t("no_student_found")}</p>
+                          ) : (
+                            filteredSelectableStudents.map((s) => (
+                              <label key={s.id} className="flex cursor-pointer items-center gap-2 py-1">
+                                <Checkbox
+                                  checked={ruleForm.student_ids.includes(s.id)}
+                                  onCheckedChange={(v) =>
+                                    setRuleForm((f) => ({
+                                      ...f,
+                                      student_ids: v
+                                        ? [...f.student_ids, s.id]
+                                        : f.student_ids.filter((x) => x !== s.id),
+                                    }))
+                                  }
+                                />
+                                <span className="text-sm">{s.full_name}</span>
+                              </label>
+                            ))
+                          )}
+                        </ScrollArea>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    className="text-left text-xs font-medium text-primary underline-offset-2 hover:underline"
+                    onClick={() => setShowExceptStudents((v) => !v)}
+                  >
+                    {showExceptStudents ? t("hide_except_students") : t("show_except_students")}
+                  </button>
+                  {showExceptStudents ? (
+                    <ChargeRuleExceptStudentsField
+                      students={
+                        variant === "event"
+                          ? students
+                          : selectableStudents.length > 0
+                            ? selectableStudents
+                            : students
+                      }
+                      selectedIds={ruleForm.except_student_ids}
+                      excludeFromListIds={ruleForm.target_scope === "students" ? ruleForm.student_ids : []}
+                      onChange={(ids) => setRuleForm((f) => ({ ...f, except_student_ids: ids }))}
+                    />
+                  ) : null}
+                </div>
+              </>
+            ) : null}
+
+            {ruleWizardStep === 3 ? (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="grid gap-2">
+                    <Label>{t("amount_per_period")}</Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      className="bg-background"
+                      value={ruleForm.monthly_amount}
+                      onChange={(e) => setRuleForm((f) => ({ ...f, monthly_amount: e.target.value }))}
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label>{t("due_day")}</Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={28}
+                      className="bg-background"
+                      value={ruleForm.due_day}
+                      onChange={(e) => setRuleForm((f) => ({ ...f, due_day: e.target.value }))}
+                    />
+                  </div>
+                </div>
+
                 <div className="grid gap-2">
-                  <Label>{t("amount_per_period")}</Label>
-                  <Input type="number" min={0} className="bg-background" value={ruleForm.monthly_amount} onChange={(e) => setRuleForm((f) => ({ ...f, monthly_amount: e.target.value }))} />
+                  <Label>{t("recurrence_label")}</Label>
+                  <Select
+                    value={ruleForm.recurrence}
+                    onValueChange={(v) => setRuleForm((f) => ({ ...f, recurrence: v as FeeRecurrence }))}
+                  >
+                    <SelectTrigger className="bg-background">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(Object.keys(recurrenceLabels) as FeeRecurrence[]).map((k) => (
+                        <SelectItem key={k} value={k}>
+                          {recurrenceLabels[k]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
+
+                <ChargeRulePeriodFields
+                  startValue={ruleForm.billing_period_start}
+                  endValue={ruleForm.billing_period_end}
+                  onStartChange={(v) => setRuleForm((f) => ({ ...f, billing_period_start: v }))}
+                  onEndChange={(v) => setRuleForm((f) => ({ ...f, billing_period_end: v }))}
+                  startLabel={t("billing_period_start")}
+                  endLabel={t("billing_period_end")}
+                  hint={t("periods_hint")}
+                />
+
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 p-3">
+                  <div>
+                    <Label className="text-sm font-medium">{t("generate_all_upfront_label")}</Label>
+                    <p className="text-xs text-muted-foreground">{t("generate_all_upfront_hint")}</p>
+                  </div>
+                  <Switch
+                    checked={ruleForm.generate_all_upfront}
+                    onCheckedChange={(v) => setRuleForm((f) => ({ ...f, generate_all_upfront: v }))}
+                  />
+                </div>
+
                 <div className="grid gap-2">
-                  <Label>{t("due_day")}</Label>
-                  <Input type="number" min={1} max={28} className="bg-background" value={ruleForm.due_day} onChange={(e) => setRuleForm((f) => ({ ...f, due_day: e.target.value }))} />
+                  <Label>{t("notes_optional")}</Label>
+                  <Textarea
+                    rows={2}
+                    className="bg-background"
+                    value={ruleForm.notes}
+                    onChange={(e) => setRuleForm((f) => ({ ...f, notes: e.target.value }))}
+                  />
                 </div>
-              </div>
-
-              <div className="grid gap-2">
-                <Label>{t("recurrence_label")}</Label>
-                <Select value={ruleForm.recurrence} onValueChange={(v) => setRuleForm((f) => ({ ...f, recurrence: v as FeeRecurrence }))}>
-                  <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {(Object.keys(recurrenceLabels) as FeeRecurrence[]).map((k) => (
-                      <SelectItem key={k} value={k}>{recurrenceLabels[k]}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <ChargeRulePeriodFields
-                startValue={ruleForm.billing_period_start}
-                endValue={ruleForm.billing_period_end}
-                onStartChange={(v) => setRuleForm((f) => ({ ...f, billing_period_start: v }))}
-                onEndChange={(v) => setRuleForm((f) => ({ ...f, billing_period_end: v }))}
-                startLabel={t("billing_period_start")}
-                endLabel={t("billing_period_end")}
-                hint={t("periods_hint")}
-              />
-            </div>
-
-            <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">5. Opções</p>
-              <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background p-3">
-                <div>
-                  <Label className="text-sm font-medium">{t("generate_all_upfront_label")}</Label>
-                  <p className="text-xs text-muted-foreground">{t("generate_all_upfront_hint")}</p>
-                </div>
-                <Switch checked={ruleForm.generate_all_upfront} onCheckedChange={(v) => setRuleForm((f) => ({ ...f, generate_all_upfront: v }))} />
-              </div>
-              <div className="grid gap-2">
-                <Label>{t("notes_optional")}</Label>
-                <Textarea rows={2} className="bg-background" value={ruleForm.notes} onChange={(e) => setRuleForm((f) => ({ ...f, notes: e.target.value }))} />
-              </div>
-            </div>
+              </>
+            ) : null}
           </div>
-          <DialogFooter className="gap-2">
-            <Button type="button" variant="outline" onClick={() => setRuleDialog(false)}>{t("cancel")}</Button>
-            <Button type="button" onClick={() => void saveRule()}>{t("save")}</Button>
+
+          <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-between">
+            <Button type="button" variant="ghost" onClick={() => setRuleDialog(false)}>
+              {t("cancel")}
+            </Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              {ruleWizardStep > 1 ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setRuleWizardStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3) : s))}
+                >
+                  {t("wizard_back")}
+                </Button>
+              ) : null}
+              {ruleWizardStep < 3 ? (
+                <Button type="button" onClick={goRuleWizardNext}>
+                  {t("wizard_next")}
+                </Button>
+              ) : (
+                <Button type="button" onClick={() => void saveRule()}>
+                  {editingRule ? t("wizard_save_edit") : t("wizard_save")}
+                </Button>
+              )}
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>

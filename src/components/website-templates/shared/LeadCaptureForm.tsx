@@ -7,9 +7,11 @@ type Props = {
   slug: string;
   mode: "info" | "visit";
   className?: string;
+  /** Link para pré-inscrição completa (após pedido de info/visita). */
+  preEnrollmentHref?: string;
 };
 
-export function LeadCaptureForm({ slug, mode, className }: Props) {
+export function LeadCaptureForm({ slug, mode, className, preEnrollmentHref }: Props) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,8 +54,21 @@ export function LeadCaptureForm({ slug, mode, className }: Props) {
 
   if (done) {
     return (
-      <div className={cn("rounded-2xl border border-white/20 bg-white/10 p-6 text-sm", className)}>
-        Pedido enviado. A escola entrará em contacto em breve.
+      <div className={cn("space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-sm text-emerald-950", className)}>
+        <p className="font-semibold">
+          {mode === "visit" ? "Pedido de visita enviado." : "Pedido de informações enviado."}
+        </p>
+        <p className="text-emerald-900/80">
+          A escola entrará em contacto em breve. Isto ainda não é a pré-inscrição completa.
+        </p>
+        {preEnrollmentHref ? (
+          <a
+            href={preEnrollmentHref}
+            className="inline-flex min-h-10 items-center justify-center rounded-full bg-[var(--site-primary)] px-4 text-xs font-semibold text-white"
+          >
+            Fazer pré-inscrição online
+          </a>
+        ) : null}
       </div>
     );
   }

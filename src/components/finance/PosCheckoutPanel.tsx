@@ -153,6 +153,23 @@ export function PosCheckoutPanel() {
       toast({ title: "Seleccione lançamentos", variant: "destructive" });
       return;
     }
+    // Abrir já no clique (gesto do utilizador) — senão o browser bloqueia e forçava download
+    const previewWindow = window.open("about:blank", "_blank");
+    if (!previewWindow) {
+      toast({
+        title: "Separador bloqueado",
+        description: "Permita pop-ups para este site para ver o rascunho sem descarregar.",
+        variant: "destructive",
+      });
+      return;
+    }
+    try {
+      previewWindow.document.title = "A gerar rascunho…";
+      previewWindow.document.body.innerHTML =
+        '<p style="font-family:system-ui;padding:2rem;color:#444">A gerar rascunho…</p>';
+    } catch {
+      /* cross-origin / restrição — seguir na mesma */
+    }
     setBusy(true);
     try {
       const { customerName, customerNif, guardianName, cart } = await resolveCartCustomer();
@@ -167,12 +184,18 @@ export function PosCheckoutPanel() {
         customerName,
         customerNif,
         guardianName,
+        previewWindow,
       });
       toast({
-        title: "Rascunho gerado",
-        description: "PDF de pré-visualização — não é documento fiscal.",
+        title: "Rascunho aberto",
+        description: "Pré-visualização noutro separador — não é documento fiscal.",
       });
     } catch (e) {
+      try {
+        previewWindow.close();
+      } catch {
+        /* ignore */
+      }
       toast({
         title: "Pré-visualização",
         description: e instanceof Error ? e.message : String(e),
