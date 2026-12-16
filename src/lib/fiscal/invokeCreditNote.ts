@@ -16,11 +16,17 @@ export async function invokeCreditNote(
   reason: string,
   partialAmount?: number,
   selectedItemDesc?: string,
+  opts?: {
+    disposition?: "student_credit" | "refund";
+    refundMethod?: string | null;
+  },
 ): Promise<IssueCreditNoteResult> {
   return CreditNoteService.issueCreditNote({
     originalInvoiceId: invoiceId,
     reason,
     partialAmount,
     selectedItemDesc,
+    disposition: opts?.disposition,
+    refundMethod: opts?.refundMethod,
   });
 }

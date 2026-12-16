@@ -1,17 +1,28 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Loader2, Plus, Trash2, Send } from "lucide-react";
+import {
+  Loader2,
+  Plus,
+  Trash2,
+  Send,
+  FileText,
+  ListChecks,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { useAcademicYear } from "@/context/AcademicYearContext";
 import { BillingEngineService, type BillingLineItemInput } from "@/lib/fiscal/services/billingEngineService";
 import { submitInvoiceToAgtFe } from "@/lib/fiscal/feSubmitGate";
 import { downloadFiscalInvoicePdfById } from "@/lib/fiscal/downloadFiscalInvoicePdf";
@@ -22,6 +33,9 @@ import {
   listPendingBillingItems,
   type BillingLedgerTender,
 } from "@/lib/fiscal/billingLedgerService";
+import { issueAdvanceInvoice } from "@/lib/fiscal/processStudentPayment";
+
+const ALL_CLASSES = "__ALL__";
 
 function mapPaymentToTender(method: string): BillingLedgerTender["method"] {
   const m = method.toLowerCase();
@@ -53,12 +67,25 @@ const MODULE_LABEL: Record<string, string> = {
   enrollment: "Matrícula",
 };
 
+const WIZARD_STEPS = [
+  { id: 1 as const, title: "Tipo", hint: "O que pretende faturar?" },
+  { id: 2 as const, title: "Cliente", hint: "Quem é o adquirente?" },
+  { id: 3 as const, title: "Itens", hint: "O que entra na fatura?" },
+  { id: 4 as const, title: "Emitir", hint: "Confirme e emita o documento." },
+];
+
+type WizardStep = 1 | 2 | 3 | 4;
+
 type StudentLite = {
   id: string;
   full_name: string;
   parent_id: string | null;
   tax_id: string | null;
+  classroom_id: string | null;
+  classroom?: { name: string | null; academic_year_id?: string | null } | null;
 };
+
+type ClassroomLite = { id: string; name: string };
 
 type PendingCharge = {
   id: string;
@@ -79,6 +106,8 @@ type ComposerLine = {
   discount: string;
   taxPreset: EducationalServiceCategory;
 };
+
+type EmitMode = "charges" | "manual";
 
 function emptyLine(): ComposerLine {
   return {
@@ -123,13 +152,20 @@ function lineToBilling(l: ComposerLine): BillingLineItemInput | null {
   };
 }
 
-/** Compositor manual FR/FT — linhas livres e/ou ligação opcional a cobranças em aberto. */
+/** Assistente em 4 passos para emitir FR/FT (cobranças em aberto ou serviço avulso). */
 export function ManualInvoiceComposerPanel() {
+  const { selectedYearId } = useAcademicYear();
   const [schoolId, setSchoolId] = useState<string | null>(null);
   const [students, setStudents] = useState<StudentLite[]>([]);
+  const [classrooms, setClassrooms] = useState<ClassroomLite[]>([]);
   const [studentId, setStudentId] = useState("");
+  /** Multi-selecção no modo cobranças (ex.: irmãos do mesmo encarregado). */
+  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
+  const [classroomFilter, setClassroomFilter] = useState(ALL_CLASSES);
+  const [studentSearch, setStudentSearch] = useState("");
   const [clienteNome, setClienteNome] = useState("");
   const [clienteNif, setClienteNif] = useState("999999999");
+  const [emitMode, setEmitMode] = useState<EmitMode>("charges");
   const [docMode, setDocMode] = useState<"FR" | "FT">("FR");
   const [paymentMethod, setPaymentMethod] = useState("Numerário");
   const [notes, setNotes] = useState("");
@@ -138,6 +174,10 @@ export function ManualInvoiceComposerPanel() {
   const [linkedChargeIds, setLinkedChargeIds] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [lastDoc, setLastDoc] = useState<{ id: string; number: string } | null>(null);
+  const [chargeSearch, setChargeSearch] = useState("");
+  const [step, setStep] = useState<WizardStep>(1);
+  const [tenderAmount, setTenderAmount] = useState("");
+  const [excessMode, setExcessMode] = useState<"change" | "advance" | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -151,13 +191,27 @@ export function ManualInvoiceComposerPanel() {
       if (!sid) return;
       const { data: studs } = await supabase
         .from("students")
-        .select("id, full_name, parent_id, tax_id")
+        .select("id, full_name, parent_id, tax_id, classroom_id, classroom:classrooms(name, academic_year_id)")
         .eq("school_id", sid)
         .order("full_name")
-        .limit(800);
+        .limit(1200);
       setStudents((studs as StudentLite[]) || []);
     })();
   }, []);
+
+  useEffect(() => {
+    if (!schoolId) {
+      setClassrooms([]);
+      return;
+    }
+    void (async () => {
+      let q = supabase.from("classrooms").select("id, name").eq("school_id", schoolId).order("name");
+      if (selectedYearId) q = q.eq("academic_year_id", selectedYearId);
+      const { data } = await q;
+      setClassrooms((data as ClassroomLite[]) || []);
+      setClassroomFilter(ALL_CLASSES);
+    })();
+  }, [schoolId, selectedYearId]);
 
   const loadPendingCharges = useCallback(async () => {
     if (!schoolId) {
@@ -165,9 +219,10 @@ export function ManualInvoiceComposerPanel() {
       return;
     }
     try {
+      // Sempre carregar todas as pendentes da escola — o filtro por aluno é local.
       const rows = await listPendingBillingItems({
         schoolId,
-        studentId: studentId || null,
+        studentId: null,
         includeFuture: true,
       });
       const filtered = (rows as PendingCharge[]).filter((r) => LINKABLE_MODULES.has(r.source_module));
@@ -186,7 +241,7 @@ export function ManualInvoiceComposerPanel() {
         variant: "destructive",
       });
     }
-  }, [schoolId, studentId]);
+  }, [schoolId]);
 
   useEffect(() => {
     void loadPendingCharges();
@@ -227,8 +282,11 @@ export function ManualInvoiceComposerPanel() {
   const fillFromStudent = useCallback(
     async (id: string) => {
       setStudentId(id);
-      setLinkedChargeIds({});
-      if (!id) return;
+      if (!id) {
+        setClienteNome("");
+        setClienteNif("999999999");
+        return;
+      }
       const stud = students.find((s) => s.id === id);
       if (!stud) return;
       await applyCustomerFromParty({
@@ -240,6 +298,105 @@ export function ManualInvoiceComposerPanel() {
     },
     [students, applyCustomerFromParty],
   );
+
+  const syncCustomerFromStudents = useCallback(
+    async (ids: string[]) => {
+      if (ids.length === 0) {
+        setClienteNome("");
+        setClienteNif("999999999");
+        return;
+      }
+      const first = students.find((s) => s.id === ids[0]);
+      if (!first) return;
+      await applyCustomerFromParty({
+        guardianId: first.parent_id,
+        studentId: first.id,
+        studentName: first.full_name,
+        studentTaxId: first.tax_id,
+      });
+    },
+    [students, applyCustomerFromParty],
+  );
+
+  const toggleSelectedStudent = useCallback(
+    (id: string) => {
+      const next = selectedStudentIds.includes(id)
+        ? selectedStudentIds.filter((x) => x !== id)
+        : [...selectedStudentIds, id];
+      setSelectedStudentIds(next);
+      const keep = new Set(next);
+      setLinkedChargeIds((linked) => {
+        const out: Record<string, boolean> = {};
+        for (const [chargeId, on] of Object.entries(linked)) {
+          if (!on) continue;
+          const charge = pendingCharges.find((c) => c.id === chargeId);
+          if (charge && keep.has(charge.student_id)) out[chargeId] = true;
+        }
+        return out;
+      });
+      void syncCustomerFromStudents(next);
+    },
+    [selectedStudentIds, pendingCharges, syncCustomerFromStudents],
+  );
+
+  const studentById = useMemo(() => {
+    const m = new Map<string, StudentLite>();
+    for (const s of students) m.set(s.id, s);
+    return m;
+  }, [students]);
+
+  /** Alunos com pelo menos uma cobrança pendente (e turma do ano letivo, quando aplicável). */
+  const studentsWithPending = useMemo(() => {
+    const totals = new Map<string, { count: number; amount: number }>();
+    for (const c of pendingCharges) {
+      const cur = totals.get(c.student_id) ?? { count: 0, amount: 0 };
+      cur.count += 1;
+      cur.amount += Number(c.total_amount) || 0;
+      totals.set(c.student_id, cur);
+    }
+    const yearClassroomIds = new Set(classrooms.map((c) => c.id));
+    const rows: Array<StudentLite & { pendingCount: number; pendingAmount: number }> = [];
+    for (const [sid, agg] of totals) {
+      const stud = studentById.get(sid);
+      if (!stud) continue;
+      if (selectedYearId && classrooms.length > 0) {
+        // Só alunos da turma do ano corrente, ou sem turma.
+        if (stud.classroom_id && !yearClassroomIds.has(stud.classroom_id)) continue;
+      }
+      rows.push({ ...stud, pendingCount: agg.count, pendingAmount: agg.amount });
+    }
+    rows.sort((a, b) => a.full_name.localeCompare(b.full_name, undefined, { sensitivity: "base" }));
+    return rows;
+  }, [pendingCharges, studentById, classrooms, selectedYearId]);
+
+  const filteredDebtors = useMemo(() => {
+    const q = studentSearch.trim().toLowerCase();
+    return studentsWithPending.filter((s) => {
+      if (classroomFilter !== ALL_CLASSES && s.classroom_id !== classroomFilter) return false;
+      if (q && !s.full_name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [studentsWithPending, classroomFilter, studentSearch]);
+
+  const selectedStudentsPendingTotal = useMemo(() => {
+    const set = new Set(selectedStudentIds);
+    return studentsWithPending
+      .filter((s) => set.has(s.id))
+      .reduce(
+        (acc, s) => {
+          acc.count += s.pendingCount;
+          acc.amount += s.pendingAmount;
+          return acc;
+        },
+        { count: 0, amount: 0 },
+      );
+  }, [studentsWithPending, selectedStudentIds]);
+
+  const chargesForSelectedStudents = useMemo(() => {
+    if (selectedStudentIds.length === 0) return [];
+    const set = new Set(selectedStudentIds);
+    return pendingCharges.filter((c) => set.has(c.student_id));
+  }, [pendingCharges, selectedStudentIds]);
 
   const selectedChargeIds = useMemo(
     () => Object.keys(linkedChargeIds).filter((k) => linkedChargeIds[k]),
@@ -254,15 +411,29 @@ export function ManualInvoiceComposerPanel() {
     [pendingCharges, linkedChargeIds],
   );
 
-  const toggleCharge = async (charge: PendingCharge, checked: boolean) => {
-    setLinkedChargeIds((prev) => ({ ...prev, [charge.id]: checked }));
-    if (!checked) return;
-    await applyCustomerFromParty({
-      guardianId: charge.guardian_id,
-      studentId: charge.student_id,
-      studentName: charge.student?.full_name,
+  const visibleCharges = useMemo(() => {
+    const base = emitMode === "charges" ? chargesForSelectedStudents : pendingCharges;
+    const q = chargeSearch.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter((c) => {
+      const hay = [c.description, c.student?.full_name, MODULE_LABEL[c.source_module], c.due_date]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
     });
-    if (!studentId && charge.student_id) setStudentId(charge.student_id);
+  }, [emitMode, chargesForSelectedStudents, pendingCharges, chargeSearch]);
+
+  const toggleCharge = (charge: PendingCharge, checked: boolean) => {
+    setLinkedChargeIds((prev) => ({ ...prev, [charge.id]: checked }));
+  };
+
+  const selectAllVisibleCharges = () => {
+    setLinkedChargeIds((prev) => {
+      const next = { ...prev };
+      for (const c of visibleCharges) next[c.id] = true;
+      return next;
+    });
   };
 
   const parsedLines = useMemo(() => lines.map(lineToBilling).filter(Boolean) as BillingLineItemInput[], [lines]);
@@ -279,20 +450,95 @@ export function ManualInvoiceComposerPanel() {
     return { net, tax, gross: net + tax };
   }, [parsedLines]);
 
-  const displayGross = selectedChargeIds.length > 0 ? linkedTotal : totals.gross;
+  const displayGross = emitMode === "charges" ? linkedTotal : totals.gross;
+
+  const switchMode = (mode: EmitMode) => {
+    setEmitMode(mode);
+    setLastDoc(null);
+    setStudentSearch("");
+    setClassroomFilter(ALL_CLASSES);
+    setLinkedChargeIds({});
+    setSelectedStudentIds([]);
+    if (mode === "charges") {
+      setLines([emptyLine()]);
+      setStudentId("");
+      setClienteNome("");
+      setClienteNif("999999999");
+    }
+  };
+
+  const validateStep = (s: WizardStep): boolean => {
+    if (s === 1) return true;
+    if (s === 2) {
+      if (emitMode === "charges" && selectedStudentIds.length === 0) {
+        toast({ title: "Seleccione pelo menos um aluno com cobranças em aberto", variant: "destructive" });
+        return false;
+      }
+      if (!clienteNome.trim()) {
+        toast({ title: "Indique o nome do adquirente", variant: "destructive" });
+        return false;
+      }
+      return true;
+    }
+    if (s === 3) {
+      if (emitMode === "charges") {
+        if (selectedChargeIds.length === 0) {
+          toast({ title: "Seleccione pelo menos uma cobrança", variant: "destructive" });
+          return false;
+        }
+        return true;
+      }
+      if (!parsedLines.length) {
+        toast({ title: "Adicione um serviço com descrição e valor", variant: "destructive" });
+        return false;
+      }
+      return true;
+    }
+    return true;
+  };
+
+  const goNext = () => {
+    if (!validateStep(step)) return;
+    setStep((s) => Math.min(4, s + 1) as WizardStep);
+  };
+
+  const goBack = () => setStep((s) => Math.max(1, s - 1) as WizardStep);
+
+  const goToStep = (target: WizardStep) => {
+    if (target <= step) {
+      setStep(target);
+      return;
+    }
+    for (let s = step; s < target; s++) {
+      if (!validateStep(s as WizardStep)) return;
+    }
+    setStep(target);
+  };
+
+  const resetWizard = () => {
+    setStep(1);
+    setLinkedChargeIds({});
+    setSelectedStudentIds([]);
+    setLines([emptyLine()]);
+    setNotes("");
+    setChargeSearch("");
+    setLastDoc(null);
+  };
 
   const emit = async () => {
     if (!schoolId) {
       toast({ title: "Escola não resolvida", variant: "destructive" });
       return;
     }
+    if (!validateStep(2) || !validateStep(3)) return;
 
-    // Caminho A: ligar cobranças em aberto (ledger → FR/FT)
-    if (selectedChargeIds.length > 0) {
-      if (parsedLines.length > 0) {
+    if (emitMode === "charges") {
+      const delivered = Number(tenderAmount) || linkedTotal;
+      const excess = Math.round((delivered - linkedTotal) * 100) / 100;
+      if (docMode === "FR" && excess > 0.01 && excessMode !== "change" && excessMode !== "advance") {
         toast({
-          title: "Escolha um modo",
-          description: "Com cobranças ligadas, remova as linhas livres (ou desmarque as cobranças).",
+          title: "Escolha o destino do excedente",
+          description: "Devolver troco ou guardar como adiantamento (FA).",
           variant: "destructive",
         });
         return;
@@ -309,6 +555,7 @@ export function ManualInvoiceComposerPanel() {
           : await checkoutBillingItems({
               itemIds: selectedChargeIds,
               mode: "FR",
+              // Checkout exige tender = total; excesso trata-se depois (troco anotado ou FA).
               tenders: [{ method: mapPaymentToTender(paymentMethod), amount: linkedTotal }],
               customerName: clienteNome.trim() || null,
               customerNif: clienteNif.trim() || null,
@@ -316,15 +563,59 @@ export function ManualInvoiceComposerPanel() {
               posTerminalId: null,
               cashSessionId: null,
             });
-      setBusy(false);
       if (!result.ok || !result.invoiceId) {
+        setBusy(false);
         toast({ title: "Emissão falhou", description: result.message, variant: "destructive" });
         return;
       }
+
+      let faNote = "";
+      if (docMode === "FR" && excess > 0.01 && excessMode === "advance") {
+        const studId = selectedStudentIds[0] || studentId;
+        const stud = students.find((s) => s.id === studId);
+        const fa = await issueAdvanceInvoice({
+          schoolId,
+          studentId: studId,
+          amount: excess,
+          studentName: stud?.full_name,
+          guardianId: stud?.parent_id || null,
+          clienteNome: clienteNome.trim() || null,
+          clienteNif: clienteNif.trim() || null,
+          paymentMethod,
+          paymentId: result.paymentId || null,
+        });
+        if (fa.ok && fa.faDocumentNumber) {
+          faNote = ` · FA ${fa.faDocumentNumber}`;
+          await supabase
+            .from("invoices")
+            .update({
+              advance_invoice_id: fa.faInvoiceId,
+              excess_handled_as: "advance",
+            } as never)
+            .eq("id", result.invoiceId);
+        } else if (!fa.ok) {
+          toast({
+            title: "FR emitida; FA de adiantamento falhou",
+            description: fa.error,
+            variant: "destructive",
+          });
+        }
+      } else if (docMode === "FR" && excess > 0.01 && excessMode === "change") {
+        await supabase
+          .from("invoices")
+          .update({
+            change_returned: excess,
+            excess_handled_as: "change",
+          } as never)
+          .eq("id", result.invoiceId);
+        faNote = ` · troco ${excess.toLocaleString("pt-PT")} Kz`;
+      }
+
+      setBusy(false);
       setLastDoc({ id: result.invoiceId, number: result.documentNumber || result.invoiceId.slice(0, 8) });
       toast({
-        title: docMode === "FR" ? "FR emitida" : "FT emitida",
-        description: result.documentNumber,
+        title: docMode === "FR" ? "Fatura/recibo emitida" : "Fatura a crédito emitida",
+        description: `${result.documentNumber || ""}${faNote}`.trim(),
       });
       try {
         await downloadFiscalInvoicePdfById(result.invoiceId);
@@ -333,17 +624,9 @@ export function ManualInvoiceComposerPanel() {
       }
       setLinkedChargeIds({});
       setNotes("");
+      setTenderAmount("");
+      setExcessMode(null);
       void loadPendingCharges();
-      return;
-    }
-
-    // Caminho B: linhas livres (comportamento actual)
-    if (!clienteNome.trim()) {
-      toast({ title: "Indique o nome do cliente / adquirente", variant: "destructive" });
-      return;
-    }
-    if (!parsedLines.length) {
-      toast({ title: "Adicione linhas ou ligue cobranças em aberto", variant: "destructive" });
       return;
     }
 
@@ -412,7 +695,7 @@ export function ManualInvoiceComposerPanel() {
     setBusy(false);
     setLastDoc({ id: result.invoiceId, number: result.documentNumber || result.invoiceId.slice(0, 8) });
     toast({
-      title: docMode === "FR" ? "FR emitida" : "FT emitida",
+      title: docMode === "FR" ? "Fatura/recibo emitida" : "Fatura a crédito emitida",
       description: result.documentNumber,
     });
 
@@ -426,274 +709,627 @@ export function ManualInvoiceComposerPanel() {
     setNotes("");
   };
 
-  return (
-    <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        Pode emitir com linhas livres ou ligar opcionalmente cobranças em aberto (propinas, extracurriculares,
-        transporte, refeições, eventos). No balcão:{" "}
-        <Link to="/financeiro/pos" className="text-primary underline">
-          Financeiro → Balcão
-        </Link>
-        .
-      </p>
+  const currentHint = WIZARD_STEPS.find((s) => s.id === step)?.hint ?? "";
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Compositor</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
+  return (
+    <div className="mx-auto w-full max-w-3xl space-y-5">
+      <div>
+        <h2 className="text-lg font-semibold tracking-tight text-foreground">Emitir fatura</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Siga os passos. Pode selecionar vários alunos (ex.: irmãos) no mesmo recibo.
+        </p>
+      </div>
+
+      <div className="grid gap-2 sm:grid-cols-4">
+        {WIZARD_STEPS.map((s) => {
+          const active = step === s.id;
+          const done = step > s.id;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => goToStep(s.id)}
+              className={cn(
+                "rounded-xl border px-3 py-2.5 text-left transition-colors",
+                active
+                  ? "border-primary bg-primary/10 text-foreground"
+                  : done
+                    ? "border-border bg-muted/40 text-foreground"
+                    : "border-border text-muted-foreground",
+              )}
+            >
+              <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide">
+                <span
+                  className={cn(
+                    "flex h-5 w-5 items-center justify-center rounded-full text-[10px]",
+                    active || done ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
+                  )}
+                >
+                  {done ? <CheckCircle2 className="h-3.5 w-3.5" /> : s.id}
+                </span>
+                {s.id}. {s.title}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-xs text-muted-foreground">{currentHint}</p>
+
+      <Card className="shadow-card">
+        <CardContent className="space-y-5 pt-6" key={`step-${step}`}>
+          {step === 1 ? (
             <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <Label>Aluno (opcional)</Label>
-                <Select value={studentId || "none"} onValueChange={(v) => void fillFromStudent(v === "none" ? "" : v)}>
-                  <SelectTrigger><SelectValue placeholder="Consumidor / escolher aluno" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Sem aluno (cliente livre)</SelectItem>
-                    {students.map((s) => (
-                      <SelectItem key={s.id} value={s.id}>{s.full_name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label>Tipo de documento</Label>
-                <Select value={docMode} onValueChange={(v) => setDocMode(v as "FR" | "FT")}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="FR">FR — Fatura/Recibo (pago agora)</SelectItem>
-                    <SelectItem value="FT">FT — Fatura a crédito (pagar depois)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label>Nome do adquirente</Label>
-                <Input value={clienteNome} onChange={(e) => setClienteNome(e.target.value)} placeholder="Nome / Encargado" />
-              </div>
-              <div>
-                <Label>NIF</Label>
-                <Input value={clienteNif} onChange={(e) => setClienteNif(e.target.value)} placeholder="999999999" />
-              </div>
-              {docMode === "FR" && (
+              <button
+                type="button"
+                onClick={() => switchMode("charges")}
+                className={cn(
+                  "rounded-xl border px-4 py-5 text-left transition-colors",
+                  emitMode === "charges"
+                    ? "border-primary bg-primary/5 ring-1 ring-primary/30"
+                    : "border-border hover:bg-muted/40",
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 text-sm font-semibold">
+                    <ListChecks className="h-4 w-4" /> Cobranças em aberto
+                  </span>
+                  {emitMode === "charges" ? <CheckCircle2 className="h-4 w-4 text-primary" /> : null}
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Propinas, matrículas, transporte, extracurriculares, refeições ou eventos já registados.
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => switchMode("manual")}
+                className={cn(
+                  "rounded-xl border px-4 py-5 text-left transition-colors",
+                  emitMode === "manual"
+                    ? "border-primary bg-primary/5 ring-1 ring-primary/30"
+                    : "border-border hover:bg-muted/40",
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 text-sm font-semibold">
+                    <FileText className="h-4 w-4" /> Serviço avulso
+                  </span>
+                  {emitMode === "manual" ? <CheckCircle2 className="h-4 w-4 text-primary" /> : null}
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Descrição e valor livres — material, uniformes, taxas administrativas, etc.
+                </p>
+              </button>
+            </div>
+          ) : null}
+
+          {step === 2 ? (
+            <div className="space-y-4">
+              {emitMode === "charges" ? (
+                <div className="space-y-3">
+                  <div>
+                    <Label>Alunos com cobranças em aberto *</Label>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Pode seleccionar vários alunos (ex.: irmãos). O total soma as cobranças escolhidas no passo seguinte.
+                    </p>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-[minmax(0,14rem)_1fr]">
+                    <div>
+                      <Label className="text-xs">Turma</Label>
+                      <Select value={classroomFilter} onValueChange={setClassroomFilter}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Turma" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={ALL_CLASSES}>Todas as turmas</SelectItem>
+                          {classrooms.map((c) => (
+                            <SelectItem key={c.id} value={c.id}>
+                              {c.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label className="text-xs">Pesquisar</Label>
+                      <Input
+                        placeholder="Nome do aluno…"
+                        value={studentSearch}
+                        onChange={(e) => setStudentSearch(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  {filteredDebtors.length === 0 ? (
+                    <div className="rounded-xl border border-dashed bg-muted/20 px-4 py-8 text-center text-sm text-muted-foreground">
+                      {studentsWithPending.length === 0
+                        ? "Não há alunos com cobranças em aberto."
+                        : "Nenhum aluno corresponde aos filtros."}
+                    </div>
+                  ) : (
+                    <div className="max-h-64 space-y-1 overflow-y-auto rounded-xl border">
+                      {filteredDebtors.map((s) => {
+                        const selected = selectedStudentIds.includes(s.id);
+                        return (
+                          <label
+                            key={s.id}
+                            className={cn(
+                              "flex w-full cursor-pointer items-center gap-3 border-b px-3 py-2.5 text-left last:border-b-0 transition-colors",
+                              selected ? "bg-primary/5" : "hover:bg-muted/40",
+                            )}
+                          >
+                            <Checkbox
+                              checked={selected}
+                              onCheckedChange={() => void toggleSelectedStudent(s.id)}
+                            />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-medium text-foreground">{s.full_name}</span>
+                              <span className="text-xs text-muted-foreground">
+                                {s.classroom?.name?.trim() || "Sem turma"}
+                                {" · "}
+                                {s.pendingCount} cobrança(s)
+                              </span>
+                            </span>
+                            <span className="shrink-0 text-sm font-semibold tabular-nums">
+                              {fmtAOA(s.pendingAmount)}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {selectedStudentIds.length > 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      {selectedStudentIds.length} aluno(s) · {selectedStudentsPendingTotal.count} cobrança(s) em aberto ·{" "}
+                      <span className="font-semibold text-foreground">
+                        {fmtAOA(selectedStudentsPendingTotal.amount)}
+                      </span>
+                    </p>
+                  ) : null}
+                </div>
+              ) : (
                 <div>
-                  <Label>Meio de pagamento</Label>
-                  <Select value={paymentMethod} onValueChange={setPaymentMethod}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                  <Label>Aluno (opcional)</Label>
+                  <Select
+                    value={studentId || "none"}
+                    onValueChange={(v) => void fillFromStudent(v === "none" ? "" : v)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Escolher aluno" />
+                    </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Numerário">Numerário</SelectItem>
-                      <SelectItem value="TPA">TPA</SelectItem>
-                      <SelectItem value="Transferência">Transferência</SelectItem>
-                      <SelectItem value="Multicaixa">Multicaixa</SelectItem>
+                      <SelectItem value="none">Sem aluno (cliente livre)</SelectItem>
+                      {students.map((s) => (
+                        <SelectItem key={s.id} value={s.id}>
+                          {s.full_name}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2 rounded-lg border border-dashed p-3">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <Label>Ligar cobranças em aberto (opcional)</Label>
-                  <p className="text-xs text-muted-foreground">
-                    Ao seleccionar, o nome do encarregado ou aluno preenche o adquirente automaticamente.
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    Ao escolher o aluno, o nome do encarregado preenche-se automaticamente.
                   </p>
                 </div>
-                {selectedChargeIds.length > 0 && (
-                  <Badge variant="secondary">{selectedChargeIds.length} ligadas</Badge>
-                )}
-              </div>
-              {pendingCharges.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-2">
-                  {studentId
-                    ? "Sem cobranças pendentes para este aluno."
-                    : "Escolha um aluno para ver cobranças, ou use o balcão para vários filhos."}
-                </p>
-              ) : (
-                <div className="max-h-56 space-y-1 overflow-y-auto">
-                  {pendingCharges.map((c) => (
-                    <label
-                      key={c.id}
-                      className="flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 hover:bg-muted/50"
-                    >
-                      <Checkbox
-                        checked={!!linkedChargeIds[c.id]}
-                        onCheckedChange={(v) => void toggleCharge(c, v === true)}
-                        className="mt-0.5"
-                      />
-                      <span className="min-w-0 flex-1 text-sm">
-                        <span className="font-medium">{c.description}</span>
-                        <span className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-                          <span>{MODULE_LABEL[c.source_module] || c.source_module}</span>
-                          <span>{c.student?.full_name || "—"}</span>
-                          <span>venc. {c.due_date}</span>
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-sm font-medium">{fmtAOA(Number(c.total_amount) || 0)}</span>
-                    </label>
-                  ))}
+              )}
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <Label>Nome do adquirente *</Label>
+                  <Input
+                    value={clienteNome}
+                    onChange={(e) => setClienteNome(e.target.value)}
+                    placeholder="Nome do encarregado ou cliente"
+                  />
                 </div>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label>Linhas livres {selectedChargeIds.length > 0 ? "(desactive as cobranças ligadas para usar)" : ""}</Label>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={selectedChargeIds.length > 0}
-                  onClick={() => setLines((L) => [...L, emptyLine()])}
-                >
-                  <Plus className="mr-1 h-4 w-4" /> Linha
-                </Button>
-              </div>
-
-              <div className={`space-y-3 ${selectedChargeIds.length > 0 ? "pointer-events-none opacity-50" : ""}`}>
-                {lines.map((line, idx) => (
-                  <div key={line.key} className="space-y-2 rounded-lg border p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <Badge variant="secondary">#{idx + 1}</Badge>
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        disabled={lines.length === 1 || selectedChargeIds.length > 0}
-                        onClick={() => setLines((L) => L.filter((x) => x.key !== line.key))}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                    <Input
-                      placeholder="Descrição"
-                      value={line.description}
-                      onChange={(e) =>
-                        setLines((L) => L.map((x) => (x.key === line.key ? { ...x, description: e.target.value } : x)))
-                      }
-                    />
-                    <div className="grid gap-2 sm:grid-cols-4">
-                      <div>
-                        <Label className="text-xs">Qtd</Label>
-                        <Input
-                          type="number"
-                          value={line.quantity}
-                          onChange={(e) =>
-                            setLines((L) => L.map((x) => (x.key === line.key ? { ...x, quantity: e.target.value } : x)))
-                          }
-                        />
-                      </div>
-                      <div>
-                        <Label className="text-xs">P. unitário</Label>
-                        <Input
-                          type="number"
-                          value={line.unitPrice}
-                          onChange={(e) =>
-                            setLines((L) => L.map((x) => (x.key === line.key ? { ...x, unitPrice: e.target.value } : x)))
-                          }
-                        />
-                      </div>
-                      <div>
-                        <Label className="text-xs">Desconto</Label>
-                        <Input
-                          type="number"
-                          value={line.discount}
-                          onChange={(e) =>
-                            setLines((L) => L.map((x) => (x.key === line.key ? { ...x, discount: e.target.value } : x)))
-                          }
-                        />
-                      </div>
-                      <div>
-                        <Label className="text-xs">IVA / isenção</Label>
-                        <Select
-                          value={line.taxPreset}
-                          onValueChange={(v) =>
-                            setLines((L) =>
-                              L.map((x) =>
-                                x.key === line.key ? { ...x, taxPreset: v as EducationalServiceCategory } : x,
-                              ),
-                            )
-                          }
-                        >
-                          <SelectTrigger><SelectValue /></SelectTrigger>
-                          <SelectContent>
-                            {(Object.keys(EDUCATIONAL_TAX_RULES) as EducationalServiceCategory[]).map((k) => (
-                              <SelectItem key={k} value={k}>
-                                {EDUCATIONAL_TAX_RULES[k].label}
-                                {EDUCATIONAL_TAX_RULES[k].defaultTaxPercentage
-                                  ? ` (${EDUCATIONAL_TAX_RULES[k].defaultTaxPercentage}%)`
-                                  : ` (${EDUCATIONAL_TAX_RULES[k].taxExemptionCode || "ISE"})`}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                <div>
+                  <Label>NIF</Label>
+                  <Input
+                    value={clienteNif}
+                    onChange={(e) => setClienteNif(e.target.value)}
+                    placeholder="999999999"
+                  />
+                </div>
               </div>
             </div>
+          ) : null}
 
-            <div>
-              <Label>Notas internas</Label>
-              <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Opcional" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Totais</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm">
-              {selectedChargeIds.length > 0 ? (
-                <>
-                  <div className="flex justify-between">
-                    <span>Cobranças ligadas</span>
-                    <span>{selectedChargeIds.length}</span>
-                  </div>
-                  <div className="flex justify-between border-t pt-2 text-base font-semibold">
-                    <span>Total</span>
-                    <span>{fmtAOA(displayGross)}</span>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="flex justify-between"><span>Líquido</span><span>{fmtAOA(totals.net)}</span></div>
-                  <div className="flex justify-between"><span>IVA</span><span>{fmtAOA(totals.tax)}</span></div>
-                  <div className="flex justify-between border-t pt-2 text-base font-semibold">
-                    <span>Total</span><span>{fmtAOA(totals.gross)}</span>
-                  </div>
-                </>
-              )}
-              <Button className="mt-3 w-full" disabled={busy} onClick={() => void emit()}>
-                {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-                Emitir {docMode}
-              </Button>
-              {lastDoc && (
-                <div className="space-y-2 rounded-md border bg-muted/40 p-3 text-xs">
-                  <div className="font-medium">{lastDoc.number}</div>
+          {step === 3 && emitMode === "charges" ? (
+            <div className="space-y-3">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <Input
+                  placeholder="Pesquisar cobrança ou aluno…"
+                  value={chargeSearch}
+                  onChange={(e) => setChargeSearch(e.target.value)}
+                  className="sm:flex-1"
+                />
+                <div className="flex gap-2">
                   <Button
+                    type="button"
                     size="sm"
-                    variant="secondary"
-                    className="w-full"
-                    onClick={() => void downloadFiscalInvoicePdfById(lastDoc.id)}
+                    variant="outline"
+                    disabled={visibleCharges.length === 0}
+                    onClick={selectAllVisibleCharges}
                   >
-                    Descarregar PDF
+                    Seleccionar visíveis
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={selectedChargeIds.length === 0}
+                    onClick={() => setLinkedChargeIds({})}
+                  >
+                    Limpar
                   </Button>
                 </div>
+              </div>
+
+              {chargesForSelectedStudents.length === 0 ? (
+                <div className="rounded-xl border border-dashed bg-muted/20 px-4 py-10 text-center text-sm text-muted-foreground">
+                  Os alunos seleccionados não têm cobranças pendentes. Volte e escolha outros alunos.
+                </div>
+              ) : visibleCharges.length === 0 ? (
+                <div className="rounded-xl border border-dashed bg-muted/20 px-4 py-10 text-center text-sm text-muted-foreground">
+                  Nenhuma cobrança corresponde à pesquisa.
+                </div>
+              ) : (
+                <div className="max-h-80 space-y-1 overflow-y-auto rounded-xl border">
+                  {visibleCharges.map((c) => {
+                    const checked = !!linkedChargeIds[c.id];
+                    return (
+                      <label
+                        key={c.id}
+                        className={cn(
+                          "flex cursor-pointer items-start gap-3 border-b px-3 py-2.5 last:border-b-0 transition-colors",
+                          checked ? "bg-primary/5" : "hover:bg-muted/40",
+                        )}
+                      >
+                        <Checkbox
+                          checked={checked}
+                          onCheckedChange={(v) => void toggleCharge(c, v === true)}
+                          className="mt-0.5"
+                        />
+                        <span className="min-w-0 flex-1 text-sm">
+                          <span className="font-medium text-foreground">{c.description}</span>
+                          <span className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+                            <Badge variant="secondary" className="font-normal">
+                              {MODULE_LABEL[c.source_module] || c.source_module}
+                            </Badge>
+                            <span>{c.student?.full_name || "—"}</span>
+                            <span>venc. {c.due_date}</span>
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-sm font-semibold tabular-nums">
+                          {fmtAOA(Number(c.total_amount) || 0)}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
               )}
-            </CardContent>
-          </Card>
-          <p className="text-xs text-muted-foreground">
-            Propostas comerciais sem documento fiscal:{" "}
-            <Link to="/orcamentos" className="text-primary underline">
-              Orçamentos
-            </Link>
-            .
-          </p>
+              {selectedChargeIds.length > 0 ? (
+                <p className="text-sm font-medium text-foreground">
+                  {selectedChargeIds.length} seleccionada(s) · {fmtAOA(linkedTotal)}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {step === 3 && emitMode === "manual" ? (
+            <div className="space-y-3">
+              {lines.map((line, idx) => (
+                <div key={line.key} className="space-y-3 rounded-xl border p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Serviço {idx + 1}
+                    </span>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      disabled={lines.length === 1}
+                      onClick={() => setLines((L) => L.filter((x) => x.key !== line.key))}
+                      aria-label="Remover linha"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  <div>
+                    <Label className="text-xs">Descrição *</Label>
+                    <Input
+                      placeholder="Ex.: Uniforme, material, taxa administrativa…"
+                      value={line.description}
+                      onChange={(e) =>
+                        setLines((L) =>
+                          L.map((x) => (x.key === line.key ? { ...x, description: e.target.value } : x)),
+                        )
+                      }
+                    />
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <div>
+                      <Label className="text-xs">Quantidade</Label>
+                      <Input
+                        type="number"
+                        min={1}
+                        value={line.quantity}
+                        onChange={(e) =>
+                          setLines((L) =>
+                            L.map((x) => (x.key === line.key ? { ...x, quantity: e.target.value } : x)),
+                          )
+                        }
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs">Valor unitário (AOA) *</Label>
+                      <Input
+                        type="number"
+                        min={0}
+                        value={line.unitPrice}
+                        onChange={(e) =>
+                          setLines((L) =>
+                            L.map((x) => (x.key === line.key ? { ...x, unitPrice: e.target.value } : x)),
+                          )
+                        }
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs">Tipo / IVA</Label>
+                      <Select
+                        value={line.taxPreset}
+                        onValueChange={(v) =>
+                          setLines((L) =>
+                            L.map((x) =>
+                              x.key === line.key ? { ...x, taxPreset: v as EducationalServiceCategory } : x,
+                            ),
+                          )
+                        }
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {(Object.keys(EDUCATIONAL_TAX_RULES) as EducationalServiceCategory[]).map((k) => (
+                            <SelectItem key={k} value={k}>
+                              {EDUCATIONAL_TAX_RULES[k].label}
+                              {EDUCATIONAL_TAX_RULES[k].defaultTaxPercentage
+                                ? ` (${EDUCATIONAL_TAX_RULES[k].defaultTaxPercentage}%)`
+                                : " (isento)"}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              <Button type="button" size="sm" variant="outline" onClick={() => setLines((L) => [...L, emptyLine()])}>
+                <Plus className="mr-1 h-4 w-4" /> Adicionar serviço
+              </Button>
+              <div>
+                <Label className="text-xs">Notas internas (opcional)</Label>
+                <Textarea
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Só para uso interno da escola"
+                />
+              </div>
+            </div>
+          ) : null}
+
+          {step === 4 ? (
+            <div className="space-y-5">
+              <div className="grid gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => setDocMode("FR")}
+                  className={cn(
+                    "rounded-xl border px-4 py-3 text-left transition-colors",
+                    docMode === "FR"
+                      ? "border-primary bg-primary/5 ring-1 ring-primary/30"
+                      : "border-border hover:bg-muted/40",
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold">Pago agora</span>
+                    {docMode === "FR" ? <CheckCircle2 className="h-4 w-4 text-primary" /> : null}
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">FR — Fatura/recibo</p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDocMode("FT")}
+                  className={cn(
+                    "rounded-xl border px-4 py-3 text-left transition-colors",
+                    docMode === "FT"
+                      ? "border-primary bg-primary/5 ring-1 ring-primary/30"
+                      : "border-border hover:bg-muted/40",
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold">Pagar depois</span>
+                    {docMode === "FT" ? <CheckCircle2 className="h-4 w-4 text-primary" /> : null}
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">FT — Fatura a crédito</p>
+                </button>
+              </div>
+
+              {docMode === "FR" ? (
+                <div className="space-y-3 max-w-md">
+                  <div>
+                    <Label>Meio de pagamento</Label>
+                    <Select value={paymentMethod} onValueChange={setPaymentMethod}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Numerário">Numerário</SelectItem>
+                        <SelectItem value="TPA">TPA</SelectItem>
+                        <SelectItem value="Transferência">Transferência</SelectItem>
+                        <SelectItem value="Multicaixa">Multicaixa</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {emitMode === "charges" ? (
+                    <>
+                      <div>
+                        <Label>Valor entregue (AOA)</Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          placeholder={String(linkedTotal)}
+                          value={tenderAmount}
+                          onChange={(e) => {
+                            setTenderAmount(e.target.value);
+                            setExcessMode(null);
+                          }}
+                        />
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Serviço: {fmtAOA(linkedTotal)}. Deixe vazio para pagar exactamente o total.
+                        </p>
+                      </div>
+                      {(() => {
+                        const delivered = Number(tenderAmount) || linkedTotal;
+                        const excess = Math.round((delivered - linkedTotal) * 100) / 100;
+                        if (excess <= 0.01) return null;
+                        return (
+                          <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2.5">
+                            <p className="text-sm font-medium">Excedente de {fmtAOA(excess)}</p>
+                            <label className="flex cursor-pointer items-start gap-2 text-sm">
+                              <input
+                                type="radio"
+                                name="composer-excess"
+                                className="mt-1"
+                                checked={excessMode === "change"}
+                                onChange={() => setExcessMode("change")}
+                              />
+                              <span>Devolver troco ao encarregado</span>
+                            </label>
+                            <label className="flex cursor-pointer items-start gap-2 text-sm">
+                              <input
+                                type="radio"
+                                name="composer-excess"
+                                className="mt-1"
+                                checked={excessMode === "advance"}
+                                onChange={() => setExcessMode("advance")}
+                              />
+                              <span>Guardar como adiantamento (FA + crédito do aluno)</span>
+                            </label>
+                          </div>
+                        );
+                      })()}
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
+
+              <div className="rounded-xl border bg-muted/30 p-4 text-sm">
+                <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Resumo
+                </h3>
+                <dl className="space-y-2">
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted-foreground">Tipo</dt>
+                    <dd className="text-right font-medium">
+                      {emitMode === "charges" ? "Cobranças em aberto" : "Serviço avulso"}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted-foreground">Adquirente</dt>
+                    <dd className="text-right font-medium">{clienteNome.trim() || "—"}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted-foreground">NIF</dt>
+                    <dd className="text-right font-medium tabular-nums">{clienteNif || "—"}</dd>
+                  </div>
+                  {emitMode === "charges" ? (
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">Alunos</dt>
+                      <dd className="text-right font-medium">
+                        {selectedStudentIds
+                          .map((id) => studentById.get(id)?.full_name)
+                          .filter(Boolean)
+                          .join(", ") || "—"}
+                      </dd>
+                    </div>
+                  ) : null}
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted-foreground">Itens</dt>
+                    <dd className="text-right font-medium">
+                      {emitMode === "charges" ? selectedChargeIds.length : parsedLines.length}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted-foreground">Documento</dt>
+                    <dd className="text-right font-medium">
+                      {docMode === "FR" ? "FR (pago agora)" : "FT (crédito)"}
+                    </dd>
+                  </div>
+                  {emitMode === "manual" ? (
+                    <>
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-muted-foreground">Líquido</dt>
+                        <dd className="tabular-nums">{fmtAOA(totals.net)}</dd>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-muted-foreground">IVA</dt>
+                        <dd className="tabular-nums">{fmtAOA(totals.tax)}</dd>
+                      </div>
+                    </>
+                  ) : null}
+                  <div className="flex justify-between gap-3 border-t pt-3 text-base font-semibold">
+                    <dt>Total</dt>
+                    <dd className="tabular-nums">{fmtAOA(displayGross)}</dd>
+                  </div>
+                </dl>
+              </div>
+
+              {lastDoc ? (
+                <div className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4">
+                  <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                    <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                    Documento emitido: {lastDoc.number}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => void downloadFiscalInvoicePdfById(lastDoc.id)}
+                    >
+                      Descarregar PDF
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={resetWizard}>
+                      Emitir outra
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button type="button" variant="ghost" disabled={step === 1 || busy} onClick={goBack}>
+          <ChevronLeft className="mr-1 h-4 w-4" />
+          Voltar
+        </Button>
+        <div className="flex flex-wrap gap-2">
+          {step < 4 ? (
+            <Button type="button" onClick={goNext}>
+              Continuar
+              <ChevronRight className="ml-1 h-4 w-4" />
+            </Button>
+          ) : lastDoc ? null : (
+            <Button type="button" disabled={busy} onClick={() => void emit()}>
+              {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+              Emitir e descarregar PDF
+            </Button>
+          )}
         </div>
       </div>
+
     </div>
   );
 }

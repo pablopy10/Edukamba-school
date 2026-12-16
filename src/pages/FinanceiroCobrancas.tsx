@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -45,11 +45,6 @@ export default function FinanceiroCobrancas() {
     () => ORIGEM_OPTIONS.find((o) => o.value === origem)?.label ?? "Propinas",
     [origem],
   );
-
-  // Legacy bookmark: /financeiro/cobrancas?view=balcao → aba Balcão
-  if (searchParams.get("view") === "balcao") {
-    return <Navigate to="/financeiro/pos" replace />;
-  }
 
   return (
     <div className="flex flex-col gap-5">

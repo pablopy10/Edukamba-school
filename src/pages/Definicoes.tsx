@@ -50,7 +50,6 @@ import { TermsAndHolidaysManager } from "@/components/definicoes/TermsAndHoliday
 import { NewAcademicYearWizard } from "@/components/definicoes/NewAcademicYearWizard";
 import { BillingEncargadosDiscountsPanel } from "@/components/definicoes/BillingEncargadosDiscountsPanel";
 import { ScholarshipsInterestPanel } from "@/components/definicoes/ScholarshipsInterestPanel";
-import { PosTerminalsPanel } from "@/components/definicoes/PosTerminalsPanel";
 import { AuditLogsPanel } from "@/components/definicoes/AuditLogsPanel";
 import { InviteStaffUserDialog } from "@/components/definicoes/InviteStaffUserDialog";
 import { AgtFeV2SetupCard } from "@/components/fiscal/AgtFeV2SetupCard";
@@ -1960,13 +1959,6 @@ const Definicoes = () => {
               <ScholarshipsInterestPanel schoolId={schoolId} />
             </SectionCard>
 
-            <SectionCard
-              collapsible
-              title="Terminais POS"
-              desc="Pontos de venda com série fiscal própria para o balcão unificado."
-            >
-              <PosTerminalsPanel schoolId={schoolId} />
-            </SectionCard>
           </div>
         )}
 

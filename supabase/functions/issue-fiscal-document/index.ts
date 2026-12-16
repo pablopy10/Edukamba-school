@@ -17,7 +17,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-type DocType = "FT" | "FR" | "NC" | "ND" | "RC" | "RE";
+type DocType = "FT" | "FR" | "NC" | "ND" | "RC" | "RE" | "FA";
 
 type IssueBody = {
   school_id: string;
@@ -43,6 +43,9 @@ type IssueBody = {
   original_invoice_id?: string | null;
   credit_reason?: string | null;
   currency?: string;
+  change_returned?: number;
+  excess_handled_as?: "change" | "advance" | null;
+  advance_invoice_id?: string | null;
 };
 
 function corsJson(body: Record<string, unknown>, status = 200) {
@@ -186,7 +189,7 @@ Deno.serve(async (req) => {
     }
 
     const docType = String(body.doc_type || "").toUpperCase() as DocType;
-    if (!["FT", "FR", "NC", "ND", "RC", "RE"].includes(docType)) {
+    if (!["FT", "FR", "NC", "ND", "RC", "RE", "FA"].includes(docType)) {
       return corsJson({ ok: false, error: `doc_type inválido: ${body.doc_type}` }, 400);
     }
     if (!body.school_id) {
@@ -338,11 +341,14 @@ Deno.serve(async (req) => {
       exemption_reason:
         body.exemption_reason || (tax > 0 ? null : "Isenção no domínio da educação"),
       payment_method: body.payment_method || null,
-      payment_date: body.payment_date || (docType === "FR" || docType === "RC" || docType === "RE" ? invoiceDate : null),
+      payment_date: body.payment_date || (docType === "FR" || docType === "RC" || docType === "RE" || docType === "FA" ? invoiceDate : null),
       settlement_amount:
-        body.settlement_amount ?? (docType === "FR" || docType === "RC" || docType === "RE" ? gross : 0),
+        body.settlement_amount ?? (docType === "FR" || docType === "RC" || docType === "RE" || docType === "FA" ? gross : 0),
       original_invoice_id: body.original_invoice_id || null,
       credit_reason: body.credit_reason || null,
+      change_returned: body.change_returned ?? 0,
+      excess_handled_as: body.excess_handled_as || null,
+      advance_invoice_id: body.advance_invoice_id || null,
       agt_signing_plaintext: plaintext,
       digital_signature_sha1_b64: signatureBase64,
       document_hash: documentHash,

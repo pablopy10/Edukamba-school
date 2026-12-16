@@ -461,9 +461,30 @@ export async function resolveFiscalInvoicePdfInput(
     ? "FT"
     : invoice.document_number.startsWith("NC")
     ? "NC"
+    : invoice.document_number.startsWith("FA")
+    ? "FA"
+    : invoice.document_number.startsWith("RE")
+    ? "RE"
     : invoice.document_number.startsWith("PF")
     ? "PF"
     : "FR";
+
+  const referencedDocNumber =
+    String(
+      (invoice as { original_document_number?: string | null }).original_document_number ||
+        (invoice as { original_invoice_number?: string | null }).original_invoice_number ||
+        (invoice as { source_document_number?: string | null }).source_document_number ||
+        "",
+    ).trim() || null;
+  const referencedDocDate =
+    String(
+      (invoice as { original_document_date?: string | null }).original_document_date ||
+        (invoice as { original_invoice_date?: string | null }).original_invoice_date ||
+        (invoice as { source_document_date?: string | null }).source_document_date ||
+        "",
+    )
+      .trim()
+      .slice(0, 10) || null;
 
   // Timestamp de gravação no sistema (AAAA-MM-DD HH:MM:SS)
   const systemEntryTimestamp = (() => {
@@ -791,6 +812,8 @@ export async function resolveFiscalInvoicePdfInput(
     isCancelled: String((invoice as { invoice_status?: string }).invoice_status ?? "N").toUpperCase() === "A",
     cancellationReason: (invoice as { cancellation_reason?: string | null }).cancellation_reason ?? null,
     orderReferencePP: (invoice as { order_reference_pp?: string | null }).order_reference_pp ?? null,
+    referencedDocNumber,
+    referencedDocDate,
     docType,
     qrCodeDataUrl: qrCodeDataUrlFinal,
     qrCodePayload: qrCodePayloadFinal,
@@ -882,6 +905,8 @@ export function buildInvoicePdf(opts: FiscalInvoicePdfInput): jsPDF {
       ? "FATURA"
       : docTypeUpper === "NC"
       ? "NOTA DE CRÉDITO"
+      : docTypeUpper === "FA"
+      ? "FATURA DE ADIANTAMENTO"
       : docTypeUpper === "PF"
       ? "FATURA PRÓ-FORMA"
       : docTypeUpper === "ND"
@@ -935,7 +960,14 @@ export function buildInvoicePdf(opts: FiscalInvoicePdfInput): jsPDF {
     doc.setFontSize(pxToPt(10));
     doc.setTextColor(NAVY[0], NAVY[1], NAVY[2]);
     const originDateStr = opts.referencedDocDate ? ` de ${opts.referencedDocDate}` : "";
-    const originPrefix = docTypeUpper === "RC" ? "Fatura Liquidada:" : "Origem:";
+    const originPrefix =
+      docTypeUpper === "RC"
+        ? "Fatura Liquidada:"
+        : docTypeUpper === "NC" || docTypeUpper === "RE"
+          ? "Documento Retificado:"
+          : docTypeUpper === "FR" && originDoc.toUpperCase().includes("FA")
+            ? "Adiantamento (FA):"
+            : "Origem:";
     doc.text(`${originPrefix} ${originDoc.trim()}${originDateStr}`, rhs, yDoc, { align: "right", baseline: "top" });
     doc.setTextColor(BODY_TEXT[0], BODY_TEXT[1], BODY_TEXT[2]);
     yDoc += pxMm(14);

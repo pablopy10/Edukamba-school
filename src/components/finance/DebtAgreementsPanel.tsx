@@ -350,7 +350,7 @@ export function DebtAgreementsPanel({ schoolId }: { schoolId: string | null }) {
       <CardHeader>
         <CardTitle className="text-base">Acordos de dívida parcelada</CardTitle>
         <p className="text-sm text-muted-foreground">
-          Ao criar um acordo, cada prestação gera uma cobrança no balcão/lista e o encarregado é alertado.
+          Ao criar um acordo, cada prestação gera uma cobrança na lista e o encarregado é alertado.
         </p>
       </CardHeader>
       <CardContent className="space-y-4">

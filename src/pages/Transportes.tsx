@@ -298,6 +298,20 @@ const Transportes = () => {
       return;
     }
 
+    // Abrir já no clique — senão o browser bloqueia o preview após awaits.
+    const previewWindow = window.open("about:blank", "_blank");
+    if (!previewWindow) {
+      toast.error(t("pdf.toast_popup_blocked"));
+      return;
+    }
+    try {
+      previewWindow.document.title = t("pdf.document_title");
+      previewWindow.document.body.innerHTML =
+        `<p style="font-family:system-ui;padding:2rem;color:#475569">${t("pdf.generating")}</p>`;
+    } catch {
+      /* ignore */
+    }
+
     const routeStops = stopsByRoute.get(listRouteId) ?? [];
     const stopGroups = [
       ...routeStops.map((stop) => ({
@@ -342,6 +356,7 @@ const Transportes = () => {
         capacity: selectedListRoute.capacity,
         academicYearLabel: selectedYear?.label ?? null,
         stopGroups,
+        previewWindow,
         labels: {
           documentTitle: t("pdf.document_title"),
           academicYear: t("pdf.academic_year"),
@@ -380,6 +395,11 @@ const Transportes = () => {
       });
       toast.success(t("pdf.toast_ready"));
     } catch (err) {
+      try {
+        previewWindow.close();
+      } catch {
+        /* ignore */
+      }
       toast.error(err instanceof Error ? err.message : t("pdf.toast_error"));
     } finally {
       setPrintingList(false);

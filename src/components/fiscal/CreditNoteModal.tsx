@@ -27,7 +27,11 @@ import {
   type CreditNoteReasonCode,
   resolveCreditNoteReasonText,
 } from "@/lib/fiscal/creditNoteReasons";
-import { CreditNoteService, type IssueCreditNoteResult } from "@/lib/fiscal/services/creditNoteService";
+import {
+  CreditNoteService,
+  type CreditNoteDisposition,
+  type IssueCreditNoteResult,
+} from "@/lib/fiscal/services/creditNoteService";
 import { downloadCreditNotePdfById, openCreditNotePdfInNewTabById } from "@/lib/fiscal/downloadCreditNotePdf";
 import { toast } from "@/hooks/use-toast";
 
@@ -74,6 +78,8 @@ export const CreditNoteModal: React.FC<CreditNoteModalProps> = ({
   const [partialAmountInput, setPartialAmountInput] = useState("");
   const [selectedItemIndex, setSelectedItemIndex] = useState<number | null>(null);
   const [confirmIrreversible, setConfirmIrreversible] = useState(false);
+  const [disposition, setDisposition] = useState<CreditNoteDisposition>("student_credit");
+  const [refundMethod, setRefundMethod] = useState("NUMERARIO");
 
   // Calcular saldo disponível
   const remainingBalance = Math.max(0, grossTotal - alreadyCredited);
@@ -86,6 +92,8 @@ export const CreditNoteModal: React.FC<CreditNoteModalProps> = ({
       setPartialAmountInput("");
       setSelectedItemIndex(null);
       setConfirmIrreversible(false);
+      setDisposition("student_credit");
+      setRefundMethod("NUMERARIO");
     }
   }, [isOpen]);
 
@@ -171,6 +179,8 @@ export const CreditNoteModal: React.FC<CreditNoteModalProps> = ({
         reason: resolvedReason,
         partialAmount,
         selectedItemDesc,
+        disposition,
+        refundMethod: disposition === "refund" ? refundMethod : null,
       });
 
       if (!res.ok) {
@@ -182,9 +192,15 @@ export const CreditNoteModal: React.FC<CreditNoteModalProps> = ({
         return;
       }
 
+      const destMsg =
+        disposition === "student_credit"
+          ? "Valor creditado na conta corrente do aluno."
+          : res.reDocumentNumber
+            ? `Reembolso registado · RE ${res.reDocumentNumber}.`
+            : "Reembolso registado na tesouraria.";
       toast({
         title: "Nota de Crédito Emitida com Sucesso!",
-        description: `Documento ${res.documentNumber ?? "NC"} retificando ${documentNumber}.`,
+        description: `Documento ${res.documentNumber ?? "NC"} retificando ${documentNumber}. ${destMsg}`,
       });
 
       onClose();
@@ -372,6 +388,62 @@ export const CreditNoteModal: React.FC<CreditNoteModalProps> = ({
               </div>
             )}
           </div>
+
+          {/* Destino do valor retificado (documento original pago) */}
+          {remainingBalance > 0 && (
+            <div className="space-y-2 rounded-md border p-3">
+              <Label className="text-xs font-semibold">Destino do valor retificado *</Label>
+              <p className="text-[11px] text-muted-foreground">
+                Documento de origem: <strong className="text-foreground">{documentNumber}</strong> ·{" "}
+                {fmtKz(grossTotal)}
+              </p>
+              <label className="flex cursor-pointer items-start gap-2 text-xs">
+                <input
+                  type="radio"
+                  name="nc-disposition"
+                  className="mt-0.5"
+                  checked={disposition === "student_credit"}
+                  onChange={() => setDisposition("student_credit")}
+                />
+                <span>
+                  Manter como crédito na conta corrente do aluno
+                  <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                    Abate automático nas próximas mensalidades.
+                  </span>
+                </span>
+              </label>
+              <label className="flex cursor-pointer items-start gap-2 text-xs">
+                <input
+                  type="radio"
+                  name="nc-disposition"
+                  className="mt-0.5"
+                  checked={disposition === "refund"}
+                  onChange={() => setDisposition("refund")}
+                />
+                <span>
+                  Devolver / reembolsar ao encarregado
+                  <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                    Regista saída de caixa; em anulação total pode emitir RE.
+                  </span>
+                </span>
+              </label>
+              {disposition === "refund" && (
+                <div className="space-y-1 pt-1">
+                  <Label className="text-[11px]">Método de reembolso</Label>
+                  <Select value={refundMethod} onValueChange={setRefundMethod}>
+                    <SelectTrigger className="text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="NUMERARIO">Numerário</SelectItem>
+                      <SelectItem value="TRANSFERENCIA">Transferência</SelectItem>
+                      <SelectItem value="TPA">TPA / Multicaixa</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Resumo do Impacto */}
           <div className="p-3 rounded-md bg-amber-500/5 border border-amber-500/20 text-xs space-y-1">

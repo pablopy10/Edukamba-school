@@ -152,7 +152,7 @@ Deno.serve(async (req) => {
         ? body.document_types
         : body.document_type
           ? [body.document_type]
-          : ["FT", "FR", "RC", "NC", "ND"]) as string[];
+          : ["FT", "FR", "RC", "NC", "ND", "RE", "FA"]) as string[];
       const contingency = String(body.series_contingency_indicator || "N");
 
       const results: Record<string, unknown>[] = [];
@@ -263,7 +263,7 @@ Deno.serve(async (req) => {
       const { data: invoices, error: invErr } = await admin
         .from("invoices")
         .select(
-          "id, document_number, doc_type, invoice_date, invoice_issued_at, cliente_nif, cliente_nome, gross_total, net_total, tax_payable, invoice_status, agt_sync_status, agt_rejected_document_no, line_description",
+          "id, document_number, doc_type, invoice_date, invoice_issued_at, cliente_nif, cliente_nome, gross_total, net_total, tax_payable, invoice_status, agt_sync_status, agt_rejected_document_no, line_description, original_invoice_id, original_document_number, original_invoice_number, original_document_date, original_invoice_date, source_document_number, credit_reason, referenced_invoice_id",
         )
         .eq("school_id", schoolId)
         .in("id", invoiceIds);
@@ -312,6 +312,25 @@ Deno.serve(async (req) => {
         let mappedLines: AgtDocumentLine[] | undefined;
         let paymentReceipt: AgtFeDocument["paymentReceipt"] | undefined;
 
+        const originDocNo = String(
+          inv.original_document_number ||
+            inv.original_invoice_number ||
+            inv.source_document_number ||
+            "",
+        ).trim();
+        const originDocDate = String(
+          inv.original_document_date || inv.original_invoice_date || documentDate,
+        ).slice(0, 10);
+        const creditReason = String(inv.credit_reason || "").trim();
+        const needsReference =
+          ["NC", "RE", "ND", "RC", "FR", "FA"].includes(docType) && originDocNo.length > 0;
+        const lineReferenceInfo = needsReference
+          ? {
+              reference: originDocNo,
+              reason: creditReason || (docType === "NC" || docType === "RE" ? "Retificação fiscal" : "Referência documental"),
+            }
+          : undefined;
+
         if (isReceipt) {
           const srcDocs = Array.isArray(body.source_documents)
             ? (body.source_documents as NonNullable<
@@ -321,8 +340,8 @@ Deno.serve(async (req) => {
                 {
                   lineNo: 1,
                   sourceDocumentID: {
-                    originatingON: documentNo,
-                    documentDate,
+                    originatingON: originDocNo || documentNo,
+                    documentDate: originDocNo ? originDocDate : documentDate,
                   },
                   creditAmount: totals.netTotal,
                 },
@@ -363,6 +382,7 @@ Deno.serve(async (req) => {
                     },
                   ],
                   settlementAmount: 0,
+                  ...(lineReferenceInfo ? { referenceInfo: lineReferenceInfo } : {}),
                 }))
               : [
                   {
@@ -388,6 +408,7 @@ Deno.serve(async (req) => {
                       },
                     ],
                     settlementAmount: 0,
+                    ...(lineReferenceInfo ? { referenceInfo: lineReferenceInfo } : {}),
                   },
                 ];
         }

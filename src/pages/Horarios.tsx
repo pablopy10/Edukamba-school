@@ -28,7 +28,7 @@ import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { useHorariosDatasetQuery } from "@/hooks/queries/useHorariosDatasetQuery";
 import type { HorariosFetchScope } from "@/lib/api/fetchHorariosDataset";
 import type { ExtraActivitySchedule, ScheduleRow, TimeSlotRow } from "@/lib/api/fetchHorariosDataset";
-import { extraActivityOccursOn, timesOverlap } from "@/lib/api/fetchHorariosDataset";
+import { extraActivityOccursOn } from "@/lib/api/fetchHorariosDataset";
 import type { DragEvent as ReactDragEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { periodLabelToShift } from "@/lib/classroomPeriodShift";
@@ -108,6 +108,7 @@ const Horarios = () => {
   const [subjectFilter, setSubjectFilter] = useState<string>(ALL);
   const [teacherFilter, setTeacherFilter] = useState<string>(ALL);
   const [shiftView, setShiftView] = useState<"MORNING" | "AFTERNOON" | "EVENING">("MORNING");
+  const [scheduleView, setScheduleView] = useState<"aulas" | "extracurriculares">("aulas");
 
   const [nativeSelectedDate, setNativeSelectedDate] = useState(() => {
     const t = new Date();
@@ -334,6 +335,11 @@ const Horarios = () => {
   );
 
   const nativeTimeline = useMemo((): NativeTimelineRow[] => {
+    if (scheduleView === "extracurriculares") {
+      return extrasForDate(nativeSelectedDate)
+        .map((activity) => ({ kind: "extra" as const, activity }))
+        .sort((a, b) => (a.activity.start_time ?? "00:00").localeCompare(b.activity.start_time ?? "00:00"));
+    }
     const dow = calendarToSchoolDow(nativeSelectedDate);
     const lessons: NativeTimelineRow[] =
       dow === null
@@ -350,32 +356,25 @@ const Horarios = () => {
       dow === null
         ? []
         : slotsForShift.filter((slot) => slot.is_break).map((slot) => ({ kind: "break" as const, slot }));
-    const extras: NativeTimelineRow[] = extrasForDate(nativeSelectedDate)
-      .filter((a) => {
-        if (!a.start_time || !a.end_time) return true;
-        // Mostrar no turno actual se o horário sobrepõe algum bloco desse turno (ou sem blocos).
-        if (slotsForShift.length === 0) return true;
-        return slotsForShift.some(
-          (slot) => !slot.is_break && timesOverlap(a.start_time!, a.end_time!, slot.start_time, slot.end_time),
-        );
-      })
-      .map((activity) => ({ kind: "extra" as const, activity }));
-    return [...lessons, ...breaks, ...extras].sort((a, b) => {
-      const ta =
-        a.kind === "lesson"
-          ? a.schedule.start_time
-          : a.kind === "break"
-            ? a.slot.start_time
-            : a.activity.start_time ?? "00:00";
-      const tb =
-        b.kind === "lesson"
-          ? b.schedule.start_time
-          : b.kind === "break"
-            ? b.slot.start_time
-            : b.activity.start_time ?? "00:00";
+    return [...lessons, ...breaks].sort((a, b) => {
+      const ta = a.kind === "lesson" ? a.schedule.start_time : a.slot.start_time;
+      const tb = b.kind === "lesson" ? b.schedule.start_time : b.slot.start_time;
       return ta.localeCompare(tb);
     });
-  }, [nativeSelectedDate, filteredSchedules, slotsForShift, native, effectiveShift, extrasForDate]);
+  }, [
+    scheduleView,
+    nativeSelectedDate,
+    filteredSchedules,
+    slotsForShift,
+    native,
+    effectiveShift,
+    extrasForDate,
+  ]);
+
+  const extrasThisWeek = useMemo(() => {
+    const days = native ? nativeWeekDays : webWeekDays;
+    return extracurriculars.filter((a) => days.some((d) => extraActivityOccursOn(a, d)));
+  }, [extracurriculars, native, nativeWeekDays, webWeekDays]);
 
   // Detect cross-classroom conflicts (teacher or room) within filtered set
   const conflicts = useMemo(() => {
@@ -523,7 +522,7 @@ const Horarios = () => {
                 </h2>
               </div>
               <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                {isAdmin && !isParent && !isStudent && (
+                {scheduleView === "aulas" && isAdmin && !isParent && !isStudent && (
                   <Button
                     type="button"
                     variant="outline"
@@ -538,7 +537,7 @@ const Horarios = () => {
                 <Button type="button" variant="ghost" size="sm" className="shrink-0 text-primary" onClick={goNativeToday}>
                   {t("today")}
                 </Button>
-                {showTurmaPickerNative ? (
+                {scheduleView === "aulas" && showTurmaPickerNative ? (
                   <Select value={classroomFilter} onValueChange={setClassroomFilter}>
                     <SelectTrigger className="h-10 w-[min(42vw,11rem)] shrink-0 rounded-full bg-card shadow-card">
                       <SelectValue placeholder={t("class_placeholder")} />
@@ -601,25 +600,62 @@ const Horarios = () => {
               </Button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {(() => {
-                const Meta = SHIFT_SHAPE[effectiveShift];
-                const Icon = Meta.icon;
-                return (
-                  <span
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold shadow-card ring-2 ring-primary/10",
-                      Meta.classes,
-                    )}
-                  >
-                    <Icon className="h-3.5 w-3.5" aria-hidden />
-                    {shiftNameOf(effectiveShift)}
-                  </span>
-                );
-              })()}
+            <div
+              role="tablist"
+              aria-label={t("header_title")}
+              className="grid h-11 w-full grid-cols-2 rounded-full bg-muted p-1"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={scheduleView === "aulas"}
+                className={cn(
+                  "rounded-full text-xs font-medium transition-colors sm:text-sm",
+                  scheduleView === "aulas"
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground",
+                )}
+                onClick={() => setScheduleView("aulas")}
+              >
+                {t("tab_lessons")}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={scheduleView === "extracurriculares"}
+                className={cn(
+                  "rounded-full text-xs font-medium transition-colors sm:text-sm",
+                  scheduleView === "extracurriculares"
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground",
+                )}
+                onClick={() => setScheduleView("extracurriculares")}
+              >
+                {t("tab_extras")}
+              </button>
             </div>
 
-            {!isParent && isAdmin && !isStudent && (
+            {scheduleView === "aulas" ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {(() => {
+                  const Meta = SHIFT_SHAPE[effectiveShift];
+                  const Icon = Meta.icon;
+                  return (
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold shadow-card ring-2 ring-primary/10",
+                        Meta.classes,
+                      )}
+                    >
+                      <Icon className="h-3.5 w-3.5" aria-hidden />
+                      {shiftNameOf(effectiveShift)}
+                    </span>
+                  );
+                })()}
+              </div>
+            ) : null}
+
+            {scheduleView === "aulas" && !isParent && isAdmin && !isStudent && (
               <div className="flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <div className="min-w-[9.5rem] flex-1">
                   <Select value={subjectFilter} onValueChange={setSubjectFilter}>
@@ -654,19 +690,23 @@ const Horarios = () => {
               </div>
             )}
 
-            {!isParent && conflicts.size > 0 && (
+            {scheduleView === "aulas" && !isParent && conflicts.size > 0 && (
               <div className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
                 <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                 <span>{t("conflicts_banner_native", { count: conflicts.size })}</span>
               </div>
             )}
 
-            <div className="space-y-0 pt-2">
+            <div className="space-y-0 pt-2" key={`native-view-${scheduleView}`}>
               {loading ? (
                 <div className="flex justify-center py-16">
                   <Loader2 className="h-7 w-7 animate-spin text-muted-foreground" />
                 </div>
-              ) : slotsForShift.length === 0 && nativeTimeline.length === 0 ? (
+              ) : scheduleView === "extracurriculares" && nativeTimeline.length === 0 ? (
+                <div className="rounded-2xl bg-card px-4 py-10 text-center text-sm text-muted-foreground shadow-card">
+                  {t("empty_extras_day")}
+                </div>
+              ) : scheduleView === "aulas" && slotsForShift.length === 0 && nativeTimeline.length === 0 ? (
                 <div className="rounded-2xl bg-card px-4 py-12 text-center text-sm text-muted-foreground shadow-card">
                   {t("no_slots")}
                   {isAdmin && !isStudent ? (
@@ -675,7 +715,9 @@ const Horarios = () => {
                     </Button>
                   ) : null}
                 </div>
-              ) : calendarToSchoolDow(nativeSelectedDate) === null && nativeTimeline.length === 0 ? (
+              ) : scheduleView === "aulas" &&
+                calendarToSchoolDow(nativeSelectedDate) === null &&
+                nativeTimeline.length === 0 ? (
                 <div className="rounded-2xl bg-muted/40 px-4 py-10 text-center text-sm text-muted-foreground">
                   {t("weekend_hint")}
                 </div>
@@ -817,7 +859,7 @@ const Horarios = () => {
               )}
             </div>
 
-            {isAdmin && !isParent && !isStudent ? (
+            {scheduleView === "aulas" && isAdmin && !isParent && !isStudent ? (
               <NativeMobileFabPortal>
                 <Button
                   type="button"
@@ -842,7 +884,7 @@ const Horarios = () => {
                 : t("subtitle_admin")}
             </p>
           </div>
-          {!isParent && !isStudent && isAdmin && (
+          {scheduleView === "aulas" && !isParent && !isStudent && isAdmin && (
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="ghost" size="sm" onClick={() => setOpenGenerate(true)}>
               <Sparkles className="mr-2 h-4 w-4" /> {t("generate_from_curriculum")}
@@ -857,7 +899,42 @@ const Horarios = () => {
           )}
         </div>
 
-        {!isParent && (
+        <div
+          role="tablist"
+          aria-label={t("header_title")}
+          className="inline-flex h-10 w-full flex-wrap items-center gap-1 rounded-xl bg-muted p-1 sm:w-auto"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scheduleView === "aulas"}
+            className={cn(
+              "inline-flex items-center justify-center rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
+              scheduleView === "aulas"
+                ? "bg-background text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+            onClick={() => setScheduleView("aulas")}
+          >
+            {t("tab_lessons")}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scheduleView === "extracurriculares"}
+            className={cn(
+              "inline-flex items-center justify-center rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
+              scheduleView === "extracurriculares"
+                ? "bg-background text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+            onClick={() => setScheduleView("extracurriculares")}
+          >
+            {t("tab_extras")}
+          </button>
+        </div>
+
+        {scheduleView === "aulas" && !isParent && (
         <div className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-card p-3 shadow-card sm:flex-row sm:flex-wrap sm:items-end">
           <div className="min-w-[12rem] flex-1">
             <label className="mb-1 block text-xs font-semibold text-muted-foreground">{t("filter_class")}</label>
@@ -910,15 +987,15 @@ const Horarios = () => {
         </div>
         )}
 
-        {!isParent && conflicts.size > 0 && (
+        {scheduleView === "aulas" && !isParent && conflicts.size > 0 && (
           <div className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
             <AlertCircle className="h-4 w-4" />
             <span>{t("conflicts_banner_web", { count: conflicts.size })}</span>
           </div>
         )}
 
-        {/* Schedule grid */}
-        <div className="overflow-hidden rounded-2xl bg-card shadow-card">
+        {scheduleView === "aulas" ? (
+        <div key="view-aulas" className="overflow-hidden rounded-2xl bg-card shadow-card">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4">
             <div className="flex items-center gap-3">
               <h2 className="text-base font-bold text-foreground">{t("weekly_heading")}</h2>
@@ -960,9 +1037,6 @@ const Horarios = () => {
                       key={slot.id}
                       slot={slot}
                       schedules={filteredSchedules}
-                      extracurriculars={extracurriculars}
-                      weekDates={webWeekDays}
-                      showUntimedExtras={slot.id === slotsForShift.find((s) => !s.is_break)?.id}
                       subjectMap={subjectMap}
                       teacherMap={teacherMap}
                       classroomMap={classroomMap}
@@ -980,6 +1054,23 @@ const Horarios = () => {
             </div>
           )}
         </div>
+        ) : (
+        <div key="view-extras" className="overflow-hidden rounded-2xl bg-card shadow-card">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4">
+            <h2 className="text-base font-bold text-foreground">{t("extras_weekly_heading")}</h2>
+            <span className="text-xs text-muted-foreground">
+              {t("extras_count", { count: extrasThisWeek.length })}
+            </span>
+          </div>
+          {loading ? (
+            <div className="flex items-center justify-center py-16">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : (
+            <ExtrasWeekBoard weekDates={webWeekDays} extracurriculars={extracurriculars} />
+          )}
+        </div>
+        )}
       </div>
         )}
 
@@ -1039,12 +1130,59 @@ const Horarios = () => {
   );
 };
 
+const ExtrasWeekBoard = ({
+  weekDates,
+  extracurriculars,
+}: {
+  weekDates: Date[];
+  extracurriculars: ExtraActivitySchedule[];
+}) => {
+  const { t } = useTranslation("pages", { keyPrefix: "horarios" });
+  const dayColumns = weekDates.map((date, index) => {
+    const items = (extracurriculars ?? [])
+      .filter((a) => extraActivityOccursOn(a, date))
+      .sort((a, b) => (a.start_time ?? "99:99").localeCompare(b.start_time ?? "99:99"));
+    return { date, index, items, jsDow: date.getDay() };
+  });
+  const anyExtras = dayColumns.some((d) => d.items.length > 0);
+
+  if (!anyExtras) {
+    return (
+      <div className="px-6 py-16 text-center text-sm text-muted-foreground">{t("empty_extras_week")}</div>
+    );
+  }
+
+  return (
+    <div className="overflow-x-auto">
+      <div className="min-w-[980px] p-4">
+        <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(7, minmax(0, 1fr))" }}>
+          {dayColumns.map(({ date, index, items, jsDow }) => (
+            <div key={index} className="flex min-h-[140px] flex-col gap-2">
+              <div className="rounded-xl bg-muted px-2 py-2 text-center text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <div>{t(`dow.${jsDow}`)}</div>
+                <div className="mt-0.5 text-[10px] font-medium normal-case tabular-nums opacity-80">
+                  {String(date.getDate()).padStart(2, "0")}/{String(date.getMonth() + 1).padStart(2, "0")}
+                </div>
+              </div>
+              {items.length === 0 ? (
+                <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-border bg-muted/10 px-2 py-4 text-center text-[11px] text-muted-foreground/70">
+                  —
+                </div>
+              ) : (
+                items.map((a) => <ExtraActivityCell key={`${index}-${a.id}`} activity={a} />)
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/** Grelha de aulas por bloco horário (sem extracurriculares — esses vão na aba Extracurriculares). */
 const SlotRow = ({
   slot,
   schedules,
-  extracurriculars,
-  weekDates,
-  showUntimedExtras,
   subjectMap,
   teacherMap,
   classroomMap,
@@ -1058,10 +1196,6 @@ const SlotRow = ({
 }: {
   slot: TimeSlotRow;
   schedules: ScheduleRow[];
-  extracurriculars: ExtraActivitySchedule[];
-  /** Index 0 = Monday … 6 = Sunday of the reference week. */
-  weekDates: Date[];
-  showUntimedExtras?: boolean;
   subjectMap: Map<string, string>;
   teacherMap: Map<string, string>;
   classroomMap: Map<string, string>;
@@ -1075,6 +1209,7 @@ const SlotRow = ({
 }) => {
   const { t } = useTranslation("pages", { keyPrefix: "horarios" });
   const [dragOver, setDragOver] = useState<number | null>(null);
+  const lessonRows = schedules ?? [];
 
   const handleDragOver = (e: ReactDragEvent<HTMLElement>, day: number) => {
     if (e.dataTransfer.types.includes("application/x-schedule-id")) {
@@ -1090,19 +1225,9 @@ const SlotRow = ({
   };
 
   const cellsByDay = (day: number) =>
-    schedules.filter(
+    lessonRows.filter(
       (s) => s.day_of_week === day && s.start_time < slot.end_time && s.end_time > slot.start_time,
     );
-
-  const extrasByDay = (day: number) => {
-    const date = weekDates[day - 1]; // DOW 1–5 → Mon–Fri
-    if (!date) return [];
-    return extracurriculars.filter((a) => {
-      if (!extraActivityOccursOn(a, date)) return false;
-      if (!a.start_time || !a.end_time) return !!showUntimedExtras && !slot.is_break;
-      return timesOverlap(a.start_time, a.end_time, slot.start_time, slot.end_time);
-    });
-  };
 
   if (slot.is_break) {
     return (
@@ -1126,10 +1251,8 @@ const SlotRow = ({
       </div>
       {DOW_GRID.map((dow) => {
         const cells = cellsByDay(dow);
-        const extras = extrasByDay(dow);
         const isOver = dragOver === dow;
-        const hasContent = cells.length > 0 || extras.length > 0;
-        if (!hasContent) {
+        if (cells.length === 0) {
           if (readOnly) {
             return (
               <div
@@ -1181,9 +1304,6 @@ const SlotRow = ({
                 onDelete={() => onDelete(s.id)}
                 readOnly={readOnly}
               />
-            ))}
-            {extras.map((a) => (
-              <ExtraActivityCell key={`extra-${a.id}`} activity={a} />
             ))}
           </div>
         );

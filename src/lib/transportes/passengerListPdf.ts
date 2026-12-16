@@ -3,12 +3,12 @@ import autoTable from "jspdf-autotable";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchLogoAsDataUrl } from "@/lib/fiscal/invoicePdf";
 
-const NAVY: [number, number, number] = [26, 58, 90];
+const INK: [number, number, number] = [15, 23, 42];
 const SLATE: [number, number, number] = [71, 85, 105];
 const MUTED: [number, number, number] = [100, 116, 139];
 const LINE: [number, number, number] = [226, 232, 240];
-const ROW_ALT: [number, number, number] = [248, 250, 252];
-const ACCENT: [number, number, number] = [14, 165, 233];
+const SOFT: [number, number, number] = [248, 250, 252];
+const ACCENT: [number, number, number] = [37, 99, 235];
 
 export type PassengerListPdfLabels = {
   documentTitle: string;
@@ -60,12 +60,13 @@ export type PassengerListPdfInput = {
   stopGroups: PassengerListStopGroup[];
   labels: PassengerListPdfLabels;
   locale?: string;
+  /** Separador aberto no clique do utilizador (antes de awaits) para evitar bloqueio de pop-ups. */
+  previewWindow?: Window | null;
 };
 
 function logoFormatFromDataUrl(dataUrl: string): "PNG" | "JPEG" | null {
   if (dataUrl.startsWith("data:image/jpeg") || dataUrl.startsWith("data:image/jpg")) return "JPEG";
   if (dataUrl.startsWith("data:image/png")) return "PNG";
-  // jsPDF support for other formats is unreliable — skip gracefully
   if (dataUrl.startsWith("data:image/")) return "PNG";
   return null;
 }
@@ -83,19 +84,50 @@ function drawFooter(doc: jsPDF, labels: PassengerListPdfLabels, schoolName: stri
   for (let i = 1; i <= pageCount; i++) {
     doc.setPage(i);
     doc.setDrawColor(...LINE);
-    doc.setLineWidth(0.4);
-    doc.line(14, pageHeight - 14, pageWidth - 14, pageHeight - 14);
+    doc.setLineWidth(0.3);
+    doc.line(16, pageHeight - 12, pageWidth - 16, pageHeight - 12);
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
     doc.setTextColor(...MUTED);
-    doc.text(schoolName, 14, pageHeight - 8);
-    doc.text(labels.pageOf.replace("{{page}}", String(i)).replace("{{pages}}", String(pageCount)), pageWidth - 14, pageHeight - 8, {
-      align: "right",
-    });
+    doc.text(schoolName, 16, pageHeight - 7);
+    doc.text(
+      labels.pageOf.replace("{{page}}", String(i)).replace("{{pages}}", String(pageCount)),
+      pageWidth - 16,
+      pageHeight - 7,
+      { align: "right" },
+    );
   }
 }
 
+function openPdfPreview(doc: jsPDF, previewWindow?: Window | null) {
+  const raw = doc.output("blob");
+  const blob = new Blob([raw], { type: "application/pdf" });
+  const blobUrl = URL.createObjectURL(blob);
+
+  const writePreview = (w: Window) => {
+    try {
+      w.document.title = "Lista de passageiros";
+      w.document.body.innerHTML = `<iframe src="${blobUrl}" title="Lista de passageiros" style="position:fixed;inset:0;border:0;width:100%;height:100%"></iframe>`;
+    } catch {
+      w.location.href = blobUrl;
+    }
+  };
+
+  if (previewWindow && !previewWindow.closed) {
+    writePreview(previewWindow);
+  } else {
+    const w = window.open(blobUrl, "_blank", "noopener,noreferrer");
+    if (!w) {
+      URL.revokeObjectURL(blobUrl);
+      throw new Error("Não foi possível abrir o preview. Permita pop-ups para este site.");
+    }
+  }
+
+  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 120_000);
+}
+
+/** Gera a lista de passageiros e abre preview noutro separador (sem download). */
 export async function downloadPassengerListPdf(input: PassengerListPdfInput): Promise<void> {
   const { data: school } = await supabase
     .from("schools")
@@ -108,23 +140,18 @@ export async function downloadPassengerListPdf(input: PassengerListPdfInput): Pr
 
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
-  const marginX = 14;
+  const marginX = 16;
   const contentWidth = pageWidth - marginX * 2;
 
-  let y = 14;
+  let y = 16;
 
-  // Header band
-  doc.setFillColor(...NAVY);
-  doc.rect(0, 0, pageWidth, 28, "F");
-  doc.setFillColor(...ACCENT);
-  doc.rect(0, 28, pageWidth, 1.2, "F");
-
+  // Logo + school (light header)
   let logoDrawn = false;
   if (logoDataUrl) {
     try {
       const fmt = logoFormatFromDataUrl(logoDataUrl);
       if (fmt) {
-        doc.addImage(logoDataUrl, fmt, marginX, 5.5, 16, 16, undefined, "FAST");
+        doc.addImage(logoDataUrl, fmt, marginX, y, 14, 14, undefined, "FAST");
         logoDrawn = true;
       }
     } catch {
@@ -132,34 +159,43 @@ export async function downloadPassengerListPdf(input: PassengerListPdfInput): Pr
     }
   }
 
-  const headerTextX = logoDrawn ? marginX + 20 : marginX;
-  doc.setTextColor(255, 255, 255);
+  const headerTextX = logoDrawn ? marginX + 18 : marginX;
+  doc.setTextColor(...INK);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(13);
-  doc.text(schoolName, headerTextX, 11);
+  doc.setFontSize(12);
+  doc.text(schoolName, headerTextX, y + 5.5);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8.5);
+  doc.setFontSize(8);
+  doc.setTextColor(...MUTED);
   const schoolMeta: string[] = [];
   if (school?.nif) schoolMeta.push(`NIF ${school.nif}`);
   if (school?.address) schoolMeta.push(school.address);
   if (schoolMeta.length) {
-    doc.text(schoolMeta.join("  ·  "), headerTextX, 17, { maxWidth: contentWidth - (logoDataUrl ? 20 : 0) });
+    doc.text(schoolMeta.join("  ·  "), headerTextX, y + 11, {
+      maxWidth: contentWidth - (logoDrawn ? 18 : 0) - 40,
+    });
   }
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
-  doc.text(input.labels.documentTitle, pageWidth - marginX, 12, { align: "right" });
+  doc.setFontSize(9);
+  doc.setTextColor(...ACCENT);
+  doc.text(input.labels.documentTitle, pageWidth - marginX, y + 5.5, { align: "right" });
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  doc.text(input.labels.generatedAt, pageWidth - marginX, 18, { align: "right" });
+  doc.setFontSize(7.5);
+  doc.setTextColor(...MUTED);
+  doc.text(input.labels.generatedAt, pageWidth - marginX, y + 11, { align: "right" });
 
-  y = 36;
+  y += 20;
+  doc.setDrawColor(...LINE);
+  doc.setLineWidth(0.4);
+  doc.line(marginX, y, pageWidth - marginX, y);
+  y += 8;
 
   // Route title
-  doc.setTextColor(...NAVY);
+  doc.setTextColor(...INK);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(16);
+  doc.setFontSize(18);
   doc.text(input.routeName, marginX, y);
   y += 6;
 
@@ -171,78 +207,61 @@ export async function downloadPassengerListPdf(input: PassengerListPdfInput): Pr
     y += 5;
   }
 
-  // Meta cards
-  const metaItems: Array<{ label: string; value: string }> = [];
+  // Compact meta row (no heavy cards)
+  const metaBits: string[] = [];
   if (input.shift) {
-    metaItems.push({
-      label: input.labels.shift,
-      value: input.labels.shifts[input.shift] ?? input.shift,
-    });
+    metaBits.push(`${input.labels.shift}: ${input.labels.shifts[input.shift] ?? input.shift}`);
   }
-  if (input.driverName) metaItems.push({ label: input.labels.driver, value: input.driverName });
-  if (input.driverPhone) metaItems.push({ label: input.labels.phone, value: input.driverPhone });
+  if (input.driverName) {
+    metaBits.push(
+      `${input.labels.driver}: ${input.driverName}${input.driverPhone ? ` (${input.driverPhone})` : ""}`,
+    );
+  }
   if (input.vehicleModel || input.vehiclePlate) {
-    const vehicle = [input.vehicleModel, input.vehiclePlate].filter(Boolean).join(" · ");
-    metaItems.push({ label: input.labels.vehicle, value: vehicle });
+    metaBits.push(
+      `${input.labels.vehicle}: ${[input.vehicleModel, input.vehiclePlate].filter(Boolean).join(" · ")}`,
+    );
   }
-
   const totalPassengers = input.stopGroups.reduce((sum, g) => sum + g.passengers.length, 0);
-  metaItems.push({
-    label: input.labels.totalPassengers,
-    value:
-      input.capacity != null
-        ? `${totalPassengers} / ${input.capacity}`
-        : String(totalPassengers),
-  });
+  metaBits.push(
+    input.capacity != null
+      ? `${input.labels.totalPassengers}: ${totalPassengers} / ${input.capacity}`
+      : `${input.labels.totalPassengers}: ${totalPassengers}`,
+  );
 
   y += 2;
-  const cardH = 14;
-  const gap = 2.5;
-  const cols = Math.min(4, Math.max(2, metaItems.length));
-  const cardW = (contentWidth - gap * (cols - 1)) / cols;
-
-  metaItems.forEach((item, idx) => {
-    const col = idx % cols;
-    const row = Math.floor(idx / cols);
-    const x = marginX + col * (cardW + gap);
-    const cy = y + row * (cardH + gap);
-
-    doc.setFillColor(...ROW_ALT);
-    doc.setDrawColor(...LINE);
-    doc.setLineWidth(0.3);
-    doc.roundedRect(x, cy, cardW, cardH, 1.5, 1.5, "FD");
-
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(7);
-    doc.setTextColor(...MUTED);
-    doc.text(item.label.toUpperCase(), x + 2.5, cy + 4.5);
-
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(9);
-    doc.setTextColor(...NAVY);
-    doc.text(item.value, x + 2.5, cy + 10, { maxWidth: cardW - 5 });
-  });
-
-  y += Math.ceil(metaItems.length / cols) * (cardH + gap) + 4;
+  doc.setFillColor(...SOFT);
+  doc.roundedRect(marginX, y, contentWidth, 10, 2, 2, "F");
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(...SLATE);
+  doc.text(metaBits.join("   ·   "), marginX + 3.5, y + 6.2, { maxWidth: contentWidth - 7 });
+  y += 16;
 
   // Stop groups
   for (const group of input.stopGroups) {
-    if (y > 250) {
+    if (y > 255) {
       doc.addPage();
       y = 16;
     }
 
     const stopTitle =
-      group.position != null
-        ? `${group.position}. ${group.stopName}`
-        : group.stopName;
+      group.position != null ? `${group.position}. ${group.stopName}` : group.stopName;
 
-    doc.setFillColor(...NAVY);
-    doc.roundedRect(marginX, y, contentWidth, 8, 1.2, 1.2, "F");
-    doc.setTextColor(255, 255, 255);
+    // Soft stop header
+    doc.setFillColor(...SOFT);
+    doc.setDrawColor(...LINE);
+    doc.setLineWidth(0.3);
+    doc.roundedRect(marginX, y, contentWidth, 9, 2, 2, "FD");
+
+    doc.setDrawColor(...ACCENT);
+    doc.setLineWidth(1.2);
+    doc.line(marginX + 1, y + 1.5, marginX + 1, y + 7.5);
+
+    doc.setTextColor(...INK);
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(9.5);
-    doc.text(stopTitle, marginX + 3, y + 5.3);
+    doc.setFontSize(10);
+    doc.text(stopTitle, marginX + 5, y + 5.8);
 
     const timeBits: string[] = [];
     const pickup = formatTime(group.pickupTime);
@@ -252,16 +271,17 @@ export async function downloadPassengerListPdf(input: PassengerListPdfInput): Pr
     if (timeBits.length) {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(8);
-      doc.text(timeBits.join("  ·  "), pageWidth - marginX - 3, y + 5.3, { align: "right" });
+      doc.setTextColor(...MUTED);
+      doc.text(timeBits.join("  ·  "), pageWidth - marginX - 3, y + 5.8, { align: "right" });
     }
-    y += 10;
+    y += 12;
 
     if (group.address) {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(8);
       doc.setTextColor(...MUTED);
       doc.text(group.address, marginX + 1, y);
-      y += 4;
+      y += 4.5;
     }
 
     if (group.passengers.length === 0) {
@@ -285,46 +305,48 @@ export async function downloadPassengerListPdf(input: PassengerListPdfInput): Pr
       ]),
       styles: {
         font: "helvetica",
-        fontSize: 9,
-        cellPadding: { top: 2.4, bottom: 2.4, left: 2.2, right: 2.2 },
-        textColor: NAVY,
+        fontSize: 9.5,
+        cellPadding: { top: 2.8, bottom: 2.8, left: 2.4, right: 2.4 },
+        textColor: INK,
         lineColor: LINE,
-        lineWidth: 0.2,
+        lineWidth: 0.15,
         valign: "middle",
       },
       headStyles: {
-        fillColor: [241, 245, 249],
-        textColor: SLATE,
+        fillColor: [255, 255, 255],
+        textColor: MUTED,
         fontStyle: "bold",
         fontSize: 8,
+        lineWidth: { bottom: 0.4, top: 0, left: 0, right: 0 },
+        lineColor: LINE,
       },
-      alternateRowStyles: { fillColor: ROW_ALT },
+      bodyStyles: {
+        fillColor: [255, 255, 255],
+      },
+      alternateRowStyles: { fillColor: SOFT },
       columnStyles: {
-        0: { cellWidth: 12, halign: "center" },
-        1: { cellWidth: contentWidth - 12 - 36 - 22 },
-        2: { cellWidth: 36 },
-        3: { cellWidth: 22, halign: "center" },
+        0: { cellWidth: 11, halign: "center", textColor: MUTED },
+        1: { cellWidth: contentWidth - 11 - 34 - 20 },
+        2: { cellWidth: 34, textColor: SLATE },
+        3: { cellWidth: 20, halign: "center" },
       },
       didDrawCell: (data) => {
         if (data.section === "body" && data.column.index === 3) {
           const { x, y: cy, width, height } = data.cell;
-          const size = 3.6;
+          const size = 4;
           const cx = x + (width - size) / 2;
           const cy2 = cy + (height - size) / 2;
           doc.setDrawColor(...MUTED);
-          doc.setLineWidth(0.35);
-          doc.roundedRect(cx, cy2, size, size, 0.4, 0.4, "S");
+          doc.setLineWidth(0.4);
+          doc.roundedRect(cx, cy2, size, size, 0.6, 0.6, "S");
         }
       },
     });
 
     const lastTable = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable;
-    y = (lastTable?.finalY ?? y) + 8;
+    y = (lastTable?.finalY ?? y) + 9;
   }
 
   drawFooter(doc, input.labels, schoolName);
-
-  const safeRoute = input.routeName.replace(/[\\/:*?"<>|]+/g, "-").trim() || "rota";
-  const dateStamp = new Date().toISOString().slice(0, 10);
-  doc.save(`lista-passageiros-${safeRoute}-${dateStamp}.pdf`);
+  openPdfPreview(doc, input.previewWindow);
 }

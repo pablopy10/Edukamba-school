@@ -74,8 +74,9 @@
     "col_direction": "Direction",
     "col_present": "Present",
     "page_of": "Page {{page}} of {{pages}}",
-    "generating": "Generating PDF…",
-    "toast_ready": "Passenger list generated",
+    "generating": "Generating list…",
+    "toast_ready": "List opened in a new tab",
+    "toast_popup_blocked": "Allow pop-ups to preview the list without downloading.",
     "toast_error": "Could not generate the PDF"
   },
   "no_passengers_route": "No passengers on this route.",

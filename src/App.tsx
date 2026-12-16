@@ -42,7 +42,6 @@ import HistoricoPagamentosEncarregado from "./pages/HistoricoPagamentosEncarrega
 import Financas from "./pages/Financas.tsx";
 import FinanceiroCobrancas from "./pages/FinanceiroCobrancas.tsx";
 import FinanceiroDocumentos from "./pages/FinanceiroDocumentos.tsx";
-import FinanceiroPos from "./pages/FinanceiroPos.tsx";
 import FinanceiroTesouraria from "./pages/FinanceiroTesouraria.tsx";
 import FinanceiroFaturas from "./pages/FinanceiroFaturas.tsx";
 import Relatorios from "./pages/Relatorios.tsx";
@@ -147,13 +146,6 @@ function GatedFinanceiroDocumentosRoute() {
   return <FinanceiroDocumentos />;
 }
 
-function GatedFinanceiroPosRoute() {
-  const { role, loading } = useUserRole();
-  if (loading) return <RouteSpinner />;
-  if (!canOpenFinanceiroPage(role)) return <Navigate to="/dashboard" replace />;
-  return <FinanceiroPos />;
-}
-
 function GatedFinanceiroTesourariaRoute() {
   const { role, loading } = useUserRole();
   if (loading) return <RouteSpinner />;
@@ -254,7 +246,6 @@ const App = () => (
                         <Route path="/propinas/historico" element={<GatedHistoricoPagamentosRoute />} />
                         <Route path="/financeiro/cobrancas" element={<GatedFinanceiroCobrancasRoute />} />
                         <Route path="/financeiro/documentos" element={<GatedFinanceiroDocumentosRoute />} />
-                        <Route path="/financeiro/pos" element={<GatedFinanceiroPosRoute />} />
                         <Route path="/financeiro/tesouraria" element={<GatedFinanceiroTesourariaRoute />} />
                         <Route path="/financeiro/faturas" element={<GatedFinanceiroFaturasRoute />} />
                         <Route path="/financas" element={<Financas />} />

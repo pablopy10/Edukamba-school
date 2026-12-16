@@ -53,7 +53,6 @@ export { invokeEstornoRE, requiresNcOrReInsteadOfCancel } from "./invokeEstornoR
 export { suggestDocTypeForPayment, hasOpenFtForPayment, assertCanIssueFr } from "./fiscalGuards";
 export { submitInvoiceToAgtFe } from "./feSubmitGate";
 export { downloadThermalReceiptPdf, buildThermalReceiptPdf } from "./thermalPdf";
-export { checkoutPosCart } from "./posCheckoutService";
 export { computeEarlyPaymentDiscount, applyScholarshipDiscount } from "./earlyPaymentDiscount";
 export {
   checkoutBillingItems,
@@ -64,6 +63,20 @@ export {
   listPendingBillingItems,
 } from "./billingLedgerService";
 export type { BillingLedgerTender, CheckoutBillingResult } from "./billingLedgerService";
+export {
+  processStudentPayment,
+  issueAdvanceInvoice,
+} from "./processStudentPayment";
+export type {
+  ProcessStudentPaymentInput,
+  ProcessStudentPaymentResult,
+  ExcessMode,
+} from "./processStudentPayment";
+export {
+  postStudentCredit,
+  getStudentCreditBalance,
+  findLatestAdvanceInvoiceForStudent,
+} from "./studentCreditService";
 
 // Regras Fiscais para Educação (Propinas, Matrículas, Transporte, etc.)
 export {

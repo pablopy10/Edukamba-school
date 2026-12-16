@@ -43,7 +43,7 @@ type SeriesRow = {
   agt_synced_at: string | null;
 };
 
-const DOC_TYPES = ["FT", "FR", "RC", "NC", "ND", "RE"] as const;
+const DOC_TYPES = ["FT", "FR", "RC", "NC", "ND", "RE", "FA"] as const;
 
 type Props = {
   schoolId: string;

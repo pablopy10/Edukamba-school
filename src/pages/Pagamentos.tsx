@@ -64,6 +64,8 @@ import { invokeCreditNote } from "@/lib/fiscal/invokeCreditNote";
 import { downloadCreditNotePdfById } from "@/lib/fiscal/downloadCreditNotePdf";
 import { CreditNoteBadge, CreditNoteAmountDisplay } from "@/components/fiscal/CreditNoteBadge";
 import { CreditNoteModal } from "@/components/fiscal/CreditNoteModal";
+import { processStudentPayment, type ExcessMode } from "@/lib/fiscal/processStudentPayment";
+import { getStudentCreditBalance } from "@/lib/fiscal/studentCreditService";
 import {
   FISCAL_CANCELLATION_REASON_CODES,
   type FiscalCancellationReasonCode,
@@ -653,6 +655,10 @@ export function PagamentosFinanceHub({
   const [recordMethod, setRecordMethod] = useState("transferencia");
   const [recordNotes, setRecordNotes] = useState("");
   const [recordUploading, setRecordUploading] = useState(false);
+  const [recordExcessMode, setRecordExcessMode] = useState<ExcessMode | null>(null);
+  const [recordCreditBalance, setRecordCreditBalance] = useState(0);
+  const [recordApplyCredit, setRecordApplyCredit] = useState(true);
+  const [recordCreditAmount, setRecordCreditAmount] = useState("");
 
   /** Encarregado: pagar todas as propinas pendentes de todos os filhos numa só operação. */
   const [familyPayAllOpen, setFamilyPayAllOpen] = useState(false);
@@ -927,47 +933,42 @@ export function PagamentosFinanceHub({
   };
 
 
-  const openRecordForFee = (fee: FeeListRow) => {
+  const resetRecordExtras = async (studentId: string | null | undefined, dueAmount: number) => {
+    setRecordFile(null);
+    setRecordAmount(String(dueAmount));
+    setRecordMethod("numerario");
+    setRecordNotes("");
+    setRecordExcessMode(null);
+    setRecordApplyCredit(true);
+    const bal = studentId ? await getStudentCreditBalance(studentId) : 0;
+    setRecordCreditBalance(bal);
+    const apply = Math.min(bal, dueAmount);
+    setRecordCreditAmount(apply > 0 ? String(apply) : "");
+  };
+
+  const openRecordForFee = async (fee: FeeListRow) => {
     setRecordDialog({ kind: "fee", fee });
-    setRecordFile(null);
-    setRecordAmount(String(feeTotalDue(fee)));
-    setRecordMethod("transferencia");
-    setRecordNotes("");
+    await resetRecordExtras(fee.student_id, feeTotalDue(fee));
   };
-  const openRecordForActivity = (fee: ActivityFeeRow) => {
+  const openRecordForActivity = async (fee: ActivityFeeRow) => {
     setRecordDialog({ kind: "activity", fee });
-    setRecordFile(null);
-    setRecordAmount(String(fee.amount_due));
-    setRecordMethod("transferencia");
-    setRecordNotes("");
+    await resetRecordExtras(fee.student_id, Number(fee.amount_due) || 0);
   };
-  const openRecordForTransport = (fee: TransportFeeRow) => {
+  const openRecordForTransport = async (fee: TransportFeeRow) => {
     setRecordDialog({ kind: "transport", fee });
-    setRecordFile(null);
-    setRecordAmount(String(fee.amount_due));
-    setRecordMethod("transferencia");
-    setRecordNotes("");
+    await resetRecordExtras(fee.student_id, Number(fee.amount_due) || 0);
   };
-  const openRecordForMeal = (fee: MealFeeRow) => {
+  const openRecordForMeal = async (fee: MealFeeRow) => {
     setRecordDialog({ kind: "meal", fee });
-    setRecordFile(null);
-    setRecordAmount(String(fee.amount_due));
-    setRecordMethod("transferencia");
-    setRecordNotes("");
+    await resetRecordExtras(fee.student_id, Number(fee.amount_due) || 0);
   };
-  const openRecordForEvent = (fee: EventFeeRow) => {
+  const openRecordForEvent = async (fee: EventFeeRow) => {
     setRecordDialog({ kind: "event", fee });
-    setRecordFile(null);
-    setRecordAmount(String(fee.amount_due));
-    setRecordMethod("transferencia");
-    setRecordNotes("");
+    await resetRecordExtras(fee.student_id, Number(fee.amount_due) || 0);
   };
-  const openRecordForEnrollment = (fee: EnrollmentFeeRow) => {
+  const openRecordForEnrollment = async (fee: EnrollmentFeeRow) => {
     setRecordDialog({ kind: "enrollment", fee });
-    setRecordFile(null);
-    setRecordAmount(String(fee.amount_due));
-    setRecordMethod("transferencia");
-    setRecordNotes("");
+    await resetRecordExtras(fee.student_id, Number(fee.amount_due) || 0);
   };
 
   const openFamilyPayAll = async () => {
@@ -1089,6 +1090,28 @@ export function PagamentosFinanceHub({
         : kind === "event"
         ? (fee as EventFeeRow).student_id
         : (fee as EnrollmentFeeRow).student_id;
+    const valorServico =
+      kind === "fee" ? feeTotalDue(fee as FeeListRow) : Number(fee.amount_due) || 0;
+    const valorEntregue = Number(recordAmount) || valorServico;
+    const creditToApply =
+      !isParent && recordApplyCredit && recordCreditBalance > 0
+        ? Math.min(
+            Number(recordCreditAmount) || recordCreditBalance,
+            recordCreditBalance,
+            valorServico,
+          )
+        : 0;
+    const netDue = Math.round((valorServico - creditToApply) * 100) / 100;
+    const excess = Math.round((valorEntregue - netDue) * 100) / 100;
+    if (!isParent && excess > 0.01 && recordExcessMode !== "change" && recordExcessMode !== "advance") {
+      toast({
+        title: "Escolha o destino do excedente",
+        description: "Devolver troco ou guardar como adiantamento (FA).",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setRecordUploading(true);
     let proofPath: string | null = null;
     if (recordFile) {
@@ -1101,10 +1124,9 @@ export function PagamentosFinanceHub({
         return;
       }
     }
-    const amount = Number(recordAmount) || Number(fee.amount_due);
     const parentId = fee.student?.parent_id ?? null;
     const paymentMethodUpper =
-      recordMethod === "multicaixa_express"
+      recordMethod === "multicaixa_express" || recordMethod === "multicaixa"
         ? "MULTICAIXA_EXPRESS"
         : recordMethod === "tpa"
         ? "TPA"
@@ -1112,7 +1134,47 @@ export function PagamentosFinanceHub({
         ? "NUMERARIO"
         : "TRANSFERENCIA";
 
-    const insertPayload = isParent ? {
+    // Staff presencial: fluxo completo com troco / FA / abate de crédito + emissão FR
+    if (!isParent) {
+      const result = await processStudentPayment({
+        schoolId,
+        studentId,
+        userId,
+        kind,
+        feeId: fee.id,
+        valorServico,
+        valorEntregue,
+        excessMode: excess > 0.01 ? recordExcessMode : null,
+        creditToApply,
+        paymentMethod: paymentMethodUpper,
+        method: recordMethod,
+        notes: recordNotes || null,
+        proofUrl: proofPath,
+        guardianId: parentId,
+        studentName: fee.student?.full_name ?? null,
+      });
+      setRecordUploading(false);
+      if (!result.ok) {
+        toast({ title: "Erro a registar pagamento", description: result.error, variant: "destructive" });
+        return;
+      }
+      setRecordDialog(null);
+      const bits: string[] = [];
+      if (result.frDocumentNumber) bits.push(`FR ${result.frDocumentNumber}`);
+      if (result.faDocumentNumber) bits.push(`FA ${result.faDocumentNumber}`);
+      if (result.changeReturned && result.changeReturned > 0) {
+        bits.push(`troco ${result.changeReturned.toLocaleString("pt-PT")} Kz`);
+      }
+      toast({
+        title: "Pagamento registado e FR emitida",
+        description: bits.length ? bits.join(" · ") : undefined,
+      });
+      await fetchAll();
+      return;
+    }
+
+    const amount = valorEntregue;
+    const insertPayload = {
       amount: amount,
       amount_paid: amount,
       student_id: studentId,
@@ -1130,56 +1192,16 @@ export function PagamentosFinanceHub({
       meal_fee_id: kind === "meal" ? fee.id : null,
       event_fee_id: kind === "event" ? fee.id : null,
       enrollment_fee_id: kind === "enrollment" ? fee.id : null,
-    } : {
-      amount: amount,
-      amount_paid: amount,
-      student_id: studentId,
-      payer_id: parentId || null,
-      payment_method: paymentMethodUpper,
-      method: recordMethod,
-      proof_url: proofPath,
-      status: "validado",
-      submitted_by: userId,
-      validated_by: userId,
-      validated_at: new Date().toISOString(),
-      school_id: schoolId,
-      notes: recordNotes || null,
-      student_fee_id: kind === "fee" ? fee.id : null,
-      activity_fee_id: kind === "activity" ? fee.id : null,
-      transport_fee_id: kind === "transport" ? fee.id : null,
-      meal_fee_id: kind === "meal" ? fee.id : null,
-      event_fee_id: kind === "event" ? fee.id : null,
-      enrollment_fee_id: kind === "enrollment" ? fee.id : null,
     };
-    const { data: payRow, error: insErr } = await supabase.from("payments").insert(insertPayload).select("id").single();
+    const { error: insErr } = await supabase.from("payments").insert(insertPayload).select("id").single();
     if (insErr) {
       setRecordUploading(false);
       toast({ title: "Erro a registar pagamento", description: insErr.message, variant: "destructive" });
       return;
     }
-    const { error: feeErr } = isParent ? { error: null } as { error: null } :
-      kind === "fee"
-        ? await supabase.from("student_fees").update({ is_paid: true }).eq("id", fee.id)
-        : kind === "activity"
-        ? await supabase.from("activity_fees").update({ is_paid: true }).eq("id", fee.id)
-        : kind === "transport"
-        ? await supabase.from("transport_fees").update({ is_paid: true }).eq("id", fee.id)
-        : kind === "meal"
-        ? await supabase.from("meal_fees").update({ is_paid: true }).eq("id", fee.id)
-        : kind === "event"
-        ? await supabase.from("event_fees").update({ is_paid: true }).eq("id", fee.id)
-        : await supabase.from("enrollment_fees").update({ is_paid: true }).eq("id", fee.id);
-    if (feeErr) {
-      setRecordUploading(false);
-      toast({ title: "Pagamento registado mas falha a marcar como pago", description: feeErr.message, variant: "destructive" });
-      return;
-    }
-    // Notificação ao encarregado é feita automaticamente pelo trigger tg_notify_payment_validation
-    // (evita duplicação de push/email)
     setRecordUploading(false);
     setRecordDialog(null);
-    toast({ title: isParent ? "Comprovativo enviado para validação" : "Pagamento registado e validado" });
-    if (!isParent && payRow?.id) await emitFtAfterValidation([payRow.id]);
+    toast({ title: "Comprovativo enviado para validação" });
     await fetchAll();
   };
 
@@ -1329,14 +1351,20 @@ export function PagamentosFinanceHub({
     const yList = (yRes.data ?? []) as AcademicYear[];
     setYears(yList);
     const active = yList.find((y) => y.is_active) ?? yList[0];
-    setActiveYearId(active?.id ?? null);
+    const yearForRules =
+      (globalAcademicYearId && yList.some((y) => y.id === globalAcademicYearId) ? globalAcademicYearId : null) ??
+      active?.id ??
+      null;
+    setActiveYearId(yearForRules);
 
     if (showTuitionRules) {
-      const rRes = await supabase
+      let rulesQuery = supabase
         .from("fee_rules")
         .select("*, fee_rule_classrooms(classroom_id), fee_rule_students(student_id), fee_rule_except_students(student_id)")
         .eq("school_id", sId)
         .order("created_at", { ascending: false });
+      if (yearForRules) rulesQuery = rulesQuery.eq("academic_year_id", yearForRules);
+      const rRes = await rulesQuery;
       if (rRes.error) toast({ title: "Erro a carregar regras", description: rRes.error.message, variant: "destructive" });
       setRules((rRes.data ?? []) as FeeRule[]);
     } else {
@@ -1743,6 +1771,7 @@ export function PagamentosFinanceHub({
     tuitionOnly,
     financePage,
     reloadToken,
+    globalAcademicYearId,
   ]);
 
   useEffect(() => {
@@ -7791,10 +7820,112 @@ export function PagamentosFinanceHub({
                 Esta escola permite registar valores recebidos presencialmente sem obrigar ao envio digital do comprovativo.
               </p>
             )}
-            <div className="grid gap-2">
-              <Label htmlFor="record-amount">Valor pago (AOA)</Label>
-              <Input id="record-amount" type="number" min="0" value={recordAmount} onChange={(e) => setRecordAmount(e.target.value)} />
-            </div>
+            {(() => {
+              const due =
+                recordDialog?.kind === "fee"
+                  ? feeTotalDue(recordDialog.fee)
+                  : Number(recordDialog?.fee.amount_due) || 0;
+              const creditApplied =
+                !isParent && recordApplyCredit && recordCreditBalance > 0
+                  ? Math.min(Number(recordCreditAmount) || recordCreditBalance, recordCreditBalance, due)
+                  : 0;
+              const netDue = Math.round((due - creditApplied) * 100) / 100;
+              const delivered = Number(recordAmount) || 0;
+              const excess = Math.round((delivered - netDue) * 100) / 100;
+              return (
+                <>
+                  {!isParent && (
+                    <div className="rounded-lg border px-3 py-2 text-sm">
+                      <div className="flex justify-between gap-2">
+                        <span className="text-muted-foreground">Valor do serviço</span>
+                        <span className="font-medium tabular-nums">{fmtAOA(due)}</span>
+                      </div>
+                      {recordCreditBalance > 0 && (
+                        <div className="mt-2 space-y-2 border-t pt-2">
+                          <label className="flex items-start gap-2">
+                            <Checkbox
+                              checked={recordApplyCredit}
+                              onCheckedChange={(v) => setRecordApplyCredit(v === true)}
+                            />
+                            <span>
+                              Abater crédito disponível ({fmtAOA(recordCreditBalance)})
+                              <span className="mt-0.5 block text-xs text-muted-foreground">
+                                Referência à FA de adiantamento na FR.
+                              </span>
+                            </span>
+                          </label>
+                          {recordApplyCredit && (
+                            <Input
+                              type="number"
+                              min={0}
+                              max={Math.min(recordCreditBalance, due)}
+                              step="0.01"
+                              value={recordCreditAmount}
+                              onChange={(e) => setRecordCreditAmount(e.target.value)}
+                            />
+                          )}
+                          <div className="flex justify-between gap-2 text-muted-foreground">
+                            <span>Restante a pagar</span>
+                            <span className="font-medium text-foreground tabular-nums">{fmtAOA(netDue)}</span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  <div className="grid gap-2">
+                    <Label htmlFor="record-amount">{isParent ? "Valor pago (AOA)" : "Valor entregue (AOA)"}</Label>
+                    <Input
+                      id="record-amount"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={recordAmount}
+                      onChange={(e) => {
+                        setRecordAmount(e.target.value);
+                        setRecordExcessMode(null);
+                      }}
+                    />
+                  </div>
+                  {!isParent && excess > 0.01 && (
+                    <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2.5">
+                      <p className="text-sm font-medium text-foreground">
+                        Excedente de {fmtAOA(excess)} — escolha obrigatória
+                      </p>
+                      <label className="flex cursor-pointer items-start gap-2 text-sm">
+                        <input
+                          type="radio"
+                          name="excess-mode"
+                          className="mt-1"
+                          checked={recordExcessMode === "change"}
+                          onChange={() => setRecordExcessMode("change")}
+                        />
+                        <span>
+                          Devolver troco ao encarregado
+                          <span className="mt-0.5 block text-xs text-muted-foreground">
+                            Emite 1 FR de {fmtAOA(netDue)}. Caixa líquida = serviço (troco anotado).
+                          </span>
+                        </span>
+                      </label>
+                      <label className="flex cursor-pointer items-start gap-2 text-sm">
+                        <input
+                          type="radio"
+                          name="excess-mode"
+                          className="mt-1"
+                          checked={recordExcessMode === "advance"}
+                          onChange={() => setRecordExcessMode("advance")}
+                        />
+                        <span>
+                          Guardar excedente como adiantamento
+                          <span className="mt-0.5 block text-xs text-muted-foreground">
+                            Emite FR ({fmtAOA(netDue)}) + FA ({fmtAOA(excess)}) e credita o aluno.
+                          </span>
+                        </span>
+                      </label>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
             <div className="grid gap-2">
               <Label>Método</Label>
               <Select value={recordMethod} onValueChange={setRecordMethod}>
@@ -7817,7 +7948,7 @@ export function PagamentosFinanceHub({
             <Button variant="outline" onClick={() => setRecordDialog(null)} disabled={recordUploading}>Cancelar</Button>
             <Button onClick={submitStaffPayment} disabled={recordUploading || (recordNeedsFile && !recordFile)} className="gap-2">
               {recordUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-              {isParent ? "Submeter para validação" : "Registar"}
+              {isParent ? "Submeter para validação" : "Registar e emitir FR"}
             </Button>
           </DialogFooter>
         </DialogContent>

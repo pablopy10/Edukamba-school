@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { resolveEnrollmentLineDescription } from "@/lib/fiscal/enrollmentLineDescription";
 
-export type IssueFiscalDocType = "FT" | "FR" | "NC" | "ND" | "RC" | "RE";
+export type IssueFiscalDocType = "FT" | "FR" | "NC" | "ND" | "RC" | "RE" | "FA";
 
 export type IssueFiscalDocumentInput = {
   school_id: string;
@@ -27,6 +27,9 @@ export type IssueFiscalDocumentInput = {
   original_invoice_id?: string | null;
   credit_reason?: string | null;
   currency?: string;
+  change_returned?: number;
+  excess_handled_as?: "change" | "advance" | null;
+  advance_invoice_id?: string | null;
 };
 
 export type IssueFiscalDocumentResult = {

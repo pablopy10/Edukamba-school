@@ -74,8 +74,9 @@
     "col_direction": "Direção",
     "col_present": "Presente",
     "page_of": "Página {{page}} de {{pages}}",
-    "generating": "A gerar PDF…",
-    "toast_ready": "Lista de passageiros gerada",
+    "generating": "A gerar lista…",
+    "toast_ready": "Lista aberta noutro separador",
+    "toast_popup_blocked": "Permita pop-ups para ver a lista sem descarregar.",
     "toast_error": "Não foi possível gerar o PDF"
   },
   "no_passengers_route": "Sem passageiros nesta rota.",

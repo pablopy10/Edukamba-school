@@ -40,6 +40,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Eye, Loader2, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { canValidateSchoolPaymentProofs } from "@/lib/schoolStaffRoles";
+import { useAcademicYear } from "@/context/AcademicYearContext";
 import { cn } from "@/lib/utils";
 
 type FeeRecurrence = "monthly" | "quarterly" | "semester" | "yearly";
@@ -228,6 +229,7 @@ export const DomainChargeRulesPanel = forwardRef<DomainChargeRulesPanelHandle, P
 
   const localeTag = dateLocaleTag(i18n.language);
   const canManage = canValidateSchoolPaymentProofs(role);
+  const { selectedYearId: globalYearId } = useAcademicYear();
   const [years, setYears] = useState<AcademicYear[]>([]);
   const [activeYearId, setActiveYearId] = useState<string | null>(null);
   const [students, setStudents] = useState<StudentLite[]>([]);
@@ -308,7 +310,9 @@ export const DomainChargeRulesPanel = forwardRef<DomainChargeRulesPanelHandle, P
     const yList = (yRes.data ?? []) as AcademicYear[];
     setYears(yList);
     const active = yList.find((y) => y.is_active) ?? yList[0];
-    setActiveYearId(active?.id ?? null);
+    const yearForRules =
+      (globalYearId && yList.some((y) => y.id === globalYearId) ? globalYearId : null) ?? active?.id ?? null;
+    setActiveYearId(yearForRules);
 
     const [sRes, cRes] = await Promise.all([
       supabase.from("students").select("id, full_name, classroom_id").eq("school_id", schoolId).order("full_name"),
@@ -318,28 +322,50 @@ export const DomainChargeRulesPanel = forwardRef<DomainChargeRulesPanelHandle, P
     setClassrooms((cRes.data ?? []) as ClassroomLite[]);
 
     if (variant === "activity") {
-      const [{ data: acts }, rRes] = await Promise.all([
-        supabase.from("extracurricular_activities").select("id, name").eq("school_id", schoolId).order("name"),
-        supabase
-          .from("activity_charge_rules")
-          .select("*, activity_charge_rule_classrooms(classroom_id), activity_charge_rule_students(student_id), activity_charge_rule_except_students(student_id)")
-          .eq("school_id", schoolId)
-          .order("created_at", { ascending: false }),
-      ]);
+      let actsQuery = supabase
+        .from("extracurricular_activities")
+        .select("id, name")
+        .eq("school_id", schoolId)
+        .order("name");
+      // Só atividades do ano letivo actual (e as sem ano, legadas / transversais).
+      if (yearForRules) {
+        actsQuery = actsQuery.or(`academic_year_id.eq.${yearForRules},academic_year_id.is.null`);
+      }
+      let activityRulesQuery = supabase
+        .from("activity_charge_rules")
+        .select(
+          "*, activity_charge_rule_classrooms(classroom_id), activity_charge_rule_students(student_id), activity_charge_rule_except_students(student_id)",
+        )
+        .eq("school_id", schoolId)
+        .order("created_at", { ascending: false });
+      if (yearForRules) activityRulesQuery = activityRulesQuery.eq("academic_year_id", yearForRules);
+      const [{ data: acts }, rRes] = await Promise.all([actsQuery, activityRulesQuery]);
       setActivities((acts ?? []) as Array<{ id: string; name: string }>);
       setRules((rRes.data ?? []) as ActivityRuleRow[]);
     } else if (variant === "transport") {
+      let transportRulesQuery = supabase
+        .from("transport_charge_rules")
+        .select(
+          "*, transport_charge_rule_classrooms(classroom_id), transport_charge_rule_students(student_id), transport_charge_rule_except_students(student_id)",
+        )
+        .eq("school_id", schoolId)
+        .order("created_at", { ascending: false });
+      if (yearForRules) transportRulesQuery = transportRulesQuery.eq("academic_year_id", yearForRules);
       const [{ data: rts }, rRes] = await Promise.all([
         supabase.from("transport_routes").select("id, name").eq("school_id", schoolId).order("name"),
-        supabase
-          .from("transport_charge_rules")
-          .select("*, transport_charge_rule_classrooms(classroom_id), transport_charge_rule_students(student_id), transport_charge_rule_except_students(student_id)")
-          .eq("school_id", schoolId)
-          .order("created_at", { ascending: false }),
+        transportRulesQuery,
       ]);
       setRoutes((rts ?? []) as Array<{ id: string; name: string }>);
       setRules((rRes.data ?? []) as TransportRuleRow[]);
     } else if (variant === "event") {
+      let eventRulesQuery = supabase
+        .from("event_charge_rules")
+        .select(
+          "*, event_charge_rule_classrooms(classroom_id), event_charge_rule_students(student_id), event_charge_rule_except_students(student_id)",
+        )
+        .eq("school_id", schoolId)
+        .order("created_at", { ascending: false });
+      if (yearForRules) eventRulesQuery = eventRulesQuery.eq("academic_year_id", yearForRules);
       const [{ data: evRows }, rRes] = await Promise.all([
         supabase
           .from("events")
@@ -347,11 +373,7 @@ export const DomainChargeRulesPanel = forwardRef<DomainChargeRulesPanelHandle, P
           .eq("school_id", schoolId)
           .order("event_date", { ascending: false })
           .limit(300),
-        supabase
-          .from("event_charge_rules")
-          .select("*, event_charge_rule_classrooms(classroom_id), event_charge_rule_students(student_id), event_charge_rule_except_students(student_id)")
-          .eq("school_id", schoolId)
-          .order("created_at", { ascending: false }),
+        eventRulesQuery,
       ]);
       const evList = ((evRows ?? []) as Array<{ id: string; title: string; event_date: string }>).map((e) => ({
         id: e.id,
@@ -360,19 +382,31 @@ export const DomainChargeRulesPanel = forwardRef<DomainChargeRulesPanelHandle, P
       setSchoolEvents(evList);
       setRules((rRes.data ?? []) as EventRuleRow[]);
     } else {
-      const [{ data: progs }, rRes] = await Promise.all([
-        supabase.from("meal_programs").select("id, name").eq("school_id", schoolId).order("name"),
-        supabase
-          .from("meal_charge_rules")
-          .select("*, meal_charge_rule_classrooms(classroom_id), meal_charge_rule_students(student_id), meal_charge_rule_except_students(student_id)")
-          .eq("school_id", schoolId)
-          .order("created_at", { ascending: false }),
-      ]);
+      let mealRulesQuery = supabase
+        .from("meal_charge_rules")
+        .select(
+          "*, meal_charge_rule_classrooms(classroom_id), meal_charge_rule_students(student_id), meal_charge_rule_except_students(student_id)",
+        )
+        .eq("school_id", schoolId)
+        .order("created_at", { ascending: false });
+      if (yearForRules) mealRulesQuery = mealRulesQuery.eq("academic_year_id", yearForRules);
+      let mealProgramsQuery = supabase
+        .from("meal_programs")
+        .select("id, name")
+        .eq("school_id", schoolId)
+        .order("name");
+      // Só planos do ano letivo actual (e os sem ano, legados / transversais).
+      if (yearForRules) {
+        mealProgramsQuery = mealProgramsQuery.or(
+          `academic_year_id.eq.${yearForRules},academic_year_id.is.null`,
+        );
+      }
+      const [{ data: progs }, rRes] = await Promise.all([mealProgramsQuery, mealRulesQuery]);
       setMealPrograms((progs ?? []) as Array<{ id: string; name: string }>);
       setRules((rRes.data ?? []) as MealRuleRow[]);
     }
     setLoading(false);
-  }, [schoolId, variant]);
+  }, [schoolId, variant, globalYearId]);
 
   useEffect(() => {
     void load();

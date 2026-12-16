@@ -4,13 +4,15 @@
  * ============================================================================
  * Conformidade estrita: Decreto Presidencial n.º 292/18 e SAF-T (AO) 1.01_01.
  * 
- * Gere as 6 tipologias documentais fiscais:
+ * Gere as tipologias documentais fiscais:
  * - FR (Fatura/Recibo): Pronto pagamento e quitação imediata (Cenário A).
  * - FT (Fatura): Venda a crédito / lançamento prévio de propinas (Cenário B).
  * - RC (Recibo): Quitação de FT pré-existente sem duplicidade de imposto (Cenário C).
  * - PF (Fatura Pró-forma): Documento orçamentário sem valor fiscal (Cenário D).
  * - NC (Nota de Crédito): Estorno ou retificação vinculada (Cenário E).
  * - ND (Nota de Débito): Penalidade ou acréscimo financeiro vinculado.
+ * - FA (Fatura de Adiantamento): Excedente retido / crédito do aluno.
+ * - RE (Recibo de Estorno): Estorno FE v2.
  * 
  * Regra de Ouro: Sempre que for emitida uma cobrança, fatura, recibo ou nota de crédito,
  * o email transacional correspondente é automaticamente despachado com o PDF anexo.

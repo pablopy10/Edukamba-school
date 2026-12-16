@@ -16,10 +16,10 @@ export const CREDIT_NOTE_REASON_CODES = [
 export type CreditNoteReasonCode = (typeof CREDIT_NOTE_REASON_CODES)[number];
 
 export const CREDIT_NOTE_REASON_LABELS_PT: Record<CreditNoteReasonCode, string> = {
-  data_error: "Erro de digitação nos dados",
-  value_error: "Erro no valor cobrado",
+  data_error: "Anulação por erro de lançamento",
+  value_error: "Acerto de valor cobrado em excesso",
   enrollment_cancellation: "Desistência de matrícula",
-  commercial_discount: "Desconto comercial concedido",
+  commercial_discount: "Desconto aplicado posteriormente",
   service_not_provided: "Serviço não prestado",
   duplicate_charge: "Cobrança duplicada",
   other: "Outro motivo",

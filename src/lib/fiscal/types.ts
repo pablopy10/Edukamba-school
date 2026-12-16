@@ -1,4 +1,4 @@
-export type FiscalDocType = "FT" | "FR" | "NC" | "ND" | "PF" | "RC" | "RE";
+export type FiscalDocType = "FT" | "FR" | "NC" | "ND" | "PF" | "RC" | "RE" | "FA";
 
 export type FiscalInvoiceStatus = "N" | "A" | "S"; // Normal, Anulado, Autofaturação
 

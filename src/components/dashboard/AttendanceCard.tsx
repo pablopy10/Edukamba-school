@@ -117,6 +117,7 @@ function barCountLabel(value: number | string): string {
 const isUuidLike = (id: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
 
+/** Gráfico de frequência do painel — scoped por ano letivo (turmas / matrículas). */
 export const AttendanceCard = () => {
   const { t, i18n } = useTranslation("common");
   const chartMonthsShort = useMemo(() => {
@@ -129,7 +130,7 @@ export const AttendanceCard = () => {
     [chartMonthsShort],
   );
 
-  const { selectedYear, selectedYearId, schoolId, loading: academicYearLoading } = useAcademicYear();
+  const { selectedYearId, schoolId, loading: academicYearLoading } = useAcademicYear();
   const { role, loading: roleLoading } = useUserRole();
   /** Evita tratar como admin antes do perfil estar definido (cache/async). */
   const teacherMode = !roleLoading && role === "TEACHER";
@@ -141,49 +142,18 @@ export const AttendanceCard = () => {
     CHART_MONTHS_FALLBACK_PT.map((week) => ({ week, present: 0, absent: 0 })),
   );
 
-  /** Limites estritos do ano letivo (YYYY-MM-DD). */
-  const dateBounds = useMemo(() => {
-    const clip = (s: string) => s.trim().slice(0, 10);
-    if (selectedYear) {
-      let start = clip(selectedYear.start_date);
-      let end = clip(selectedYear.end_date);
-      if (start > end) {
-        const t = start;
-        start = end;
-        end = t;
-      }
-      return { start, end };
-    }
-    const now = new Date();
-    const y = now.getFullYear();
-    return {
-      start: `${y}-01-01`,
-      end: `${y}-12-31`,
-    };
-  }, [selectedYear]);
-
-  /**
-   * Intervalo usado na query: envolve os anos civis de início e fim do ano letivo
-   * (ex. Set/2025–Jun/2026 → 2025-01-01 … 2026-12-31) para não perder meses se
-   * `end_date` na BD estiver incorreto; o gráfico continua a agregar por mês civil.
-   */
-  const queryDateBounds = useMemo(() => {
-    if (!selectedYear) return dateBounds;
-    const ys = Number(dateBounds.start.slice(0, 4));
-    const ye = Number(dateBounds.end.slice(0, 4));
-    if (!Number.isFinite(ys) || !Number.isFinite(ye)) return dateBounds;
-    const yLo = Math.min(ys, ye);
-    const yHi = Math.max(ys, ye);
-    return { start: `${yLo}-01-01`, end: `${yHi}-12-31` };
-  }, [selectedYear, dateBounds.start, dateBounds.end]);
-
-  // Turmas no select: admin = todas do ano; professor = só turmas com horário (schedules) ∩ ano letivo atual.
+  // Ao mudar o ano letivo, limpar seleção de turma e o gráfico (evita dados do ano anterior).
   useEffect(() => {
-    if (roleLoading) return;
+    setData(makeEmptyMonths());
+    setClassroomId(teacherMode ? "" : "ALL");
+  }, [selectedYearId, teacherMode, makeEmptyMonths]);
 
-    if (!selectedYearId) {
+  // Turmas no select: admin = todas do ano; professor = só turmas com horário ∩ ano letivo.
+  useEffect(() => {
+    if (roleLoading || academicYearLoading) return;
+
+    if (!selectedYearId || !schoolId) {
       setClassrooms([]);
-      setClassroomId(teacherMode ? "" : "ALL");
       return;
     }
 
@@ -198,6 +168,7 @@ export const AttendanceCard = () => {
       void supabase
         .from("classrooms")
         .select("id, name")
+        .eq("school_id", schoolId)
         .eq("academic_year_id", selectedYearId)
         .in("id", teacherClassroomIds)
         .order("name", { ascending: true })
@@ -205,11 +176,7 @@ export const AttendanceCard = () => {
           if (cancelled) return;
           const list = sortByName(rows ?? []);
           setClassrooms(list);
-          setClassroomId((prev) => {
-            if (list.length === 0) return "";
-            if (prev && prev !== "ALL" && list.some((c) => c.id === prev)) return prev;
-            return list[0].id;
-          });
+          setClassroomId(list[0]?.id ?? "");
         });
       return () => {
         cancelled = true;
@@ -220,6 +187,7 @@ export const AttendanceCard = () => {
     void supabase
       .from("classrooms")
       .select("id, name")
+      .eq("school_id", schoolId)
       .eq("academic_year_id", selectedYearId)
       .order("name", { ascending: true })
       .then(({ data: rows }) => {
@@ -230,7 +198,15 @@ export const AttendanceCard = () => {
     return () => {
       cancelled = true;
     };
-  }, [roleLoading, teacherMode, selectedYearId, teacherLoading, teacherClassroomIds.join(",")]);
+  }, [
+    roleLoading,
+    academicYearLoading,
+    teacherMode,
+    selectedYearId,
+    schoolId,
+    teacherLoading,
+    teacherClassroomIds.join(","),
+  ]);
 
   useEffect(() => {
     setData((prev) => {
@@ -240,102 +216,192 @@ export const AttendanceCard = () => {
     });
   }, [chartMonthsShort, makeEmptyMonths]);
 
-  const aggregateRows = useCallback((rows: { date: string; status: string | null; notes: string | null }[]) => {
-    const months = makeEmptyMonths();
-    const toDateKey = (raw: unknown): string => {
-      if (typeof raw === "string") return raw;
-      if (raw instanceof Date) {
-        const y = raw.getFullYear();
-        const m = String(raw.getMonth() + 1).padStart(2, "0");
-        const d = String(raw.getDate()).padStart(2, "0");
-        return `${y}-${m}-${d}`;
-      }
-      return String(raw ?? "");
-    };
-    for (const row of rows) {
-      const monthIdx = calendarMonthIndexFromIso(toDateKey(row.date));
-      if (monthIdx === null) continue;
-      const side = bucketAttendance(row.status, row.notes);
-      if (side === "absent") months[monthIdx].absent += 1;
-      else months[monthIdx].present += 1;
-    }
-    return months;
-  }, [makeEmptyMonths]);
-
-  useEffect(() => {
-    const load = async () => {
-      if (roleLoading) {
-        setData(makeEmptyMonths());
-        return;
-      }
-
-      /** Evita intervalo só com ano civil (errado) antes de `academic_years` estar resolvido. */
-      if (academicYearLoading) {
-        setData(makeEmptyMonths());
-        return;
-      }
-
-      if (!schoolId) {
-        setData(makeEmptyMonths());
-        return;
-      }
-
-      if (teacherMode) {
-        /** Estado inicial é "ALL"; professores nunca usam todas as turmas — esperar UUID real. */
-        if (teacherLoading || !classroomId || classroomId === "ALL" || !isUuidLike(classroomId)) {
-          setData(makeEmptyMonths());
-          return;
+  const aggregateRows = useCallback(
+    (rows: { date: string; status: string | null; notes: string | null }[]) => {
+      const months = makeEmptyMonths();
+      const toDateKey = (raw: unknown): string => {
+        if (typeof raw === "string") return raw.trim().slice(0, 10);
+        if (raw instanceof Date) {
+          const y = raw.getFullYear();
+          const m = String(raw.getMonth() + 1).padStart(2, "0");
+          const d = String(raw.getDate()).padStart(2, "0");
+          return `${y}-${m}-${d}`;
         }
-        let query = supabase
+        return String(raw ?? "").trim().slice(0, 10);
+      };
+      for (const row of rows) {
+        const monthIdx = calendarMonthIndexFromIso(toDateKey(row.date));
+        if (monthIdx === null) continue;
+        const side = bucketAttendance(row.status, row.notes);
+        if (side === "absent") months[monthIdx].absent += 1;
+        else months[monthIdx].present += 1;
+      }
+      return months;
+    },
+    [makeEmptyMonths],
+  );
+
+  /**
+   * Presenças do ano = registos das turmas desse academic_year_id
+   * (igual a Relatórios). Sem filtro por start_date/end_date — essas datas
+   * cortavam frequência real da Jacimar 2025/2026 quando o end_date já tinha passado.
+   * Paginação: PostgREST limita a 1000 linhas por pedido.
+   */
+  const fetchAttendanceForClassrooms = useCallback(
+    async (classroomIds: string[]) => {
+      const pageSize = 1000;
+      const all: { date: string; status: string | null; notes: string | null }[] = [];
+      let from = 0;
+      for (;;) {
+        let q = supabase
           .from("attendance")
           .select("date, notes, status, classroom_id")
-          .gte("date", queryDateBounds.start)
-          .lte("date", queryDateBounds.end)
-          .eq("classroom_id", classroomId)
-          .order("date", { ascending: true });
+          .in("classroom_id", classroomIds)
+          .order("date", { ascending: true })
+          .range(from, from + pageSize - 1);
+        if (schoolId) q = q.eq("school_id", schoolId);
+        const { data: rows, error } = await q;
+        if (error) throw error;
+        const batch = (rows ?? []) as { date: string; status: string | null; notes: string | null }[];
+        all.push(...batch);
+        if (batch.length < pageSize) break;
+        from += pageSize;
+      }
+      return all;
+    },
+    [schoolId],
+  );
 
-        const { data: rows, error } = await query;
-        if (error) {
-          console.error("AttendanceCard load", error);
-          setData(makeEmptyMonths());
-          return;
+  /** Fallback: presenças dos alunos matriculados no ano (classroom_id nulo ou desatualizado). */
+  const fetchAttendanceForEnrolledStudents = useCallback(
+    async (academicYearId: string) => {
+      const { data: enrolls, error: enrErr } = await supabase
+        .from("enrollments")
+        .select("student_id")
+        .eq("academic_year_id", academicYearId);
+      if (enrErr) throw enrErr;
+      const studentIds = [
+        ...new Set((enrolls ?? []).map((e) => e.student_id).filter(Boolean) as string[]),
+      ];
+      if (studentIds.length === 0) return [];
+
+      const pageSize = 1000;
+      const chunkSize = 200;
+      const all: { date: string; status: string | null; notes: string | null }[] = [];
+      for (let i = 0; i < studentIds.length; i += chunkSize) {
+        const chunk = studentIds.slice(i, i + chunkSize);
+        let from = 0;
+        for (;;) {
+          let q = supabase
+            .from("attendance")
+            .select("date, notes, status, classroom_id")
+            .in("student_id", chunk)
+            .order("date", { ascending: true })
+            .range(from, from + pageSize - 1);
+          if (schoolId) q = q.eq("school_id", schoolId);
+          const { data: rows, error } = await q;
+          if (error) throw error;
+          const batch = (rows ?? []) as { date: string; status: string | null; notes: string | null }[];
+          all.push(...batch);
+          if (batch.length < pageSize) break;
+          from += pageSize;
         }
-        setData(aggregateRows((rows ?? []) as { date: string; status: string | null; notes: string | null }[]));
-        return;
       }
+      return all;
+    },
+    [schoolId],
+  );
 
-      let query = supabase
-        .from("attendance")
-        .select("date, notes, status, classroom_id")
-        .gte("date", queryDateBounds.start)
-        .lte("date", queryDateBounds.end)
-        .order("date", { ascending: true });
+  useEffect(() => {
+    let cancelled = false;
 
-      if (classroomId !== "ALL") {
-        query = query.eq("classroom_id", classroomId);
-      }
-
-      const { data: rows, error } = await query;
-      if (error) {
-        console.error("AttendanceCard load", error);
+    const load = async () => {
+      if (roleLoading || academicYearLoading) {
         setData(makeEmptyMonths());
         return;
       }
-      setData(aggregateRows((rows ?? []) as { date: string; status: string | null; notes: string | null }[]));
+      if (!schoolId || !selectedYearId) {
+        setData(makeEmptyMonths());
+        return;
+      }
+
+      // Resolver sempre as turmas do ano seleccionado (fonte de verdade).
+      let yearClassroomQuery = supabase
+        .from("classrooms")
+        .select("id")
+        .eq("school_id", schoolId)
+        .eq("academic_year_id", selectedYearId);
+      if (teacherMode) {
+        if (teacherLoading) {
+          setData(makeEmptyMonths());
+          return;
+        }
+        if (teacherClassroomIds.length === 0) {
+          setData(makeEmptyMonths());
+          return;
+        }
+        yearClassroomQuery = yearClassroomQuery.in("id", teacherClassroomIds);
+      }
+
+      const { data: yearClassrooms, error: classErr } = await yearClassroomQuery;
+      if (cancelled) return;
+      if (classErr) {
+        console.error("AttendanceCard classrooms", classErr);
+        setData(makeEmptyMonths());
+        return;
+      }
+
+      const yearIds = (yearClassrooms ?? []).map((c) => c.id).filter(Boolean);
+
+      // Professor: exige turma válida do ano. Admin: turma específica do ano, ou todas as do ano.
+      let idsToQuery: string[] = [];
+      if (teacherMode) {
+        if (!classroomId || classroomId === "ALL" || !isUuidLike(classroomId) || !yearIds.includes(classroomId)) {
+          setData(makeEmptyMonths());
+          return;
+        }
+        idsToQuery = [classroomId];
+      } else if (classroomId !== "ALL" && isUuidLike(classroomId) && yearIds.includes(classroomId)) {
+        idsToQuery = [classroomId];
+      } else {
+        idsToQuery = yearIds;
+      }
+
+      try {
+        let rows =
+          idsToQuery.length > 0 ? await fetchAttendanceForClassrooms(idsToQuery) : [];
+
+        // Se não há turmas no ano ou não há marcas por turma, tentar alunos matriculados.
+        if (!teacherMode && rows.length === 0 && classroomId === "ALL") {
+          rows = await fetchAttendanceForEnrolledStudents(selectedYearId);
+        }
+
+        if (cancelled) return;
+        setData(aggregateRows(rows));
+      } catch (err) {
+        if (cancelled) return;
+        console.error("AttendanceCard load", err);
+        setData(makeEmptyMonths());
+      }
     };
 
     void load();
+    return () => {
+      cancelled = true;
+    };
   }, [
     aggregateRows,
     academicYearLoading,
     classroomId,
-    queryDateBounds.start,
-    queryDateBounds.end,
-    schoolId,
-    teacherMode,
-    teacherLoading,
-    roleLoading,
+    fetchAttendanceForClassrooms,
+    fetchAttendanceForEnrolledStudents,
     makeEmptyMonths,
+    roleLoading,
+    schoolId,
+    selectedYearId,
+    teacherClassroomIds.join(","),
+    teacherLoading,
+    teacherMode,
   ]);
 
   const maxValue = Math.max(10, ...data.flatMap((d) => [d.present, d.absent]));

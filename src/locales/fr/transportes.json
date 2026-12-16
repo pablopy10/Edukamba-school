@@ -74,8 +74,9 @@
     "col_direction": "Direction",
     "col_present": "Présent",
     "page_of": "Page {{page}} sur {{pages}}",
-    "generating": "Génération du PDF…",
-    "toast_ready": "Liste des passagers générée",
+    "generating": "Génération de la liste…",
+    "toast_ready": "Liste ouverte dans un nouvel onglet",
+    "toast_popup_blocked": "Autorisez les pop-ups pour prévisualiser la liste sans téléchargement.",
     "toast_error": "Impossible de générer le PDF"
   },
   "no_passengers_route": "Aucun passager sur cet itinéraire.",

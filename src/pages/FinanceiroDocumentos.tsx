@@ -247,7 +247,7 @@ export default function FinanceiroDocumentos() {
             <h1 className="text-2xl font-bold tracking-tight">Documentos</h1>
             <p className="text-sm text-muted-foreground">
               {tab === "emitir"
-                ? "Emitir uma fatura manual (serviço avulso)."
+                ? "Assistente em 4 passos: tipo, cliente, itens e emissão."
                 : tab === "saft"
                   ? "Exportação SAF-T e séries fiscais."
                   : "Histórico de faturas e recibos emitidos."}
@@ -483,22 +483,25 @@ export default function FinanceiroDocumentos() {
                                           Liquidar com RC
                                         </DropdownMenuItem>
                                       )}
-                                      <DropdownMenuItem
-                                        className="cursor-pointer gap-2 text-amber-700 focus:text-amber-700 dark:text-amber-400"
-                                        disabled={blockFiscalActions}
-                                        onClick={() => {
-                                          if (blockFiscalActions) return;
-                                          setCreditNoteTarget({
-                                            invoiceId: inv.id,
-                                            documentNumber: docLabel,
-                                            grossTotal: Number(inv.gross_total || 0),
-                                            alreadyCredited: Number(inv.credited_amount || 0),
-                                          });
-                                        }}
-                                      >
-                                        <Receipt className="h-4 w-4" />
-                                        Emitir nota de crédito (NC)
-                                      </DropdownMenuItem>
+                                      {Number(inv.gross_total || 0) - Number(inv.credited_amount || 0) > 0.01 &&
+                                        ["FR", "FT"].includes(String(inv.doc_type || "").toUpperCase()) && (
+                                        <DropdownMenuItem
+                                          className="cursor-pointer gap-2 text-amber-700 focus:text-amber-700 dark:text-amber-400"
+                                          disabled={blockFiscalActions}
+                                          onClick={() => {
+                                            if (blockFiscalActions) return;
+                                            setCreditNoteTarget({
+                                              invoiceId: inv.id,
+                                              documentNumber: docLabel,
+                                              grossTotal: Number(inv.gross_total || 0),
+                                              alreadyCredited: Number(inv.credited_amount || 0),
+                                            });
+                                          }}
+                                        >
+                                          <Receipt className="h-4 w-4" />
+                                          Emitir Nota de Crédito (NC)
+                                        </DropdownMenuItem>
+                                      )}
                                       <DropdownMenuItem
                                         className="cursor-pointer gap-2 text-amber-800"
                                         disabled={blockFiscalActions}
