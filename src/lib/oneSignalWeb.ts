@@ -8,6 +8,7 @@
  */
 import { Capacitor } from "@capacitor/core";
 import type { AppLocale } from "@/i18n/constants";
+import { registerPushSubscription } from "@/lib/pushSubscriptionRegistry";
 
 /** Mesmo ficheiro que o PWA offline — OneSignal faz importScripts lá dentro. */
 const SW_PATH = "sw.js";
@@ -54,6 +55,11 @@ export function initOneSignalWeb(): Promise<void> {
       ...(safariWebId() ? { safari_web_id: safariWebId() } : {}),
     });
     lastInitError = null;
+
+    OneSignal.User.PushSubscription.addEventListener("change", (event) => {
+      const id = event?.current?.id;
+      if (id && event.current.optedIn) void registerPushSubscription(id, "web");
+    });
   })().catch((err) => {
     initPromise = null;
     lastInitError = err instanceof Error ? err.message : String(err);
@@ -113,6 +119,7 @@ async function ensurePushSubscription(): Promise<boolean> {
     console.warn("[OneSignal web] sem PushSubscription.id após optIn");
     return false;
   }
+  await registerPushSubscription(subId, "web");
   return true;
 }
 
@@ -136,15 +143,17 @@ export async function setOneSignalExternalUser(authUserId: string | null): Promi
       return;
     }
 
+    let subId: string | null = null;
     if (typeof Notification !== "undefined" && Notification.permission === "granted") {
       try {
         await OneSignal.User.PushSubscription.optIn();
-        await waitForPushSubscriptionId(4000);
+        subId = await waitForPushSubscriptionId(4000);
       } catch {
         /* continua para login */
       }
     }
 
+    if (subId) await registerPushSubscription(subId, "web");
     await OneSignal.login(authUserId);
   } catch (err) {
     console.warn("[OneSignal web] setOneSignalExternalUser failed", err);

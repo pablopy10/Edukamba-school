@@ -193,8 +193,10 @@ Deno.serve(async (req) => {
     });
   }
 
-  if (supabaseUrl && serviceRole) {
-    const admin = createClient(supabaseUrl, serviceRole);
+  let subscriptionIds: string[] = [];
+  const admin = supabaseUrl && serviceRole ? createClient(supabaseUrl, serviceRole) : null;
+
+  if (admin) {
     const { data: pushPref, error: prefErr } = await admin
       .from("notification_preferences")
       .select("enabled")
@@ -208,6 +210,14 @@ Deno.serve(async (req) => {
         headers: { "Content-Type": "application/json" },
       });
     }
+
+    const { data: subs } = await admin
+      .from("push_subscriptions")
+      .select("onesignal_subscription_id")
+      .eq("user_id", recipientId);
+    subscriptionIds = (subs ?? [])
+      .map((s: { onesignal_subscription_id: string }) => s.onesignal_subscription_id)
+      .filter(Boolean);
   }
 
   const appId = Deno.env.get("ONESIGNAL_APP_ID");
@@ -230,11 +240,13 @@ Deno.serve(async (req) => {
 
   const payload: Record<string, unknown> = {
     app_id: appId,
-    // External ID = auth.users.id (OneSignal.login no web/PWA e Cordova nativo)
-    include_aliases: { external_id: [recipientId] },
-    target_channel: "push",
-    headings: { en: title, pt: title },
-    contents: { en: bodyText, pt: bodyText },
+    // Dispositivos registados no Supabase; sem registo, recorre ao External ID (= auth user id).
+    ...(subscriptionIds.length > 0
+      ? { include_subscription_ids: subscriptionIds }
+      : { include_aliases: { external_id: [recipientId] }, target_channel: "push" }),
+    // O OneSignal escolhe o texto pela língua do dispositivo e recorre a «en»: o título é sempre o da BD.
+    headings: { en: title, pt: title, fr: title },
+    contents: { en: bodyText, pt: bodyText, fr: bodyText },
     data: {
       ...(id ? { notification_id: id } : {}),
       ...(record.category ? { category: record.category } : {}),
@@ -280,15 +292,27 @@ Deno.serve(async (req) => {
     );
   }
 
+  // Subscrições que o OneSignal já não reconhece (app removida, permissão revogada).
+  const errObj = osJson.errors && typeof osJson.errors === "object" && !Array.isArray(osJson.errors)
+    ? osJson.errors as Record<string, unknown>
+    : null;
+  const invalidSubs = [errObj?.invalid_player_ids, errObj?.invalid_subscription_ids]
+    .flatMap((v) => (Array.isArray(v) ? v.map(String) : []));
+  if (admin && invalidSubs.length > 0) {
+    await admin.from("push_subscriptions").delete().in("onesignal_subscription_id", invalidSubs);
+  }
+
   const recipients = typeof osJson.recipients === "number" ? osJson.recipients : null;
   const osErrors = Array.isArray(osJson.errors) ? osJson.errors.map(String) : [];
   // `invalid_aliases`: o external_id não existe no OneSignal (utilizador nunca subscreveu).
   const hasInvalidAliases =
     !!osJson.errors && typeof osJson.errors === "object" && !Array.isArray(osJson.errors) &&
     "invalid_aliases" in (osJson.errors as Record<string, unknown>);
+  const allSubsInvalid = subscriptionIds.length > 0 && invalidSubs.length >= subscriptionIds.length;
   const noSubscribedDevices =
     recipients === 0 ||
     hasInvalidAliases ||
+    allSubsInvalid ||
     osErrors.some((e) => /not subscribed|no subscribed/i.test(e));
   if (noSubscribedDevices) {
     console.warn(

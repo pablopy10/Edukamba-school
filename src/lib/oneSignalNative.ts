@@ -5,6 +5,21 @@
 import type { OneSignalPlugin } from "onesignal-cordova-plugin";
 import { Capacitor } from "@capacitor/core";
 import type { AppLocale } from "@/i18n/constants";
+import { registerPushSubscription } from "@/lib/pushSubscriptionRegistry";
+
+function nativePlatform(): "android" | "ios" {
+  return Capacitor.getPlatform() === "ios" ? "ios" : "android";
+}
+
+async function registerNativeSubscription(OneSignal: OneSignalPlugin): Promise<void> {
+  try {
+    const id = await OneSignal.User.pushSubscription.getIdAsync();
+    const optedIn = await OneSignal.User.pushSubscription.getOptedInAsync();
+    if (id && optedIn) await registerPushSubscription(id, nativePlatform());
+  } catch {
+    /* noop */
+  }
+}
 
 type CordovaWindow = Window & {
   cordova?: { exec?: (...args: unknown[]) => void };
@@ -82,6 +97,10 @@ export async function initOneSignalNative(): Promise<boolean> {
       OneSignal.Debug.setLogLevel(OS_LOG_VERBOSE);
     }
     OneSignal.initialize(appId);
+    OneSignal.User.pushSubscription.addEventListener("change", (event) => {
+      const id = event?.current?.id;
+      if (id && event.current.optedIn) void registerPushSubscription(id, nativePlatform());
+    });
     initDone = true;
   }
   return true;
@@ -95,8 +114,12 @@ export async function setOneSignalNativeExternalUser(userId: string | null): Pro
   if (!OneSignal) return;
 
   try {
-    if (userId) OneSignal.login(userId);
-    else OneSignal.logout();
+    if (userId) {
+      OneSignal.login(userId);
+      void registerNativeSubscription(OneSignal);
+    } else {
+      OneSignal.logout();
+    }
   } catch {
     /* noop */
   }
@@ -117,6 +140,7 @@ export async function applyNativePushPreference(wantPush: boolean): Promise<bool
       const granted = await Promise.race([OneSignal.Notifications.requestPermission(true), timeout]);
       if (!granted) return false;
       OneSignal.User.pushSubscription.optIn();
+      void registerNativeSubscription(OneSignal);
       return true;
     }
     OneSignal.User.pushSubscription.optOut();
