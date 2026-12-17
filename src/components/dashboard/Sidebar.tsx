@@ -47,7 +47,7 @@ import { EdukambaWordmark } from "@/components/branding/EdukambaWordmark";
 import {
   isDashboardRouteBlockedOnNative,
   isNativeManagerPathAllowed,
-  isNativeMobileApp,
+  isMobileAppExperience,
   isNativeOpsManager,
   isNativePrimaryPath,
 } from "@/lib/nativeApp";
@@ -176,7 +176,7 @@ function SidebarNavigation({
   const { role, loading: roleLoading } = useUserRole();
   const { canReadModule } = useSchoolPermissionMatrix();
 
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const isParent = role === "PARENT";
 
   const itemVisible = (item: NavItem): boolean => {

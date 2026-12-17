@@ -15,7 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { isNativeMobileApp, showPageKpiCards } from "@/lib/nativeApp";
+import { isMobileAppExperience, showPageKpiCards } from "@/lib/nativeApp";
 import { NativeListRow } from "@/components/native/NativeListRow";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { canManageSchoolComplaints } from "@/lib/schoolStaffRoles";
@@ -62,7 +62,7 @@ const Reclamacoes = () => {
   const { t, i18n } = useTranslation("pages", { keyPrefix: "reclamacoes" });
   const [searchParams, setSearchParams] = useSearchParams();
   const locale = dateLocaleTag(i18n.language);
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
 
   const [rows, setRows] = useState<ComplaintRow[]>([]);
   const [loading, setLoading] = useState(true);

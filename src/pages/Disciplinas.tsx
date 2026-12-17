@@ -12,7 +12,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ExcelImportDialog, type ImportField } from "@/components/shared/ExcelImportDialog";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
-import { isNativeMobileApp, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
+import { isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { Button } from "@/components/ui/button";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { useTranslation } from "react-i18next";
@@ -31,7 +31,7 @@ const colorStyles: Record<typeof colorPalette[number], string> = {
 };
 
 const Disciplinas = () => {
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const { t } = useTranslation("pages", { keyPrefix: "disciplinas" });
   const { t: navT } = useTranslation("common", { keyPrefix: "nav" });
   const { role } = useUserRole();

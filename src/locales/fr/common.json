@@ -371,5 +371,19 @@
       "delete_confirm_action": "Confirmer la suppression",
       "cancel": "Annuler"
     }
+  },
+  "pwa": {
+    "offline_banner": "Pas de connexion Internet — affichage des données en cache",
+    "offline_title": "Hors ligne",
+    "offline_desc": "Impossible de charger cette page. Vérifiez la connexion et réessayez.",
+    "offline_retry": "Réessayer",
+    "install_title": "Installer Edukamba",
+    "install_desc": "Accès plus rapide avec la même interface que l’app.",
+    "install_cta": "Installer l’app",
+    "install_ios_title": "Ajouter à l’écran d’accueil",
+    "install_ios_step1": "Touchez l’icône Partager",
+    "install_ios_step2": "Choisissez « Sur l’écran d’accueil »",
+    "install_ios_push_hint": "Sur iPhone, les notifications ne fonctionnent qu’après l’installation sur l’écran d’accueil.",
+    "dismiss": "Fermer"
   }
 }

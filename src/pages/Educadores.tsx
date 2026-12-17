@@ -11,7 +11,7 @@ import { useAcademicYear } from "@/context/AcademicYearContext";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useTeacherClassrooms } from "@/hooks/useTeacherClassrooms";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
-import { isNativeMobileApp, showPageKpiCards, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
+import { isMobileAppExperience, showPageKpiCards, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,7 +37,7 @@ const initialsOf = (name: string) =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? "").join("");
 
 const Educadores = () => {
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const navigate = useNavigate();
   const { t } = useTranslation("pages", { keyPrefix: "educadores" });
   const { t: tf } = useTranslation("pages", { keyPrefix: "educadores.form" });

@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useStudentSelf } from "@/hooks/useStudentSelf";
-import { isNativeMobileApp } from "@/lib/nativeApp";
+import { isMobileAppExperience } from "@/lib/nativeApp";
 
 type TimeSlotRow = {
   id: string;
@@ -83,7 +83,7 @@ type NativeTimelineRow =
   | { kind: "break"; slot: TimeSlotRow };
 
 export function StudentTodayScheduleCard() {
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const { user } = useAuth();
   const {
     isStudent,

@@ -371,5 +371,19 @@
       "delete_confirm_action": "Confirmar remoção",
       "cancel": "Cancelar"
     }
+  },
+  "pwa": {
+    "offline_banner": "Sem ligação à internet — a mostrar dados em cache",
+    "offline_title": "Sem ligação",
+    "offline_desc": "Não foi possível carregar esta página. Verifique a rede e tente novamente.",
+    "offline_retry": "Tentar novamente",
+    "install_title": "Instalar Edukamba",
+    "install_desc": "Aceda mais depressa, com o mesmo layout da app.",
+    "install_cta": "Instalar App",
+    "install_ios_title": "Adicionar ao ecrã principal",
+    "install_ios_step1": "Toque no ícone de Partilhar",
+    "install_ios_step2": "Escolha «Adicionar ao ecrã principal»",
+    "install_ios_push_hint": "No iPhone, as notificações só funcionam depois de instalar a app no ecrã principal.",
+    "dismiss": "Fechar"
   }
 }

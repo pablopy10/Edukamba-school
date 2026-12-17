@@ -17,7 +17,7 @@ import { useTeacherClassrooms } from "@/hooks/useTeacherClassrooms";
 import { useParentChildren } from "@/hooks/useParentChildren";
 import { useStudentSelf } from "@/hooks/useStudentSelf";
 import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton";
-import { isNativeMobileApp } from "@/lib/nativeApp";
+import { isMobileAppExperience } from "@/lib/nativeApp";
 import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
 
 type ClassroomRow = {
@@ -97,7 +97,7 @@ const avatarKeyForStudent = (s: StudentBrief): (typeof palette)[number] => {
 const TurmaDetalhe = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const { role, loading: roleLoading } = useUserRole();
   const { isTeacher, classroomIds: teacherClassroomIds, loading: teacherLoading } = useTeacherClassrooms();
   const { isParent, classroomIds: parentClassroomIds, loading: parentLoading } = useParentChildren();

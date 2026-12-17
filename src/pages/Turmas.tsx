@@ -19,7 +19,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { useTeacherClassrooms } from "@/hooks/useTeacherClassrooms";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
 import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton";
-import { isNativeMobileApp, showPageKpiCards, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
+import { isMobileAppExperience, showPageKpiCards, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { Button } from "@/components/ui/button";
 import {
   fetchTeacherTurmasQuery,
@@ -76,7 +76,7 @@ const Turmas = () => {
   const persistRestoring = useIsRestoring();
   const { t } = useTranslation("pages");
   const { t: tCommon } = useTranslation("common");
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const { selectedYearId } = useAcademicYear();
   const { user } = useAuth();
   const { role, loading: roleLoading } = useUserRole();

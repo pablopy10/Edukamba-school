@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { CourseFormDialog, CourseRow } from "@/components/cursos/CourseFormDialog";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
-import { showPageKpiCards, isNativeMobileApp, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
+import { showPageKpiCards, isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { Button } from "@/components/ui/button";
 
 type CourseWithStats = CourseRow & {
@@ -38,7 +38,7 @@ const levelStyles: Record<string, string> = {
 const Cursos = () => {
   const { t } = useTranslation("pages");
   const { t: tCommon } = useTranslation("common");
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const [search, setSearch] = useState("");
   const [view, setView] = useState<"grid" | "list">("grid");
   const [levelFilter, setLevelFilter] = useState<string>("all");

@@ -87,6 +87,11 @@ import { LanguageSyncBridge } from "@/components/LanguageSyncBridge";
 import { OpenInAppBanner } from "@/components/OpenInAppBanner";
 import { ScrollToTop } from "@/components/ScrollToTop";
 import { TenantHostGate } from "@/components/TenantHostGate";
+import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
+import { OfflineBanner } from "@/components/pwa/OfflineBanner";
+import { InstallPwaBanner } from "@/components/pwa/InstallPwaBanner";
+import { PwaManifestBridge } from "@/components/pwa/PwaManifestBridge";
+import Offline from "./pages/Offline.tsx";
 
 function RouteSpinner() {
   return (
@@ -200,6 +205,10 @@ const App = () => (
                   <Toaster />
                   <Sonner />
                   <ScrollToTop />
+                  <ServiceWorkerRegister />
+                  <PwaManifestBridge />
+                  <OfflineBanner />
+                  <InstallPwaBanner />
                   <OneSignalWebBridge />
                   <LanguageSyncBridge />
                   <OpenInAppBanner />
@@ -207,6 +216,7 @@ const App = () => (
                   <Routes>
                     <Route path="/" element={<NativeAppRoot />} />
                     <Route path="/auth" element={<Auth />} />
+                    <Route path="/offline" element={<Offline />} />
                     <Route path="/app-open" element={<AppOpen />} />
                     <Route path="/termos" element={<Termos />} />
                     <Route path="/privacidade" element={<Privacidade />} />

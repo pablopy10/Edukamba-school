@@ -33,7 +33,7 @@ import { Utensils, Plus, Pencil, Trash2, Users, FileSignature, Wallet } from "lu
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
-import { isNativeMobileApp, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
+import { isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { cn } from "@/lib/utils";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { canValidateSchoolPaymentProofs, isSchoolManagementRole } from "@/lib/schoolStaffRoles";
@@ -79,7 +79,7 @@ const Refeicoes = () => {
   const { t } = useTranslation("pages", { keyPrefix: "refeicoes" });
   const { t: tRules } = useTranslation("pages", { keyPrefix: "domain_charge_rules" });
   const [searchParams, setSearchParams] = useSearchParams();
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const rulesPanelRef = useRef<DomainChargeRulesPanelHandle>(null);
   const { selectedYearId, schoolId: aySchoolId } = useAcademicYear();
   const [schoolId, setSchoolId] = useState<string | null>(null);

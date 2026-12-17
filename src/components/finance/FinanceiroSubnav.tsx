@@ -1,6 +1,6 @@
 import { NavLink, useLocation } from "react-router-dom";
 import { useUserRole } from "@/hooks/useUserRole";
-import { isNativeManagerPathAllowed, isNativeMobileApp, isNativeOpsManager } from "@/lib/nativeApp";
+import { isNativeManagerPathAllowed, isMobileAppExperience, isNativeOpsManager } from "@/lib/nativeApp";
 import { FileText, TrendingUp, Wallet, Landmark, CircleDollarSign } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useModules } from "@/context/ModulesContext";
@@ -61,7 +61,7 @@ export function FinanceiroSubnav() {
   const { modules } = useModules();
   const { canReadModule } = useSchoolPermissionMatrix();
   const { role, loading: roleLoading } = useUserRole();
-  const nativeDesk = isNativeMobileApp() && (roleLoading || isNativeOpsManager(role));
+  const nativeDesk = isMobileAppExperience() && (roleLoading || isNativeOpsManager(role));
 
   const visible = LINKS.filter((link) => {
     if (nativeDesk && !isNativeManagerPathAllowed(link.to)) return false;

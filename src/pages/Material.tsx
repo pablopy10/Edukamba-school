@@ -26,7 +26,7 @@ import { useTeacherClassrooms } from "@/hooks/useTeacherClassrooms";
 import { useStudentSelf } from "@/hooks/useStudentSelf";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
-import { isNativeMobileApp, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME, showPageKpiCards } from "@/lib/nativeApp";
+import { isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME, showPageKpiCards } from "@/lib/nativeApp";
 import { isSchoolManagementOrTeacher, isSchoolManagementRole } from "@/lib/schoolStaffRoles";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 
@@ -57,7 +57,7 @@ const Material = () => {
   const { t } = useTranslation("pages", { keyPrefix: "material" });
   const categoryLabel = (key: string) =>
     t(`categories.${key}`, { defaultValue: t("categories.other") });
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const { user } = useAuth();
   const { selectedYearId } = useAcademicYear();
   const { isParent, childIds, classroomIds, selectedChild } = useParentChildren();

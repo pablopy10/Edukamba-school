@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
-import { showPageKpiCards, isNativeMobileApp, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
+import { showPageKpiCards, isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { ActivityFormDialog, type ActivityRow } from "@/components/extracurriculares/ActivityFormDialog";
@@ -168,7 +168,7 @@ const Extracurriculares = () => {
   } = useExtracurricularCopy();
   const { t: tRules } = useTranslation("pages", { keyPrefix: "domain_charge_rules" });
   const [searchParams, setSearchParams] = useSearchParams();
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const rulesPanelRef = useRef<DomainChargeRulesPanelHandle>(null);
   const { selectedYearId: globalYearId, schoolId: aySchoolId } = useAcademicYear();
   const [schoolId, setSchoolId] = useState<string | null>(null);

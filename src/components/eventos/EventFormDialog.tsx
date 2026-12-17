@@ -17,7 +17,7 @@ import {
   type EventAudienceFormPreset,
 } from "@/lib/eventAudience";
 import { cn } from "@/lib/utils";
-import { isNativeMobileApp } from "@/lib/nativeApp";
+import { isMobileAppExperience } from "@/lib/nativeApp";
 import { useTranslation } from "react-i18next";
 
 export type EventRow = {
@@ -54,7 +54,7 @@ type Props = {
 };
 
 export function EventFormDialog({ open, onOpenChange, schoolId, event, defaultDate, onSaved }: Props) {
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const { t, i18n } = useTranslation("pages", { keyPrefix: "eventos" });
   const { selectedYearId } = useAcademicYear();
   const [saving, setSaving] = useState(false);

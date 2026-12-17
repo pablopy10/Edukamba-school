@@ -58,7 +58,7 @@ import { useStudentSelf } from "@/hooks/useStudentSelf";
 import { useAuth } from "@/hooks/useAuth";
 import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
-import { showPageKpiCards, isNativeMobileApp, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
+import { showPageKpiCards, isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "react-i18next";
 
@@ -126,7 +126,7 @@ function resolveCurrentTermIdFromList(terms: Term[]): string | null {
 
 const Avaliacoes = () => {
   const navigate = useNavigate();
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const { selectedYearId: ctxYearId, schoolId: ctxSchoolId } = useAcademicYear();
   const { data: persistedTeacherSession } = useTeacherSessionScope();
   const persistRestoring = useIsRestoring();

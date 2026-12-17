@@ -24,7 +24,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
-import { isNativeMobileApp, showPageKpiCards } from "@/lib/nativeApp";
+import { isMobileAppExperience, showPageKpiCards } from "@/lib/nativeApp";
 import { uploadFileToR2, R2UploadError } from "@/lib/r2/uploadFileToR2";
 import { openFileUrl } from "@/lib/r2/resolveFileUrl";
 import {
@@ -91,7 +91,7 @@ const Financas = () => {
     [t],
   );
 
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const [financeTab, setFinanceTab] = useState("expenses");
   const [schoolId, setSchoolId] = useState<string | null>(null);
   const [expenses, setExpenses] = useState<Expense[]>([]);

@@ -40,7 +40,7 @@ import { useOfflineSync } from "@/hooks/useOfflineSync";
 import { toast } from "@/hooks/use-toast";
 import { loadPendingSync } from "@/lib/pendingSyncStorage";
 import { cn } from "@/lib/utils";
-import { isNativeMobileApp } from "@/lib/nativeApp";
+import { isMobileAppExperience } from "@/lib/nativeApp";
 import { EdukambaWordmark } from "@/components/branding/EdukambaWordmark";
 import { useTranslation } from "react-i18next";
 
@@ -221,7 +221,7 @@ function TopbarConnectivity({ variant }: { variant: "native" | "desktop" }) {
 }
 
 export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) => {
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const navigate = useNavigate();
   const { t } = useTranslation("common");
   const [q, setQ] = useState("");

@@ -39,7 +39,7 @@ import {
   resolveCancellationReasonText,
 } from "@/lib/fiscal/cancellationReasons";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
-import { isNativeMobileApp } from "@/lib/nativeApp";
+import { isMobileAppExperience } from "@/lib/nativeApp";
 import { useUserRole } from "@/hooks/useUserRole";
 import { canCancelFiscalInvoice, canValidateSchoolPaymentProofs } from "@/lib/schoolStaffRoles";
 import { cn } from "@/lib/utils";
@@ -75,7 +75,7 @@ function parseDocumentosTab(raw: string | null): DocumentosTab {
 export default function FinanceiroDocumentos() {
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = parseDocumentosTab(searchParams.get("tab"));
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const { role } = useUserRole();
   const canCancel = canCancelFiscalInvoice(role);
   const canSaft = !!(role && canValidateSchoolPaymentProofs(role)) && !native;

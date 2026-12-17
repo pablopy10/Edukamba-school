@@ -3,7 +3,7 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import TrialExpirado from "@/pages/TrialExpirado";
-import { isDashboardRouteBlockedOnNative, isNativeMobileApp } from "@/lib/nativeApp";
+import { isDashboardRouteBlockedOnNative, isMobileAppExperience } from "@/lib/nativeApp";
 import { useUserRole } from "@/hooks/useUserRole";
 import { ContinueOnComputer } from "@/components/native/ContinueOnComputer";
 import {
@@ -122,7 +122,7 @@ export const ProtectedRoute = () => {
     };
   }, [user?.id, loading, tenantEpoch]);
 
-  if (loading || (session && user && !snapshot) || (isNativeMobileApp() && roleLoading)) {
+  if (loading || (session && user && !snapshot) || (isMobileAppExperience() && roleLoading)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />

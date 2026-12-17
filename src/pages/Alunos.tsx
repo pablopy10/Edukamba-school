@@ -16,7 +16,7 @@ import { useParentChildren } from "@/hooks/useParentChildren";
 import { useTeacherClassrooms } from "@/hooks/useTeacherClassrooms";
 import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
-import { isNativeMobileApp, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
+import { isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { Button } from "@/components/ui/button";
 import {
   fetchTeacherAlunosQuery,
@@ -49,7 +49,7 @@ const Alunos = () => {
   const { t: tCommon } = useTranslation("common");
   const localeTag = intlLocaleTagFromLng(i18n.language);
   const persistRestoring = useIsRestoring();
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const { user } = useAuth();
   const { selectedYearId } = useAcademicYear();
   const { isParent, childIds, loading: parentLoading } = useParentChildren();

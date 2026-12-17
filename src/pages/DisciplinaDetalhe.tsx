@@ -23,7 +23,7 @@ import { useParentChildren } from "@/hooks/useParentChildren";
 import { useStudentSelf } from "@/hooks/useStudentSelf";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton";
-import { isNativeMobileApp } from "@/lib/nativeApp";
+import { isMobileAppExperience } from "@/lib/nativeApp";
 import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
 import { cn } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -83,7 +83,7 @@ const trim5 = (t: string) => (t ? t.slice(0, 5) : "");
 const DisciplinaDetalhe = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const { t, i18n } = useTranslation("pages", { keyPrefix: "disciplina_detalhe" });
   const dateLocale = i18n.language?.startsWith("fr") ? "fr-FR" : i18n.language?.startsWith("en") ? "en-GB" : "pt-PT";
 

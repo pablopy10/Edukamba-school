@@ -21,7 +21,7 @@ import {
   Loader2, Plus, Pencil, Trash2, PlayCircle, Bell, Search, CheckCircle2, XCircle, Eye, FileText, Upload, Bus,
   GraduationCap, FileDown, Utensils, CalendarDays, MoreVertical, Ban, Receipt, ExternalLink, Wallet,
 } from "lucide-react";
-import { isNativeMobileApp, showPageKpiCards } from "@/lib/nativeApp";
+import { isMobileAppExperience, showPageKpiCards } from "@/lib/nativeApp";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -426,7 +426,7 @@ export function PagamentosFinanceHub({
 }) {
   const { t: tPages } = useTranslation("pages");
   const { t: tCommon, i18n } = useTranslation("common");
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
 
   const monthNamesLong = useMemo(() => {
     const arr = tCommon("dashboard.calendar_months_long", { returnObjects: true });

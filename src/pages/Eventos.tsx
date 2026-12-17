@@ -27,7 +27,7 @@ import { toast } from "sonner";
 import { EventFormDialog, type EventRow } from "@/components/eventos/EventFormDialog";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
-import { showPageKpiCards, isNativeMobileApp, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
+import { showPageKpiCards, isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { NativeListRow } from "@/components/native/NativeListRow";
 import {
   isSchoolManagementOrTeacher,
@@ -138,7 +138,7 @@ const makeRsvpKey = (eventId: string, studentId: string) => `${eventId}::${stude
 const Eventos = () => {
   const { t, formatDateLong, monthLabelsShort, weekdayLabelsMon, typeMeta } = useSchoolEventStrings();
   const { t: tRules } = useTranslation("pages", { keyPrefix: "domain_charge_rules" });
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const rulesPanelRef = useRef<DomainChargeRulesPanelHandle>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const { selectedYearId, selectedYear } = useAcademicYear();

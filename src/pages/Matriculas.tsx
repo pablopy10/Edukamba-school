@@ -16,7 +16,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { useHomeroomStudentIds } from "@/hooks/useHomeroomStudentIds";
 import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
-import { isNativeMobileApp, showPageKpiCards, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
+import { isMobileAppExperience, showPageKpiCards, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -57,7 +57,7 @@ const Matriculas = () => {
   const { t, i18n } = useTranslation("pages");
   const { t: tCommon } = useTranslation("common");
   const localeTag = intlLocaleTagFromLng(i18n.language);
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();

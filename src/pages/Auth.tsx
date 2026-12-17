@@ -10,7 +10,7 @@ import { toast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
 import { prefetchTeacherData, resolveDefaultAcademicYearId } from "@/lib/prefetchTeacherData";
 import { supabase } from "@/integrations/supabase/client";
-import { isNativeMobileApp } from "@/lib/nativeApp";
+import { isMobileAppExperience } from "@/lib/nativeApp";
 import { cn } from "@/lib/utils";
 import heroImage from "@/assets/landing-hero.jpg";
 import { useTranslation } from "react-i18next";
@@ -37,7 +37,7 @@ const Auth = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const isNative = isNativeMobileApp();
+  const isNative = isMobileAppExperience();
 
   // If the user was redirected here from a protected page, remember where to send them back
   const fromLocation = (location.state as { from?: Location } | null)?.from;
@@ -47,7 +47,7 @@ const Auth = () => {
 
   const [tab, setTab] = useState<"login" | "signup">(() => {
     if (typeof window === "undefined") return "login";
-    if (isNativeMobileApp()) return "login";
+    if (isMobileAppExperience()) return "login";
     const p = new URLSearchParams(window.location.search).get("tab");
     return p === "signup" ? "signup" : "login";
   });

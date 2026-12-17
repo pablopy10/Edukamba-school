@@ -14,7 +14,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { useStudentSelf } from "@/hooks/useStudentSelf";
 import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton";
 import { cn } from "@/lib/utils";
-import { isNativeMobileApp, isNativeOpsManager } from "@/lib/nativeApp";
+import { isMobileAppExperience, isNativeOpsManager } from "@/lib/nativeApp";
 import { ManagerToday } from "@/components/dashboard/ManagerToday";
 import { NativeRoleToday } from "@/components/dashboard/NativeRoleToday";
 import { StudentTodayScheduleCard } from "@/components/dashboard/StudentTodayScheduleCard";
@@ -31,7 +31,7 @@ const Index = () => {
   const isParent = role === "PARENT";
   const isStudent = role === "STUDENT";
   const isTeacher = role === "TEACHER";
-  const nativeMobile = isNativeMobileApp();
+  const nativeMobile = isMobileAppExperience();
   const nativeManager = nativeMobile && isNativeOpsManager(role);
   /** Painel nativo iOS/Android: professor não vê calendário, agenda nem mensagens na direita. */
   const hideTeacherMobileRail = nativeMobile && isTeacher;

@@ -65,7 +65,7 @@ import {
   type PresencasStudentsKeyInput,
 } from "@/lib/offline/presencasQueries";
 import { supabaseRestTable } from "@/lib/supabaseRestUrls";
-import { isNativeMobileApp, showPageKpiCards } from "@/lib/nativeApp";
+import { isMobileAppExperience, showPageKpiCards } from "@/lib/nativeApp";
 import { useTranslation } from "react-i18next";
 import { uploadFileToR2 } from "@/lib/r2/uploadFileToR2";
 import { fetchEnrollmentClassroomIdsForStudents } from "@/lib/classroomRoster";
@@ -300,7 +300,7 @@ const NativeQuickStatusButton = ({
 };
 
 const Presencas = () => {
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const { user } = useAuth();
   const { selectedYearId: ctxYearId, schoolId: ctxSchoolId } = useAcademicYear();
   const { isParent, childIds, classroomIds: parentClassroomIds, loading: parentLoading } = useParentChildren();

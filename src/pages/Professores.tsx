@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { toast } from "@/hooks/use-toast";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
-import { isNativeMobileApp, showPageKpiCards, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
+import { isMobileAppExperience, showPageKpiCards, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { Button } from "@/components/ui/button";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useParentChildren } from "@/hooks/useParentChildren";
@@ -128,7 +128,7 @@ const Professores = () => {
   const { t, i18n } = useTranslation("pages");
   const { t: tCommon } = useTranslation("common");
   const localeTag = intlLocaleTagFromLng(i18n.language);
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const navigate = useNavigate();
   const { role, loading: roleLoading } = useUserRole();
   const isParent = role === "PARENT";

@@ -17,7 +17,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import type { UserRole } from "@/hooks/useUserRole";
-import { isNativeMobileApp } from "@/lib/nativeApp";
+import { isMobileAppExperience } from "@/lib/nativeApp";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { uploadFileToR2, R2UploadError } from "@/lib/r2/uploadFileToR2";
 import { isPublicFileUrl, openFileUrl, resolveFileUrl } from "@/lib/r2/resolveFileUrl";
@@ -143,7 +143,7 @@ const Chat = () => {
   const uploadLockRef = useRef(false);
 
   // Mobile layout detection: native app OR screen width < md (768px)
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const [windowWidth, setWindowWidth] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth : 1200,
   );

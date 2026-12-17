@@ -1,5 +1,5 @@
 import { useOutlet, useLocation, useNavigationType } from "react-router-dom";
-import { isDashboardRouteBlockedOnNative, isNativeMobileApp } from "@/lib/nativeApp";
+import { isDashboardRouteBlockedOnNative, isMobileAppExperience } from "@/lib/nativeApp";
 import { cn } from "@/lib/utils";
 import { SchoolModuleAccessGate } from "@/components/SchoolModuleAccessGate";
 import { ContinueOnComputer } from "@/components/native/ContinueOnComputer";
@@ -13,7 +13,7 @@ export function NativeOutletAnimator() {
   const outlet = useOutlet();
   const location = useLocation();
   const navigationType = useNavigationType();
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const { role, loading } = useUserRole();
 
   if (native && !loading && isDashboardRouteBlockedOnNative(location.pathname, role)) {

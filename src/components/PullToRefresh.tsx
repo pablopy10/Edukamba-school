@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
-import { isNativeMobileApp } from "@/lib/nativeApp";
+import { isMobileAppExperience } from "@/lib/nativeApp";
 
 const PULL_THRESHOLD = 72;
 const MAX_PULL = 110;
 
 export const PullToRefresh = () => {
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const queryClient = useQueryClient();
   const [pullY, setPullY] = useState(0);
   const [refreshing, setRefreshing] = useState(false);

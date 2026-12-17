@@ -24,7 +24,7 @@ import { Bus, Plus, Pencil, Trash2, MapPin, Users, ListChecks, Printer, Search, 
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
-import { isNativeMobileApp, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
+import { isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { RouteFormDialog, type RouteRow } from "@/components/transportes/RouteFormDialog";
 import { StopFormDialog, type StopRow } from "@/components/transportes/StopFormDialog";
 import { TransportEnrollmentDialog, type TransportEnrollment } from "@/components/transportes/TransportEnrollmentDialog";
@@ -69,7 +69,7 @@ const Transportes = () => {
   const { t } = useTranslation("pages", { keyPrefix: "transportes" });
   const { t: tRules } = useTranslation("pages", { keyPrefix: "domain_charge_rules" });
   const [searchParams, setSearchParams] = useSearchParams();
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const rulesPanelRef = useRef<DomainChargeRulesPanelHandle>(null);
   const { selectedYear, schoolId: aySchoolId } = useAcademicYear();
   const [schoolId, setSchoolId] = useState<string | null>(null);

@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
 import { NativeListRow } from "@/components/native/NativeListRow";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { showPageKpiCards, isNativeMobileApp, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
+import { showPageKpiCards, isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { useClientPagination } from "@/hooks/useClientPagination";
@@ -75,7 +75,7 @@ const Pedidos = () => {
     const k = role.trim().toUpperCase();
     return t(`profile_roles.${k}`, { defaultValue: role });
   };
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const [rows, setRows] = useState<Row[]>([]);
   const [staff, setStaff] = useState<{ id: string; full_name: string }[]>([]);
   const [loading, setLoading] = useState(true);

@@ -2,15 +2,15 @@ import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { isNativeMobileApp } from "@/lib/nativeApp";
+import { isMobileAppExperience } from "@/lib/nativeApp";
 import Landing from "@/pages/Landing.tsx";
 
 /**
- * Na web: landing de marketing.
- * Na app iOS/Android: primeiro ecrã = Painel se há sessão, senão login (sem landing).
+ * Site desktop: landing de marketing.
+ * Shell app (Capacitor ou PWA standalone): Painel se há sessão, senão login (sem landing).
  */
 export const NativeAppRoot = () => {
-  const native = isNativeMobileApp();
+  const native = isMobileAppExperience();
   const [ready, setReady] = useState(!native);
   const [hasSession, setHasSession] = useState(false);
 

@@ -9,9 +9,35 @@ export function isNativeMobileApp(): boolean {
   return Capacitor.isNativePlatform();
 }
 
-/** Cartões de indicadores/KPI no topo das páginas — só na web; ocultos na app Capacitor (iOS/Android). */
+/**
+ * PWA instalada (Add to Home Screen / Instalar app).
+ * `navigator.standalone` cobre Safari iOS; `display-mode: standalone` cobre Chrome/Edge/Android.
+ */
+export function isStandalonePwa(): boolean {
+  if (typeof window === "undefined") return false;
+  const nav = window.navigator as Navigator & { standalone?: boolean };
+  if (nav.standalone === true) return true;
+  try {
+    if (window.matchMedia("(display-mode: standalone)").matches) return true;
+    if (window.matchMedia("(display-mode: fullscreen)").matches) return true;
+    if (window.matchMedia("(display-mode: minimal-ui)").matches) return true;
+  } catch {
+    /* matchMedia indisponível */
+  }
+  return false;
+}
+
+/**
+ * Shell “app instalada”: Capacitor OU PWA standalone.
+ * Usar para layout, permissões de rotas, bottom nav e KPIs — paridade Capacitor/PWA.
+ */
+export function isMobileAppExperience(): boolean {
+  return isNativeMobileApp() || isStandalonePwa();
+}
+
+/** Cartões de indicadores/KPI no topo — ocultos no shell app (Capacitor ou PWA). */
 export function showPageKpiCards(): boolean {
-  return !Capacitor.isNativePlatform();
+  return !isMobileAppExperience();
 }
 
 /**
@@ -24,7 +50,7 @@ export function showPageKpiCards(): boolean {
 export const NATIVE_MOBILE_FAB_BUTTON_CLASSNAME =
   "fixed bottom-[calc(5.25rem+var(--sab-r)+0.75rem)] right-[max(1.25rem,var(--sar-r))] z-[90] size-14 shrink-0 rounded-2xl bg-primary text-primary-foreground shadow-lg hover:bg-primary/90";
 
-/** Rotas do dashboard não disponíveis na app Capacitor para quem não é gestor (menu + acesso directo). */
+/** Rotas do dashboard não disponíveis no shell app para quem não é gestor (menu + acesso directo). */
 export const NATIVE_BLOCKED_ROUTE_PREFIXES = [
   "/relatorios",
   "/timesheet",
@@ -71,9 +97,9 @@ export function isNativeManagerPathAllowed(pathname: string): boolean {
   );
 }
 
-/** Bloqueia pathname na app nativa (exact ou sub-rota). Na web nunca bloqueia. */
+/** Bloqueia pathname no shell app (Capacitor ou PWA). No site desktop nunca bloqueia. */
 export function isDashboardRouteBlockedOnNative(pathname: string, role: UserRole = null): boolean {
-  if (!Capacitor.isNativePlatform()) return false;
+  if (!isMobileAppExperience()) return false;
   if (isNativeOpsManager(role)) return !isNativeManagerPathAllowed(pathname);
   const path = normalizeAppPath(pathname);
   return NATIVE_BLOCKED_ROUTE_PREFIXES.some(
@@ -100,4 +126,16 @@ export function isNativePrimaryPath(role: UserRole, pathname: string): boolean {
 export function desktopUrlForPath(pathname: string): string {
   const path = normalizeAppPath(pathname);
   return `${WEB_APP_ORIGIN}${path === "/" ? "" : path}`;
+}
+
+/** Marca o documento para CSS partilhado Capacitor/PWA (safe-area, etc.). */
+export function applyMobileAppExperienceClass(): void {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  if (isNativeMobileApp()) {
+    root.classList.add("capacitor-native");
+  }
+  if (isStandalonePwa()) {
+    root.classList.add("pwa-standalone");
+  }
 }
