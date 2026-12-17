@@ -78,7 +78,11 @@ function extractRecord(body: unknown): NotificationRow | null {
   const o = body as WebhookPayload & NotificationRow;
 
   if (o.table != null && o.table !== "notifications") return null;
-  if (o.type != null && String(o.type).toUpperCase() !== "INSERT") return null;
+  // INSERT e UPDATE de conteúdo (upsert); mark-as-read é filtrado no trigger da BD
+  if (o.type != null) {
+    const t = String(o.type).toUpperCase();
+    if (t !== "INSERT" && t !== "UPDATE") return null;
+  }
 
   const fromWebhook = o.record;
   if (fromWebhook && typeof fromWebhook === "object") return fromWebhook as NotificationRow;
@@ -226,6 +230,7 @@ Deno.serve(async (req) => {
 
   const payload: Record<string, unknown> = {
     app_id: appId,
+    // External ID = auth.users.id (OneSignal.login no web/PWA e Cordova nativo)
     include_aliases: { external_id: [recipientId] },
     target_channel: "push",
     headings: { en: title, pt: title },
@@ -235,16 +240,18 @@ Deno.serve(async (req) => {
       ...(record.category ? { category: record.category } : {}),
       ...(link ? { link } : {}),
     },
-    // Android: small status-bar icon (must match drawable resource name in the app)
+    // Android nativo
     small_icon: "ic_stat_onesignal_default",
-    // Android: large icon shown in the notification body
     ...(logoUrl ? { large_icon: logoUrl } : {}),
-    // iOS: rich notification attachment (visible when notification is expanded)
     ...(logoUrl ? { ios_attachments: { logo: logoUrl } } : {}),
+    // PWA / Chrome web push
+    ...(logoUrl ? { chrome_web_icon: logoUrl } : {}),
   };
 
   if (link && /^https?:\/\//i.test(link)) {
     payload.url = link;
+    payload.web_url = link;
+    payload.app_url = link;
   }
 
   const osRes = await fetch("https://api.onesignal.com/notifications", {

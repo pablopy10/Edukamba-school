@@ -40,6 +40,7 @@ async function fetchMatrixInner(schoolId: string, userId: string, role: SchoolUs
   );
 
   const matrix = {} as Record<PermissionModuleKey, ModulePermissionFlags>;
+  const familyRole = role === "PARENT" || role === "STUDENT";
   for (const mod of allPermissionModuleKeys()) {
     const u = userByMod.get(mod);
     if (u) {
@@ -48,10 +49,14 @@ async function fetchMatrixInner(schoolId: string, userId: string, role: SchoolUs
     }
     const r = roleByMod.get(mod);
     const d = getDefaultRoleModulePermission(role, mod);
+    // Encarregado/aluno: se o default actual permite ler (ex.: notas), não ficar bloqueado
+    // por role_permissions gravadas com os defaults antigos (can_read=false).
+    const canRead =
+      familyRole && d.can_read ? true : Boolean(r?.can_read ?? d.can_read);
     matrix[mod] = {
-      can_read: r?.can_read ?? d.can_read,
-      can_write: r?.can_write ?? d.can_write,
-      can_delete: r?.can_delete ?? d.can_delete,
+      can_read: canRead,
+      can_write: Boolean(r?.can_write ?? d.can_write),
+      can_delete: Boolean(r?.can_delete ?? d.can_delete),
     };
   }
 

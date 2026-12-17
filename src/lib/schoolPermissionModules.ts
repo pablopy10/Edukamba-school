@@ -177,9 +177,46 @@ export function getDefaultRoleModulePermission(
     return { can_read: true, can_write: w, can_delete: false };
   }
 
-  if (role === "PARENT" || role === "STUDENT") {
+  if (role === "PARENT") {
+    // Alinhado a PARENT_NAV_PREFIXES / bottom nav (inclui notas — sem isto o gate redirecciona ao dashboard).
     return {
-      can_read: ["alunos", "eventos", "avaliacoes", "propinas", "documentos", "cobrancas", "documentos_fiscais"].includes(mod),
+      can_read: [
+        "alunos",
+        "avaliacoes",
+        "notas",
+        "horario",
+        "disciplinas",
+        "matriculas",
+        "eventos",
+        "propinas",
+        "presencas",
+        "material",
+        "professores",
+        "extracurriculares",
+        "transportes",
+        "refeicoes",
+        "documentos",
+        "reclamacoes",
+        "cobrancas",
+        "documentos_fiscais",
+      ].includes(mod),
+      can_write: false,
+      can_delete: false,
+    };
+  }
+
+  if (role === "STUDENT") {
+    return {
+      can_read: [
+        "avaliacoes",
+        "notas",
+        "horario",
+        "disciplinas",
+        "presencas",
+        "eventos",
+        "material",
+        "documentos",
+      ].includes(mod),
       can_write: false,
       can_delete: false,
     };

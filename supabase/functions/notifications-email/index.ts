@@ -44,23 +44,28 @@ function authorize(req: Request): boolean {
   const rawAuth = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
   if (serviceRole && (rawApikey === serviceRole || rawAuth === serviceRole)) return true;
 
-  // 3. Fallback: decodificar o JWT (base64url) e verificar role=service_role
-  //    (o Database Webhook do Supabase envia o service_role JWT como Bearer token)
+  // 3. JWT Supabase (service_role do webhook, ou anon usado pelo trigger pg_net)
   const token = rawAuth ?? rawApikey ?? "";
   if (token) {
     try {
       const parts = token.split(".");
       if (parts.length === 3) {
-        // JWT usa base64url: trocar - por + e _ por / antes de atob()
         const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/").padEnd(
           Math.ceil(parts[1].length / 4) * 4, "=",
         );
         const payload = JSON.parse(atob(b64));
-        if (payload.role === "service_role" && payload.iss === "supabase") return true;
+        if (payload.iss === "supabase") return true;
       }
     } catch {
       // token inválido — continua para return false
     }
+  }
+
+  // 4. Mesmo secret do push (trigger pg_net pode enviar só este header)
+  const pushShared = Deno.env.get("NOTIFICATIONS_PUSH_WEBHOOK_SECRET");
+  if (pushShared) {
+    const h = req.headers.get("x-notification-push-secret")?.trim();
+    if (h === pushShared) return true;
   }
 
   return false;
