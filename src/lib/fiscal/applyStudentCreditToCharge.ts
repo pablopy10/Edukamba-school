@@ -40,6 +40,18 @@ export async function applyStudentCreditToCharge(
     return { ok: true, applied: 0, balanceAfter: available };
   }
 
+  let appliedInvoiceId: string | null = null;
+  if (input.paymentId) {
+    const { data: payInv } = await supabase
+      .from("payments")
+      .select("invoice_id")
+      .eq("id", input.paymentId)
+      .maybeSingle();
+    appliedInvoiceId = (payInv as { invoice_id?: string | null } | null)?.invoice_id ?? null;
+  }
+
+  const creditNote = input.notes?.trim() || `Abate de crédito: ${amount.toLocaleString("pt-PT")} Kz`;
+
   const debit = await postStudentCredit({
     schoolId,
     studentId,
@@ -47,7 +59,8 @@ export async function applyStudentCreditToCharge(
     amount,
     reason: "apply_to_invoice",
     guardianId: input.guardianId,
-    notes: input.notes ?? `Abate de crédito: ${amount.toLocaleString("pt-PT")} Kz`,
+    appliedInvoiceId,
+    notes: creditNote,
   });
   if (!debit.ok) {
     return { ok: false, error: debit.error };
@@ -62,7 +75,6 @@ export async function applyStudentCreditToCharge(
     if (pay) {
       const prevPaid = round2(Number(pay.amount_paid) || Number(pay.amount) || 0);
       const nextPaid = Math.max(0, round2(prevPaid - amount));
-      const creditNote = `Abate de crédito: ${amount.toLocaleString("pt-PT")} Kz`;
       const prevNotes = String(pay.notes || "").trim();
       await supabase
         .from("payments")
@@ -73,10 +85,9 @@ export async function applyStudentCreditToCharge(
         } as never)
         .eq("id", input.paymentId);
     }
-  } else if (input.paymentId && input.notes) {
+  } else if (input.paymentId) {
     const { data: pay } = await supabase.from("payments").select("notes").eq("id", input.paymentId).maybeSingle();
     const prevNotes = String((pay as { notes?: string } | null)?.notes || "").trim();
-    const creditNote = input.notes;
     await supabase
       .from("payments")
       .update({

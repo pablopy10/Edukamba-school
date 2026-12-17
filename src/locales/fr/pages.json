@@ -147,6 +147,8 @@
       "col_value": "Montant",
       "col_status": "État",
       "col_ft_abbr": "Facture (FT)",
+      "student_credit_applied_badge": "Crédit {{amount}}",
+      "student_credit_applied_title": "Crédit élève utilisé : {{amount}}",
       "col_action_right": "Action",
       "status_paid": "Payé",
       "status_pending_validation": "En validation",

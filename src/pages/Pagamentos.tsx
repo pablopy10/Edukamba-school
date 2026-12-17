@@ -258,6 +258,36 @@ type PaymentListRow = {
   credited_at?: string | null;
 };
 
+type InvoiceListItem = {
+  invoiceId: string;
+  documentNumber: string;
+  invoiceStatus: "N" | "A";
+  pdfUrl?: string | null;
+  creditStatus?: "NONE" | "PARTIALLY_CREDITED" | "FULLY_CREDITED" | null;
+  creditedAmount?: number | null;
+  creditNoteId?: string | null;
+  creditNoteNumber?: string | null;
+  creditReason?: string | null;
+  /** Abate de crédito do aluno aplicado nesta fatura (Kz). */
+  studentCreditApplied?: number | null;
+};
+
+/** Extrai montante de «Abate de crédito: 1.500 Kz» nas notas do pagamento. */
+function parseStudentCreditFromNotes(notes: string | null | undefined): number {
+  if (!notes) return 0;
+  const m = /Abate de cr[eé]dito:\s*([\d.\s]+(?:,\d+)?)/i.exec(notes);
+  if (!m?.[1]) return 0;
+  const raw = m[1].replace(/\s/g, "");
+  if (raw.includes(",")) {
+    return Math.max(0, Number(raw.replace(/\./g, "").replace(",", ".")) || 0);
+  }
+  const parts = raw.split(".");
+  if (parts.length > 1 && parts[parts.length - 1].length === 3) {
+    return Math.max(0, Number(parts.join("")) || 0);
+  }
+  return Math.max(0, Number(raw) || 0);
+}
+
 
 type ActivityFeeRow = {
   id: string;
@@ -589,32 +619,10 @@ export function PagamentosFinanceHub({
   const [remindingEnFeeId, setRemindingEnFeeId] = useState<string | null>(null);
 
   /** Fatura fiscal (FACTURA‑RECIBO) por id de pagamento e por id de cobrança — para ícone/link na lista. */
-  const [invoiceByPaymentId, setInvoiceByPaymentId] = useState<
-    Record<string, {
-      invoiceId: string;
-      documentNumber: string;
-      invoiceStatus: "N" | "A";
-      pdfUrl?: string | null;
-      creditStatus?: "NONE" | "PARTIALLY_CREDITED" | "FULLY_CREDITED" | null;
-      creditedAmount?: number | null;
-      creditNoteId?: string | null;
-      creditNoteNumber?: string | null;
-      creditReason?: string | null;
-    }>
-  >({});
-  const [invoiceByFeeId, setInvoiceByFeeId] = useState<
-    Record<string, {
-      invoiceId: string;
-      documentNumber: string;
-      invoiceStatus: "N" | "A";
-      pdfUrl?: string | null;
-      creditStatus?: "NONE" | "PARTIALLY_CREDITED" | "FULLY_CREDITED" | null;
-      creditedAmount?: number | null;
-      creditNoteId?: string | null;
-      creditNoteNumber?: string | null;
-      creditReason?: string | null;
-    }>
-  >({});
+  const [invoiceByPaymentId, setInvoiceByPaymentId] = useState<Record<string, InvoiceListItem>>({});
+  const [invoiceByFeeId, setInvoiceByFeeId] = useState<Record<string, InvoiceListItem>>({});
+  /** Abate de crédito do aluno por pagamento (fallback quando ainda não há fatura). */
+  const [studentCreditByPaymentId, setStudentCreditByPaymentId] = useState<Record<string, number>>({});
   const [creditNoteModalTarget, setCreditNoteModalTarget] = useState<{
     invoiceId: string;
     documentNumber: string;
@@ -2491,43 +2499,42 @@ export function PagamentosFinanceHub({
         if (!cancelled) {
           setInvoiceByPaymentId({});
           setInvoiceByFeeId({});
-      }
+          setStudentCreditByPaymentId({});
+        }
         return;
       }
 
-      const nextPay: Record<string, {
-        invoiceId: string;
-        documentNumber: string;
-        invoiceStatus: "N" | "A";
-        pdfUrl?: string | null;
-        creditStatus?: "NONE" | "PARTIALLY_CREDITED" | "FULLY_CREDITED" | null;
-        creditedAmount?: number | null;
-        creditNoteId?: string | null;
-        creditNoteNumber?: string | null;
-        creditReason?: string | null;
-      }> = {};
-      const nextFee: Record<string, {
-        invoiceId: string;
-        documentNumber: string;
-        invoiceStatus: "N" | "A";
-        pdfUrl?: string | null;
-        creditStatus?: "NONE" | "PARTIALLY_CREDITED" | "FULLY_CREDITED" | null;
-        creditedAmount?: number | null;
-        creditNoteId?: string | null;
-        creditNoteNumber?: string | null;
-        creditReason?: string | null;
-      }> = {};
+      const nextPay: Record<string, InvoiceListItem> = {};
+      const nextFee: Record<string, InvoiceListItem> = {};
+      const nextCreditByPay: Record<string, number> = {};
+      /** Uma FT só pode aparecer numa cobrança — evita partilhar o mesmo nº entre meses. */
+      const feeOwnerByInvoiceId = new Map<string, string>();
+      const paymentOwnerByInvoiceId = new Map<string, string>();
+
+      const claimFeeInvoice = (feeId: string, invItem: InvoiceListItem, force = false): boolean => {
+        if (!feeId || !invItem.invoiceId) return false;
+        const owner = feeOwnerByInvoiceId.get(invItem.invoiceId);
+        if (owner && owner !== feeId) return false;
+        if (!force && nextFee[feeId] && nextFee[feeId].invoiceId !== invItem.invoiceId) return false;
+        nextFee[feeId] = invItem;
+        feeOwnerByInvoiceId.set(invItem.invoiceId, feeId);
+        return true;
+      };
 
       // 1. Carregar faturas da escola
       const { data: recentInvoices } = await supabase
-          .from("invoices")
-        .select("id, payment_id, student_id, document_number, invoice_status, pdf_url, credit_status, credited_amount, doc_type, original_invoice_id, credit_reason, line_description, gross_total, enrollment_fee_id")
-          .eq("school_id", schoolId)
+        .from("invoices")
+        .select(
+          "id, payment_id, student_id, document_number, invoice_status, pdf_url, credit_status, credited_amount, doc_type, original_invoice_id, credit_reason, line_description, gross_total, enrollment_fee_id",
+        )
+        .eq("school_id", schoolId)
         .order("doc_number", { ascending: false })
         .limit(600);
 
-      // Mapear Notas de Crédito por fatura de origem
-      const ncByOriginalInvoiceId = new Map<string, { id: string; documentNumber: string; grossTotal: number; reason?: string }>();
+      const ncByOriginalInvoiceId = new Map<
+        string,
+        { id: string; documentNumber: string; grossTotal: number; reason?: string }
+      >();
       for (const row of recentInvoices ?? []) {
         const dType = (row as { doc_type?: string }).doc_type?.toUpperCase();
         const origId = (row as { original_invoice_id?: string | null }).original_invoice_id;
@@ -2541,29 +2548,26 @@ export function PagamentosFinanceHub({
         }
       }
 
-      const invMap = new Map<string, {
-        invoiceId: string;
-        documentNumber: string;
-        invoiceStatus: "N" | "A";
-        pdfUrl?: string | null;
-        creditStatus?: "NONE" | "PARTIALLY_CREDITED" | "FULLY_CREDITED" | null;
-        creditedAmount?: number | null;
-        creditNoteId?: string | null;
-        creditNoteNumber?: string | null;
-        creditReason?: string | null;
-      }>();
+      const invMap = new Map<string, InvoiceListItem>();
+      const creditByInvoiceId = new Map<string, number>();
 
       for (const row of recentInvoices ?? []) {
-          const payId = row.payment_id as string | null;
+        const payId = row.payment_id as string | null;
         const efId = (row as { enrollment_fee_id?: string | null }).enrollment_fee_id;
-          const st = String(row.invoice_status ?? "N").trim().toUpperCase();
+        const st = String(row.invoice_status ?? "N").trim().toUpperCase();
         const linkedNC = ncByOriginalInvoiceId.get(row.id as string);
-        const credStatus = (row as { credit_status?: string }).credit_status as "NONE" | "PARTIALLY_CREDITED" | "FULLY_CREDITED" | undefined;
-        const credAmount = Number((row as { credited_amount?: number }).credited_amount ?? linkedNC?.grossTotal ?? 0);
+        const credStatus = (row as { credit_status?: string }).credit_status as
+          | "NONE"
+          | "PARTIALLY_CREDITED"
+          | "FULLY_CREDITED"
+          | undefined;
+        const credAmount = Number(
+          (row as { credited_amount?: number }).credited_amount ?? linkedNC?.grossTotal ?? 0,
+        );
 
-        const item = {
-            invoiceId: row.id as string,
-            documentNumber: String(row.document_number ?? "").trim(),
+        const item: InvoiceListItem = {
+          invoiceId: row.id as string,
+          documentNumber: String(row.document_number ?? "").trim(),
           invoiceStatus: (st === "A" ? "A" : "N") as "N" | "A",
           pdfUrl: (row as { pdf_url?: string | null }).pdf_url ?? null,
           creditStatus: credStatus || (linkedNC ? "FULLY_CREDITED" : "NONE"),
@@ -2575,41 +2579,96 @@ export function PagamentosFinanceHub({
         invMap.set(row.id as string, item);
         if (payId?.trim()) {
           nextPay[payId] = item;
+          paymentOwnerByInvoiceId.set(item.invoiceId, payId);
         }
         if (efId?.trim()) {
-          nextFee[efId] = item;
+          claimFeeInvoice(efId, item, true);
         }
       }
 
-      // 2. Carregar pagamentos associados a faturas ou cobranças
+      // 1b. Abates de crédito do aluno por fatura aplicada
+      const { data: creditDebits } = await supabase
+        .from("student_credit_ledger" as never)
+        .select("amount, applied_invoice_id, notes, reason")
+        .eq("school_id", schoolId)
+        .eq("direction", "debit")
+        .limit(3000);
+
+      for (const row of (creditDebits as Array<{
+        amount?: number;
+        applied_invoice_id?: string | null;
+        notes?: string | null;
+        reason?: string | null;
+      }> | null) ?? []) {
+        const amt = Math.max(0, Number(row.amount) || 0);
+        if (!(amt > 0.01)) continue;
+        if (row.applied_invoice_id) {
+          creditByInvoiceId.set(
+            row.applied_invoice_id,
+            (creditByInvoiceId.get(row.applied_invoice_id) || 0) + amt,
+          );
+        }
+      }
+      for (const [invId, amt] of creditByInvoiceId) {
+        const item = invMap.get(invId);
+        if (item) item.studentCreditApplied = amt;
+      }
+
+      // 2. Pagamentos: só aceitar invoice_id se a fatura pertencer a este pagamento
       const { data: payRowsWithInvoice } = await supabase
         .from("payments")
-        .select("id, student_fee_id, activity_fee_id, transport_fee_id, meal_fee_id, event_fee_id, enrollment_fee_id, invoice_id, status, has_credit_note, credit_note_id, credit_note_number, credited_amount, credited_at")
+        .select(
+          "id, student_fee_id, activity_fee_id, transport_fee_id, meal_fee_id, event_fee_id, enrollment_fee_id, invoice_id, status, notes, has_credit_note, credit_note_id, credit_note_number, credited_amount, credited_at",
+        )
         .eq("school_id", schoolId);
 
       for (const p of payRowsWithInvoice ?? []) {
-        let invItem = p.invoice_id ? invMap.get(p.invoice_id) : undefined;
-        if (!invItem && p.id && nextPay[p.id]) {
+        const creditFromNotes = parseStudentCreditFromNotes(p.notes);
+        if (creditFromNotes > 0.01) {
+          nextCreditByPay[p.id] = Math.max(nextCreditByPay[p.id] || 0, creditFromNotes);
+        }
+
+        let invItem: InvoiceListItem | undefined;
+        if (p.invoice_id) {
+          const candidate = invMap.get(p.invoice_id);
+          const ownerPay = paymentOwnerByInvoiceId.get(p.invoice_id);
+          // Só ligar se a FT for deste pagamento (ou ainda sem dono)
+          if (candidate && (!ownerPay || ownerPay === p.id)) {
+            invItem = candidate;
+            paymentOwnerByInvoiceId.set(p.invoice_id, p.id);
+          }
+        }
+        if (!invItem && nextPay[p.id]) {
           invItem = nextPay[p.id];
         }
-        if (invItem) {
-          if (p.has_credit_note) {
-            invItem.creditNoteId = p.credit_note_id || invItem.creditNoteId;
-            invItem.creditNoteNumber = p.credit_note_number || invItem.creditNoteNumber;
-            invItem.creditedAmount = p.credited_amount || invItem.creditedAmount;
-            invItem.creditStatus = invItem.creditStatus === "NONE" ? "PARTIALLY_CREDITED" : invItem.creditStatus;
-          }
-          nextPay[p.id] = invItem;
-          if (p.student_fee_id) nextFee[p.student_fee_id] = invItem;
-          if (p.activity_fee_id) nextFee[p.activity_fee_id] = invItem;
-          if (p.transport_fee_id) nextFee[p.transport_fee_id] = invItem;
-          if (p.meal_fee_id) nextFee[p.meal_fee_id] = invItem;
-          if (p.event_fee_id) nextFee[p.event_fee_id] = invItem;
-          if (p.enrollment_fee_id) nextFee[p.enrollment_fee_id] = invItem;
+        if (!invItem) continue;
+
+        if (p.has_credit_note) {
+          invItem = {
+            ...invItem,
+            creditNoteId: p.credit_note_id || invItem.creditNoteId,
+            creditNoteNumber: p.credit_note_number || invItem.creditNoteNumber,
+            creditedAmount: p.credited_amount || invItem.creditedAmount,
+            creditStatus: invItem.creditStatus === "NONE" ? "PARTIALLY_CREDITED" : invItem.creditStatus,
+          };
         }
+        if (creditFromNotes > 0.01) {
+          invItem = {
+            ...invItem,
+            studentCreditApplied: Math.max(Number(invItem.studentCreditApplied) || 0, creditFromNotes),
+          };
+        }
+        nextPay[p.id] = invItem;
+        // Ligação directa pagamento → cobrança (1:1) — prioridade máxima
+        if (p.student_fee_id) claimFeeInvoice(p.student_fee_id, invItem, true);
+        if (p.activity_fee_id) claimFeeInvoice(p.activity_fee_id, invItem, true);
+        if (p.transport_fee_id) claimFeeInvoice(p.transport_fee_id, invItem, true);
+        if (p.meal_fee_id) claimFeeInvoice(p.meal_fee_id, invItem, true);
+        if (p.event_fee_id) claimFeeInvoice(p.event_fee_id, invItem, true);
+        if (p.enrollment_fee_id) claimFeeInvoice(p.enrollment_fee_id, invItem, true);
       }
 
-      // 3. Vincular enrollment_fees com invoice_id direto (faturas a crédito ou quitações)
+      // 3. enrollment_fees.invoice_id directo
       const { data: enFeesWithInvoice } = await supabase
         .from("enrollment_fees")
         .select("id, invoice_id")
@@ -2618,13 +2677,11 @@ export function PagamentosFinanceHub({
 
       for (const ef of enFeesWithInvoice ?? []) {
         if (ef.invoice_id && invMap.has(ef.invoice_id)) {
-          nextFee[ef.id] = invMap.get(ef.invoice_id)!;
+          claimFeeInvoice(ef.id, invMap.get(ef.invoice_id)!);
         }
       }
 
-      // 4. Balcão / ledger: billing_items.invoice_id → cobrança legada (student_fees, etc.)
-      //    Checkout POS não preenche payments.student_fee_id; sem este mapeamento a lista
-      //    continua a mostrar «Emitir fatura» em cobranças já faturadas.
+      // 4. billing_items.invoice_id → cobrança legada (só se FT ainda livre)
       const { data: billedItems } = await supabase
         .from("billing_items")
         .select("legacy_fee_id, invoice_id, status")
@@ -2638,26 +2695,27 @@ export function PagamentosFinanceHub({
         const invId = bi.invoice_id as string | null;
         if (!feeId || !invId) continue;
         const invItem = invMap.get(invId);
-        if (invItem && !nextFee[feeId]) {
-          nextFee[feeId] = invItem;
-        } else if (!invItem && !nextFee[feeId]) {
-          // Fatura fora do limite de 600 recentes — ainda assim esconder «Emitir»
-          nextFee[feeId] = {
+        if (invItem) {
+          claimFeeInvoice(feeId, invItem);
+        } else if (!nextFee[feeId] && !feeOwnerByInvoiceId.has(invId)) {
+          claimFeeInvoice(feeId, {
             invoiceId: invId,
             documentNumber: "FT",
             invoiceStatus: "N",
-          };
+          });
         }
       }
 
-      // 5. payment_billing_items → payment.invoice_id (quando o item ainda não tem invoice_id)
+      // 5. payment_billing_items: só preencher cobranças ainda sem FT e FT ainda sem dono
       const { data: pbiRows } = await supabase
         .from("payment_billing_items")
         .select("billing_item_id, payment_id")
         .eq("school_id", schoolId)
         .limit(2000);
 
-      const pbiBillingIds = [...new Set((pbiRows ?? []).map((r) => r.billing_item_id).filter(Boolean))] as string[];
+      const pbiBillingIds = [
+        ...new Set((pbiRows ?? []).map((r) => r.billing_item_id).filter(Boolean)),
+      ] as string[];
       const pbiPayIds = [...new Set((pbiRows ?? []).map((r) => r.payment_id).filter(Boolean))] as string[];
 
       const legacyByBillingId = new Map<string, string>();
@@ -2684,30 +2742,33 @@ export function PagamentosFinanceHub({
           .in("id", missingPayIds)
           .not("invoice_id", "is", null);
         for (const p of payInv ?? []) {
-          if (p.id && p.invoice_id) invoiceIdByPaymentId.set(p.id, p.invoice_id);
+          if (!p.id || !p.invoice_id) continue;
+          const ownerPay = paymentOwnerByInvoiceId.get(p.invoice_id);
+          if (ownerPay && ownerPay !== p.id) continue;
+          invoiceIdByPaymentId.set(p.id, p.invoice_id);
         }
       }
 
       for (const row of pbiRows ?? []) {
         const feeId = row.billing_item_id ? legacyByBillingId.get(row.billing_item_id) : undefined;
         const invId = row.payment_id ? invoiceIdByPaymentId.get(row.payment_id) : undefined;
-        if (!feeId || !invId) continue;
+        if (!feeId || !invId || nextFee[feeId]) continue;
         const invItem = invMap.get(invId) || nextPay[row.payment_id as string];
         if (invItem) {
-          nextFee[feeId] = invItem;
-          if (row.payment_id) nextPay[row.payment_id] = invItem;
-        } else if (!nextFee[feeId]) {
-          nextFee[feeId] = {
+          claimFeeInvoice(feeId, invItem);
+        } else if (!feeOwnerByInvoiceId.has(invId)) {
+          claimFeeInvoice(feeId, {
             invoiceId: invId,
             documentNumber: "FT",
             invoiceStatus: "N",
-          };
+          });
         }
       }
 
       if (!cancelled) {
         setInvoiceByPaymentId(nextPay);
         setInvoiceByFeeId(nextFee);
+        setStudentCreditByPaymentId(nextCreditByPay);
       }
     }
 
@@ -4553,7 +4614,7 @@ export function PagamentosFinanceHub({
     }
   };
 
-  /** Menu FR na lista quando a cobrança está paga e o pagamento validado. */
+  /** Menu FT na lista quando a cobrança está paga e o pagamento validado. */
   const invoiceActionsForValidatedPayment = (
     feeMarkedPaid: boolean,
     pay?: PaymentListRow,
@@ -4561,36 +4622,50 @@ export function PagamentosFinanceHub({
     kind: "fee" | "activity" | "transport" | "meal" | "event" | "enrollment" = "fee",
   ) => {
     const feeInvoiceId = (fee as { invoice_id?: string | null })?.invoice_id;
-    const inv =
-      (pay?.id ? invoiceByPaymentId[pay.id] : undefined) ||
-      (fee?.id ? invoiceByFeeId[fee.id] : undefined) ||
-      (feeInvoiceId
+    // Prioridade: mapa por cobrança (1 FT : 1 cobrança) → pagamento dono → fallbacks
+    const invFromFee = fee?.id ? invoiceByFeeId[fee.id] : undefined;
+    const invFromPay = pay?.id ? invoiceByPaymentId[pay.id] : undefined;
+    const feeInvoiceAlreadyUsedElsewhere =
+      !!feeInvoiceId &&
+      Object.entries(invoiceByFeeId).some(
+        ([otherFeeId, item]) => otherFeeId !== fee?.id && item.invoiceId === feeInvoiceId,
+      );
+    const inv: InvoiceListItem | undefined =
+      invFromFee ||
+      (invFromPay && (!invFromFee || invFromFee.invoiceId === invFromPay.invoiceId) ? invFromPay : undefined) ||
+      (feeInvoiceId && !feeInvoiceAlreadyUsedElsewhere
         ? {
             invoiceId: feeInvoiceId,
             documentNumber: "FT",
             invoiceStatus: "N" as const,
           }
-        : undefined) ||
-      (pay?.invoice_id ? { invoiceId: pay.invoice_id, documentNumber: "FT", invoiceStatus: "N" as const } : undefined);
+        : undefined);
 
     const isEmitting = fee?.id ? emittingFtFeeId === fee.id : false;
+    const studentCreditApplied = Math.max(
+      Number(inv?.studentCreditApplied) || 0,
+      parseStudentCreditFromNotes(pay?.notes),
+      (pay?.id ? studentCreditByPaymentId[pay.id] : 0) || 0,
+    );
 
     // Se a fatura já existe (emitida como FT a crédito ou FR pronto pagamento), exibir sempre o link clicável:
     if (inv?.invoiceId) {
-    const busy = downloadingInvoicePdfId === inv.invoiceId;
-    const isCancelled = inv.invoiceStatus === "A";
+      const busy = downloadingInvoicePdfId === inv.invoiceId;
+      const isCancelled = inv.invoiceStatus === "A";
       const docLabel = inv.documentNumber || "FT";
-      const hasNC = pay?.has_credit_note || inv.creditStatus === "FULLY_CREDITED" || inv.creditStatus === "PARTIALLY_CREDITED";
+      const hasNC =
+        pay?.has_credit_note ||
+        inv.creditStatus === "FULLY_CREDITED" ||
+        inv.creditStatus === "PARTIALLY_CREDITED";
       const ncNumber = pay?.credit_note_number || inv.creditNoteNumber;
       const ncId = pay?.credit_note_id || inv.creditNoteId;
       const creditedAmt = Number(pay?.credited_amount ?? inv.creditedAmount ?? 0) || 0;
       const paidAmt = Number(pay?.amount_paid ?? 0) || 0;
-      // Só riscar com NC total real — evitar 0 >= 0 quando não há crédito nem pagamento ligado.
       const isFullCredit =
         inv.creditStatus === "FULLY_CREDITED" ||
         (hasNC && creditedAmt > 0 && paidAmt > 0 && creditedAmt + 0.009 >= paidAmt);
 
-    return (
+      return (
         <div className="flex flex-col items-center justify-center gap-1">
           <div className="flex items-center justify-center gap-1.5">
             <button
@@ -4609,50 +4684,47 @@ export function PagamentosFinanceHub({
               )}
               <span>{docLabel}</span>
             </button>
-        {isCancelled && (
-          <Badge variant="outline" className="border-destructive text-destructive text-[10px] px-1 py-0">
-            {fiscalT("badge_cancelled")}
-          </Badge>
-        )}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
+            {isCancelled && (
+              <Badge variant="outline" className="border-destructive text-destructive text-[10px] px-1 py-0">
+                {fiscalT("badge_cancelled")}
+              </Badge>
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
                   className="h-7 w-7 shrink-0 text-muted-foreground hover:text-primary"
-              disabled={busy || cancellingInvoiceId === inv.invoiceId}
+                  disabled={busy || cancellingInvoiceId === inv.invoiceId}
                   title={docLabel}
-            >
-              {busy || cancellingInvoiceId === inv.invoiceId ? (
+                >
+                  {busy || cancellingInvoiceId === inv.invoiceId ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
+                  ) : (
                     <MoreVertical className="h-3.5 w-3.5" />
-              )}
-            </Button>
-          </DropdownMenuTrigger>
+                  )}
+                </Button>
+              </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuItem
+                <DropdownMenuItem
                   className="gap-2 cursor-pointer font-medium text-primary"
                   onClick={() => void openInvoicePdfInNewTabHandler(inv)}
                 >
                   <ExternalLink className="h-4 w-4" />
                   Abrir fatura noutro separador
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  className="gap-2 cursor-pointer"
-              onClick={() => void downloadInvoicePdf(inv)}
-            >
-              <FileDown className="h-4 w-4" />
-              {fiscalT("action_download_pdf")}
-            </DropdownMenuItem>
+                <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => void downloadInvoicePdf(inv)}>
+                  <FileDown className="h-4 w-4" />
+                  {fiscalT("action_download_pdf")}
+                </DropdownMenuItem>
                 {!isParent && canCancelInvoice && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
                       className="gap-2 text-amber-700 dark:text-amber-400 focus:text-amber-700 cursor-pointer"
                       disabled={isCancelled || isFullCredit}
-                  onClick={() => {
+                      onClick={() => {
                         if (isCancelled || isFullCredit) return;
                         const grossFromFee = fee
                           ? kind === "enrollment"
@@ -4666,39 +4738,51 @@ export function PagamentosFinanceHub({
                               )
                           : 0;
                         setCreditNoteModalTarget({
-                      invoiceId: inv.invoiceId,
-                      documentNumber: inv.documentNumber,
+                          invoiceId: inv.invoiceId,
+                          documentNumber: inv.documentNumber,
                           grossTotal: Number(pay?.amount_paid) || grossFromFee || 0,
                           alreadyCredited: creditedAmt || 0,
-                    });
-                  }}
-                >
-                  <Receipt className="h-4 w-4" />
+                        });
+                      }}
+                    >
+                      <Receipt className="h-4 w-4" />
                       Emitir nota de crédito
-                </DropdownMenuItem>
-                <DropdownMenuItem
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
                       className="gap-2 text-muted-foreground focus:text-destructive cursor-pointer"
                       disabled={isCancelled || isFullCredit}
-                  onClick={() => {
+                      onClick={() => {
                         if (isCancelled || isFullCredit) return;
-                    setCancelReasonCode("data_error_nif");
-                    setCancelReasonOther("");
-                    setCancelInvoiceDialog({
-                      invoiceId: inv.invoiceId,
-                      documentNumber: inv.documentNumber,
-                      paymentId: pay?.id,
-                      feeId: fee?.id,
-                    });
-                  }}
-                >
-                  <Ban className="h-4 w-4" />
-                  Anulação formal (avançado)
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+                        setCancelReasonCode("data_error_nif");
+                        setCancelReasonOther("");
+                        setCancelInvoiceDialog({
+                          invoiceId: inv.invoiceId,
+                          documentNumber: inv.documentNumber,
+                          paymentId: pay?.id,
+                          feeId: fee?.id,
+                        });
+                      }}
+                    >
+                      <Ban className="h-4 w-4" />
+                      Anulação formal (avançado)
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
+          {studentCreditApplied > 0.01 && (
+            <Badge
+              variant="outline"
+              className="gap-1 border-emerald-300 bg-emerald-50 text-[10px] px-1.5 py-0 font-medium text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+              title={tuitionT("student_credit_applied_title", {
+                amount: fmtAOA(studentCreditApplied),
+              })}
+            >
+              <Wallet className="h-2.5 w-2.5 shrink-0" />
+              {tuitionT("student_credit_applied_badge", { amount: fmtAOA(studentCreditApplied) })}
+            </Badge>
+          )}
           {hasNC && (
             <CreditNoteBadge
               creditNoteId={ncId}
@@ -4709,17 +4793,30 @@ export function PagamentosFinanceHub({
               isFullCredit={isFullCredit}
             />
           )}
-      </div>
-    );
+        </div>
+      );
     }
 
     if (!feeMarkedPaid) return null;
 
+    const creditOnlyBadge =
+      studentCreditApplied > 0.01 ? (
+        <Badge
+          variant="outline"
+          className="gap-1 border-emerald-300 bg-emerald-50 text-[10px] px-1.5 py-0 font-medium text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+          title={tuitionT("student_credit_applied_title", {
+            amount: fmtAOA(studentCreditApplied),
+          })}
+        >
+          <Wallet className="h-2.5 w-2.5 shrink-0" />
+          {tuitionT("student_credit_applied_badge", { amount: fmtAOA(studentCreditApplied) })}
+        </Badge>
+      ) : null;
 
     // Se está PAGO mas ainda não tem fatura emitida:
     if (!isParent && fee) {
       return (
-        <div className="flex items-center justify-center">
+        <div className="flex flex-col items-center justify-center gap-1">
           <Button
             type="button"
             size="sm"
@@ -4741,11 +4838,12 @@ export function PagamentosFinanceHub({
               </>
             )}
           </Button>
+          {creditOnlyBadge}
         </div>
       );
     }
 
-    return null;
+    return creditOnlyBadge;
   };
 
   const chargeStatusOf = (
@@ -5132,7 +5230,7 @@ export function PagamentosFinanceHub({
                     }}
                     rows={feesPage.paged.map((f): ChargeListRow => {
                       const pay = latestPaymentByFee.get(f.id);
-                      const inv = (pay?.id ? invoiceByPaymentId[pay.id] : undefined) || invoiceByFeeId[f.id];
+                      const inv = invoiceByFeeId[f.id] || (pay?.id ? invoiceByPaymentId[pay.id] : undefined);
                       const pendingValidation = !!pay && pay.status === "pendente";
                       const { status, label: statusLabel } = chargeStatusOf(f.is_paid, pay, f.due_date);
                       const month = f.month_index ? monthNamesLong[f.month_index - 1] : "";
@@ -5488,7 +5586,7 @@ export function PagamentosFinanceHub({
                     }}
                     rows={actPage.paged.map((f): ChargeListRow => {
                       const pay = latestPaymentByActivityFee.get(f.id);
-                      const inv = (pay?.id ? invoiceByPaymentId[pay.id] : undefined) || invoiceByFeeId[f.id];
+                      const inv = invoiceByFeeId[f.id] || (pay?.id ? invoiceByPaymentId[pay.id] : undefined);
                       const pendingValidation = !!pay && pay.status === "pendente";
                       const { status, label: statusLabel } = chargeStatusOf(f.is_paid, pay, f.due_date);
                       const month = f.month_index ? monthNamesLong[f.month_index - 1] : "";
@@ -5842,7 +5940,7 @@ export function PagamentosFinanceHub({
                     }}
                     rows={trPage.paged.map((f): ChargeListRow => {
                       const pay = latestPaymentByTransportFee.get(f.id);
-                      const inv = (pay?.id ? invoiceByPaymentId[pay.id] : undefined) || invoiceByFeeId[f.id];
+                      const inv = invoiceByFeeId[f.id] || (pay?.id ? invoiceByPaymentId[pay.id] : undefined);
                       const pendingValidation = !!pay && pay.status === "pendente";
                       const { status, label: statusLabel } = chargeStatusOf(f.is_paid, pay, f.due_date);
                       const month = f.month_index ? monthNamesLong[f.month_index - 1] : "";
@@ -6196,7 +6294,7 @@ export function PagamentosFinanceHub({
                     }}
                     rows={mealPage.paged.map((f): ChargeListRow => {
                       const pay = latestPaymentByMealFee.get(f.id);
-                      const inv = (pay?.id ? invoiceByPaymentId[pay.id] : undefined) || invoiceByFeeId[f.id];
+                      const inv = invoiceByFeeId[f.id] || (pay?.id ? invoiceByPaymentId[pay.id] : undefined);
                       const pendingValidation = !!pay && pay.status === "pendente";
                       const { status, label: statusLabel } = chargeStatusOf(f.is_paid, pay, f.due_date);
                       const month = f.month_index ? monthNamesLong[f.month_index - 1] : "";
@@ -6550,7 +6648,7 @@ export function PagamentosFinanceHub({
                     }}
                     rows={evPage.paged.map((f): ChargeListRow => {
                       const pay = latestPaymentByEventFee.get(f.id);
-                      const inv = (pay?.id ? invoiceByPaymentId[pay.id] : undefined) || invoiceByFeeId[f.id];
+                      const inv = invoiceByFeeId[f.id] || (pay?.id ? invoiceByPaymentId[pay.id] : undefined);
                       const pendingValidation = !!pay && pay.status === "pendente";
                       const { status, label: statusLabel } = chargeStatusOf(f.is_paid, pay, f.due_date);
                       const month = f.month_index ? monthNamesLong[f.month_index - 1] : "";
@@ -6899,8 +6997,8 @@ export function PagamentosFinanceHub({
                     rows={enPage.paged.map((f): ChargeListRow => {
                       const pay = latestPaymentByEnrollmentFee.get(f.id);
                       const inv =
-                        (pay?.id ? invoiceByPaymentId[pay.id] : undefined) ||
                         invoiceByFeeId[f.id] ||
+                        (pay?.id ? invoiceByPaymentId[pay.id] : undefined) ||
                         (f.invoice_id ? { invoiceId: f.invoice_id, documentNumber: "FT", invoiceStatus: "N" as const } : undefined);
                       const pendingValidation = !!pay && pay.status === "pendente";
                       const { status, label: statusLabel } = chargeStatusOf(f.is_paid, pay, f.due_date);

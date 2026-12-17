@@ -19,6 +19,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
@@ -34,6 +35,7 @@ import {
   type BillingLedgerTender,
 } from "@/lib/fiscal/billingLedgerService";
 import { issueAdvanceInvoice } from "@/lib/fiscal/processStudentPayment";
+import { getStudentCreditBalance } from "@/lib/fiscal/studentCreditService";
 
 const ALL_CLASSES = "__ALL__";
 
@@ -178,6 +180,11 @@ export function ManualInvoiceComposerPanel() {
   const [step, setStep] = useState<WizardStep>(1);
   const [tenderAmount, setTenderAmount] = useState("");
   const [excessMode, setExcessMode] = useState<"change" | "advance" | null>(null);
+  /** Usar crédito do aluno no passo Emitir (FR). */
+  const [useStudentCredit, setUseStudentCredit] = useState(false);
+  const [studentCreditBalance, setStudentCreditBalance] = useState(0);
+  const [creditStudentId, setCreditStudentId] = useState<string | null>(null);
+  const [loadingCredit, setLoadingCredit] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -450,7 +457,62 @@ export function ManualInvoiceComposerPanel() {
     return { net, tax, gross: net + tax };
   }, [parsedLines]);
 
-  const displayGross = emitMode === "charges" ? linkedTotal : totals.gross;
+  const serviceGross = emitMode === "charges" ? linkedTotal : totals.gross;
+  const creditAppliedPreview =
+    useStudentCredit && docMode === "FR"
+      ? Math.min(studentCreditBalance, serviceGross)
+      : 0;
+  const payableTotal = Math.max(0, Math.round((serviceGross - creditAppliedPreview) * 100) / 100);
+  const displayGross = payableTotal;
+
+  // Crédito disponível dos alunos das cobranças (ou do aluno no modo avulso)
+  useEffect(() => {
+    if (step !== 4 || !schoolId) {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      setLoadingCredit(true);
+      try {
+        let sid: string | null = null;
+        if (emitMode === "charges") {
+          const selected = pendingCharges.filter((c) => linkedChargeIds[c.id]);
+          const studentIds = [...new Set(selected.map((c) => c.student_id).filter(Boolean))];
+          // Um aluno (ou o primeiro) — crédito aplica-se a esse saldo
+          sid = studentIds[0] || selectedStudentIds[0] || null;
+        } else {
+          sid = studentId || null;
+        }
+        if (!sid) {
+          if (!cancelled) {
+            setStudentCreditBalance(0);
+            setCreditStudentId(null);
+            setUseStudentCredit(false);
+          }
+          return;
+        }
+        const bal = await getStudentCreditBalance(sid);
+        if (!cancelled) {
+          setCreditStudentId(sid);
+          setStudentCreditBalance(Math.max(0, bal));
+          if (!(bal > 0.01)) setUseStudentCredit(false);
+        }
+      } finally {
+        if (!cancelled) setLoadingCredit(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    step,
+    schoolId,
+    emitMode,
+    studentId,
+    selectedStudentIds,
+    linkedChargeIds,
+    pendingCharges,
+  ]);
 
   const switchMode = (mode: EmitMode) => {
     setEmitMode(mode);
@@ -523,6 +585,9 @@ export function ManualInvoiceComposerPanel() {
     setNotes("");
     setChargeSearch("");
     setLastDoc(null);
+    setUseStudentCredit(false);
+    setTenderAmount("");
+    setExcessMode(null);
   };
 
   const emit = async () => {
@@ -533,8 +598,13 @@ export function ManualInvoiceComposerPanel() {
     if (!validateStep(2) || !validateStep(3)) return;
 
     if (emitMode === "charges") {
-      const delivered = Number(tenderAmount) || linkedTotal;
-      const excess = Math.round((delivered - linkedTotal) * 100) / 100;
+      const creditToApply =
+        docMode === "FR" && useStudentCredit
+          ? Math.min(studentCreditBalance, linkedTotal)
+          : 0;
+      const netPayable = Math.max(0, Math.round((linkedTotal - creditToApply) * 100) / 100);
+      const delivered = Number(tenderAmount) || netPayable;
+      const excess = Math.round((delivered - netPayable) * 100) / 100;
       if (docMode === "FR" && excess > 0.01 && excessMode !== "change" && excessMode !== "advance") {
         toast({
           title: "Escolha o destino do excedente",
@@ -545,6 +615,18 @@ export function ManualInvoiceComposerPanel() {
       }
       setBusy(true);
       setLastDoc(null);
+
+      const frTenders: BillingLedgerTender[] = [];
+      if (netPayable > 0.01) {
+        frTenders.push({ method: mapPaymentToTender(paymentMethod), amount: netPayable });
+      }
+      if (creditToApply > 0.01) {
+        frTenders.push({ method: "outro", amount: creditToApply });
+      }
+      if (!frTenders.length) {
+        frTenders.push({ method: mapPaymentToTender(paymentMethod), amount: linkedTotal });
+      }
+
       const result =
         docMode === "FT"
           ? await invoiceBillingItemsLater(selectedChargeIds, {
@@ -555,13 +637,15 @@ export function ManualInvoiceComposerPanel() {
           : await checkoutBillingItems({
               itemIds: selectedChargeIds,
               mode: "FR",
-              // Checkout exige tender = total; excesso trata-se depois (troco anotado ou FA).
-              tenders: [{ method: mapPaymentToTender(paymentMethod), amount: linkedTotal }],
+              // Checkout exige tender = total do serviço; crédito entra como meio «outro».
+              tenders: frTenders,
               customerName: clienteNome.trim() || null,
               customerNif: clienteNif.trim() || null,
               paymentMethod,
               posTerminalId: null,
               cashSessionId: null,
+              creditToApply,
+              creditStudentId: creditStudentId || selectedStudentIds[0] || null,
             });
       if (!result.ok || !result.invoiceId) {
         setBusy(false);
@@ -570,8 +654,11 @@ export function ManualInvoiceComposerPanel() {
       }
 
       let faNote = "";
+      if (creditToApply > 0.01) {
+        faNote = ` · crédito ${creditToApply.toLocaleString("pt-PT")} Kz`;
+      }
       if (docMode === "FR" && excess > 0.01 && excessMode === "advance") {
-        const studId = selectedStudentIds[0] || studentId;
+        const studId = creditStudentId || selectedStudentIds[0] || studentId;
         const stud = students.find((s) => s.id === studId);
         const fa = await issueAdvanceInvoice({
           schoolId,
@@ -585,7 +672,7 @@ export function ManualInvoiceComposerPanel() {
           paymentId: result.paymentId || null,
         });
         if (fa.ok && fa.faDocumentNumber) {
-          faNote = ` · FA ${fa.faDocumentNumber}`;
+          faNote = `${faNote} · FA ${fa.faDocumentNumber}`;
           await supabase
             .from("invoices")
             .update({
@@ -608,7 +695,7 @@ export function ManualInvoiceComposerPanel() {
             excess_handled_as: "change",
           } as never)
           .eq("id", result.invoiceId);
-        faNote = ` · troco ${excess.toLocaleString("pt-PT")} Kz`;
+        faNote = `${faNote} · troco ${excess.toLocaleString("pt-PT")} Kz`;
       }
 
       setBusy(false);
@@ -626,6 +713,7 @@ export function ManualInvoiceComposerPanel() {
       setNotes("");
       setTenderAmount("");
       setExcessMode(null);
+      setUseStudentCredit(false);
       void loadPendingCharges();
       return;
     }
@@ -634,13 +722,26 @@ export function ManualInvoiceComposerPanel() {
     setLastDoc(null);
 
     const stud = students.find((s) => s.id === studentId);
+    const manualCredit =
+      docMode === "FR" && useStudentCredit ? Math.min(studentCreditBalance, totals.gross) : 0;
+    let linesForEmit = parsedLines;
+    if (manualCredit > 0.01) {
+      let remaining = manualCredit;
+      linesForEmit = parsedLines.map((l) => {
+        const base = Math.max(0, l.quantity * l.unitPrice - (l.discountAmount || 0));
+        const take = Math.min(remaining, base);
+        remaining = Math.round((remaining - take) * 100) / 100;
+        return { ...l, discountAmount: (l.discountAmount || 0) + take };
+      });
+    }
+
     const common = {
       schoolId,
       studentId: studentId || null,
       parentProfileId: stud?.parent_id || null,
       customerName: clienteNome.trim(),
       customerNif: clienteNif.trim() || "999999999",
-      lines: parsedLines,
+      lines: linesForEmit,
       notes: notes.trim() || null,
       sendEmailWithPdf: false,
     };
@@ -649,7 +750,7 @@ export function ManualInvoiceComposerPanel() {
       docMode === "FR"
         ? await BillingEngineService.issueCashInvoice({
             ...common,
-            paymentMethod,
+            paymentMethod: manualCredit > 0.01 && payableTotal <= 0.01 ? "Crédito do aluno" : paymentMethod,
             paymentDate: new Date().toISOString().slice(0, 10),
           })
         : await BillingEngineService.issueCreditInvoice({
@@ -667,7 +768,7 @@ export function ManualInvoiceComposerPanel() {
     const status = docMode === "FR" ? "PAID" : "INVOICED";
     const today = new Date().toISOString().slice(0, 10);
     if (studentId) {
-      const ledgerRows = parsedLines.map((l) => {
+      const ledgerRows = linesForEmit.map((l) => {
         const base = Math.max(0, l.quantity * l.unitPrice - (l.discountAmount || 0));
         return {
           school_id: schoolId,
@@ -690,13 +791,35 @@ export function ManualInvoiceComposerPanel() {
       if (biErr) console.warn("billing_items manual insert:", biErr.message);
     }
 
+    if (manualCredit > 0.01 && studentId) {
+      const { postStudentCredit } = await import("@/lib/fiscal/studentCreditService");
+      const debit = await postStudentCredit({
+        schoolId,
+        studentId,
+        direction: "debit",
+        amount: manualCredit,
+        reason: "apply_to_invoice",
+        guardianId,
+        appliedInvoiceId: result.invoiceId,
+        notes: result.documentNumber
+          ? `Abate na FR ${result.documentNumber}`
+          : `Abate de crédito: ${manualCredit.toLocaleString("pt-PT")} Kz`,
+      });
+      if (!debit.ok) {
+        console.warn("manual emit credit debit:", debit.error);
+      }
+    }
+
     await submitInvoiceToAgtFe({ schoolId, invoiceId: result.invoiceId, strict: false });
 
     setBusy(false);
     setLastDoc({ id: result.invoiceId, number: result.documentNumber || result.invoiceId.slice(0, 8) });
     toast({
       title: docMode === "FR" ? "Fatura/recibo emitida" : "Fatura a crédito emitida",
-      description: result.documentNumber,
+      description:
+        manualCredit > 0.01
+          ? `${result.documentNumber || ""} · crédito ${manualCredit.toLocaleString("pt-PT")} Kz`
+          : result.documentNumber,
     });
 
     try {
@@ -707,6 +830,7 @@ export function ManualInvoiceComposerPanel() {
 
     setLines([emptyLine()]);
     setNotes("");
+    setUseStudentCredit(false);
   };
 
   const currentHint = WIZARD_STEPS.find((s) => s.id === step)?.hint ?? "";
@@ -1138,7 +1262,12 @@ export function ManualInvoiceComposerPanel() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setDocMode("FT")}
+                  onClick={() => {
+                    setDocMode("FT");
+                    setUseStudentCredit(false);
+                    setTenderAmount("");
+                    setExcessMode(null);
+                  }}
                   className={cn(
                     "rounded-xl border px-4 py-3 text-left transition-colors",
                     docMode === "FT"
@@ -1156,6 +1285,43 @@ export function ManualInvoiceComposerPanel() {
 
               {docMode === "FR" ? (
                 <div className="space-y-3 max-w-md">
+                  {studentCreditBalance > 0.01 ? (
+                    <label
+                      className={cn(
+                        "flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-3 transition-colors",
+                        useStudentCredit
+                          ? "border-emerald-500/50 bg-emerald-500/5"
+                          : "border-border hover:bg-muted/40",
+                      )}
+                    >
+                      <Checkbox
+                        checked={useStudentCredit}
+                        disabled={loadingCredit || busy}
+                        onCheckedChange={(v) => {
+                          setUseStudentCredit(v === true);
+                          setTenderAmount("");
+                          setExcessMode(null);
+                        }}
+                        className="mt-0.5"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5 text-sm font-semibold">
+                          <Wallet className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                          Usar crédito do aluno
+                        </span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">
+                          Disponível: {fmtAOA(studentCreditBalance)}
+                          {creditAppliedPreview > 0.01
+                            ? ` · Abate: ${fmtAOA(creditAppliedPreview)}`
+                            : ""}
+                        </span>
+                      </span>
+                    </label>
+                  ) : loadingCredit ? (
+                    <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> A verificar crédito do aluno…
+                    </p>
+                  ) : null}
                   <div>
                     <Label>Meio de pagamento</Label>
                     <Select value={paymentMethod} onValueChange={setPaymentMethod}>
@@ -1178,7 +1344,7 @@ export function ManualInvoiceComposerPanel() {
                           type="number"
                           min={0}
                           step="0.01"
-                          placeholder={String(linkedTotal)}
+                          placeholder={String(payableTotal)}
                           value={tenderAmount}
                           onChange={(e) => {
                             setTenderAmount(e.target.value);
@@ -1186,12 +1352,15 @@ export function ManualInvoiceComposerPanel() {
                           }}
                         />
                         <p className="mt-1 text-xs text-muted-foreground">
-                          Serviço: {fmtAOA(linkedTotal)}. Deixe vazio para pagar exactamente o total.
+                          A pagar: {fmtAOA(payableTotal)}
+                          {creditAppliedPreview > 0.01
+                            ? ` (serviço ${fmtAOA(serviceGross)} − crédito ${fmtAOA(creditAppliedPreview)})`
+                            : `. Deixe vazio para pagar exactamente o total.`}
                         </p>
                       </div>
                       {(() => {
-                        const delivered = Number(tenderAmount) || linkedTotal;
-                        const excess = Math.round((delivered - linkedTotal) * 100) / 100;
+                        const delivered = Number(tenderAmount) || payableTotal;
+                        const excess = Math.round((delivered - payableTotal) * 100) / 100;
                         if (excess <= 0.01) return null;
                         return (
                           <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2.5">
@@ -1277,9 +1446,20 @@ export function ManualInvoiceComposerPanel() {
                         <dd className="tabular-nums">{fmtAOA(totals.tax)}</dd>
                       </div>
                     </>
+                  ) : (
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">Serviço</dt>
+                      <dd className="tabular-nums">{fmtAOA(serviceGross)}</dd>
+                    </div>
+                  )}
+                  {creditAppliedPreview > 0.01 ? (
+                    <div className="flex justify-between gap-3 text-emerald-700 dark:text-emerald-400">
+                      <dt>Crédito do aluno</dt>
+                      <dd className="tabular-nums">− {fmtAOA(creditAppliedPreview)}</dd>
+                    </div>
                   ) : null}
                   <div className="flex justify-between gap-3 border-t pt-3 text-base font-semibold">
-                    <dt>Total</dt>
+                    <dt>{creditAppliedPreview > 0.01 ? "Total a pagar" : "Total"}</dt>
                     <dd className="tabular-nums">{fmtAOA(displayGross)}</dd>
                   </div>
                 </dl>

@@ -147,6 +147,8 @@
       "col_value": "Amount",
       "col_status": "Status",
       "col_ft_abbr": "Invoice (FT)",
+      "student_credit_applied_badge": "Credit {{amount}}",
+      "student_credit_applied_title": "Student credit applied: {{amount}}",
       "col_action_right": "Action",
       "status_paid": "Paid",
       "status_pending_validation": "Awaiting validation",

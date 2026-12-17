@@ -167,6 +167,8 @@
       "col_value": "Valor",
       "col_status": "Estado",
       "col_ft_abbr": "Fatura (FT)",
+      "student_credit_applied_badge": "Crédito {{amount}}",
+      "student_credit_applied_title": "Foi usado crédito do aluno: {{amount}}",
       "col_action_right": "Ação",
       "status_paid": "Pago",
       "status_pending_validation": "A validar",
