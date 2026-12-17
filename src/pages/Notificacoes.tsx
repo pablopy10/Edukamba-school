@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -22,6 +23,7 @@ import {
 import { cn } from "@/lib/utils";
 import { isMobileAppExperience } from "@/lib/nativeApp";
 import { intlLocaleTagFromLng } from "@/lib/intlLocale";
+import { resolveNotificationPath } from "@/lib/deepLink";
 
 type Category = "academico" | "administrativo" | "evento" | "mensagem" | "sistema";
 type Status = "unread" | "read" | "archived";
@@ -34,6 +36,7 @@ type Notification = {
   status: Status;
   actor?: string;
   created_at: string;
+  link?: string | null;
 };
 
 const allowedCategories: Category[] = ["academico", "administrativo", "evento", "mensagem", "sistema"];
@@ -45,6 +48,7 @@ const Notificacoes = () => {
   const { t, i18n } = useTranslation("pages", { keyPrefix: "notificacoes" });
   const { t: tShared } = useTranslation("pages", { keyPrefix: "shared" });
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [items, setItems] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<FilterTab>("todas");
@@ -109,6 +113,7 @@ const Notificacoes = () => {
         status: (allowedStatuses.includes(n.status) ? n.status : "unread") as Status,
         actor: n.actor_name ?? undefined,
         created_at: n.created_at ?? "",
+        link: n.link ?? null,
       }));
       setItems(mapped);
     }
@@ -376,10 +381,12 @@ const Notificacoes = () => {
                     key={n.id}
                     onClick={() => {
                       if (n.status === "unread") markRead([n.id], "read");
+                      const path = resolveNotificationPath(n.link);
+                      if (path) navigate(path);
                     }}
                     className={cn(
                       "group flex items-start gap-4 px-5 py-4 transition-colors hover:bg-muted/40",
-                      isUnread && "cursor-pointer",
+                      (isUnread || n.link) && "cursor-pointer",
                       isUnread && "bg-pastel-blue/15",
                       isSelected && "bg-pastel-blue/30",
                     )}

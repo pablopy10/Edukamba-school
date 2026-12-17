@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { shouldInitializeOneSignalNative, setOneSignalNativeExternalUser } from "@/lib/oneSignalNative";
 import { setOneSignalExternalUser, shouldInitializeOneSignalWeb } from "@/lib/oneSignalWeb";
 import { initNativePush, isNativePlatform } from "@/lib/nativePush";
-import { initDeepLinkHandler } from "@/lib/deepLink";
+import { initDeepLinkHandler, resolveNotificationPath } from "@/lib/deepLink";
 
 /**
  * Liga o External ID OneSignal (= user id Supabase) à sessão (web react-onesignal e/ou Cordova nativo).
@@ -25,9 +25,10 @@ export function OneSignalWebBridge() {
 
       const handleClick = (event: any) => {
         const data = event?.notification?.additionalData;
-        if (data && typeof data.link === "string") {
-          navigate(data.link);
-        }
+        const path = resolveNotificationPath(
+          typeof data?.link === "string" ? data.link : null,
+        );
+        if (path) navigate(path);
       };
 
       if (shouldInitializeOneSignalWeb()) {

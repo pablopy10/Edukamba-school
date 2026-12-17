@@ -73,6 +73,64 @@ interface NotificationRow {
   delivery_email?: string | null;
 }
 
+/** Normaliza link da BD para path SPA relativo (`/presencas`) e rewrite legado `/pagamentos`. */
+function resolveNotificationSpaPath(link: string | null | undefined): string | null {
+  if (!link) return null;
+  const raw = link.trim();
+  if (!raw) return null;
+
+  const rewriteLegacy = (path: string): string => {
+    const [pathname, query = ""] = path.split("?");
+    const q = query ? `?${query}` : "";
+    if (pathname === "/pagamentos" || pathname === "/pagamentos/") return `/propinas${q}`;
+    if (pathname === "/eventos" && /(?:^|&)tab=pagamentos(?:&|$)/.test(query)) {
+      const nextQ = query
+        .split("&")
+        .map((p) => (p === "tab=pagamentos" ? "tab=cobrancas" : p))
+        .filter(Boolean)
+        .join("&");
+      return `/eventos${nextQ ? `?${nextQ}` : ""}`;
+    }
+    return path.startsWith("/") ? path : `/${path}`;
+  };
+
+  const canonicalize = (path: string): string => {
+    const trimmed = path.trim();
+    const withSlash = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+    if (withSlash.startsWith("/app-open")) {
+      try {
+        const u = new URL(withSlash, "https://www.edukamba.com");
+        const nested = u.searchParams.get("path");
+        if (nested) return canonicalize(nested);
+      } catch {
+        /* fall through */
+      }
+    }
+    return rewriteLegacy(withSlash);
+  };
+
+  if (raw.startsWith("/") && !/^\/\/[^/]/.test(raw)) {
+    return canonicalize(raw);
+  }
+
+  try {
+    const u = new URL(raw);
+    let path: string | null = null;
+    if (u.protocol === "edukamba:") {
+      path = "/" + (u.host + u.pathname).replace(/^\/+/, "");
+      if (u.search) path += u.search;
+    } else if (u.hostname.includes("edukamba")) {
+      path = (u.pathname || "/dashboard") + (u.search || "");
+    } else {
+      return null;
+    }
+    return canonicalize(path);
+  } catch {
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(raw)) return canonicalize(raw);
+    return null;
+  }
+}
+
 function extractRecord(body: unknown): NotificationRow | null {
   if (!body || typeof body !== "object") return null;
   const o = body as WebhookPayload & NotificationRow;
@@ -232,7 +290,7 @@ Deno.serve(async (req) => {
 
   const description = (record.description ?? "").trim();
   const bodyText = description.length > 0 ? description : title;
-  const link = record.link?.trim() || null;
+  const spaPath = resolveNotificationSpaPath(record.link);
 
   // Logo URL: built from APP_URL secret (e.g. https://edukamba.app)
   const appUrl = Deno.env.get("APP_URL")?.replace(/\/$/, "") ?? null;
@@ -250,7 +308,8 @@ Deno.serve(async (req) => {
     data: {
       ...(id ? { notification_id: id } : {}),
       ...(record.category ? { category: record.category } : {}),
-      ...(link ? { link } : {}),
+      // Path relativo canónico para o clique in-app (web/PWA/nativo).
+      ...(spaPath ? { link: spaPath } : {}),
     },
     // Android nativo
     small_icon: "ic_stat_onesignal_default",
@@ -260,10 +319,12 @@ Deno.serve(async (req) => {
     ...(logoUrl ? { chrome_web_icon: logoUrl } : {}),
   };
 
-  if (link && /^https?:\/\//i.test(link)) {
-    payload.url = link;
-    payload.web_url = link;
-    payload.app_url = link;
+  // Cold start: URL absoluta abre browser/PWA; app_url abre Capacitor via custom scheme.
+  if (spaPath && appUrl) {
+    const absolute = `${appUrl}${spaPath}`;
+    payload.url = absolute;
+    payload.web_url = absolute;
+    payload.app_url = `edukamba://${spaPath.replace(/^\//, "")}`;
   }
 
   const osRes = await fetch("https://api.onesignal.com/notifications", {
@@ -338,7 +399,7 @@ Deno.serve(async (req) => {
         recipient_id: recipientId,
         title,
         description: record.description ?? null,
-        link,
+        link: record.link ?? null,
         category: record.category,
         school_id: record.school_id ?? null,
       },

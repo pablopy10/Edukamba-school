@@ -207,20 +207,20 @@ const Chat = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [toParam, contacts.length]);
 
-  // realtime
+  // realtime — requires public.messages in supabase_realtime publication
   useEffect(() => {
     if (!user || myRole === "STUDENT") return;
     const channel = supabase
-      .channel("messages-realtime")
+      .channel(`messages-realtime-${user.id}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, () => {
-        supabase
+        void supabase
           .from("messages")
           .select("id, sender_id, receiver_id, content, is_read, created_at, school_id, message_type, file_url, file_name, file_type, file_size")
           .order("created_at", { ascending: true })
           .then(({ data }) => setAllMessages((data ?? []) as DBMessage[]));
       })
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    return () => { void supabase.removeChannel(channel); };
   }, [user?.id, myRole]);
 
   // build conversations sorted by last message desc
@@ -287,18 +287,18 @@ const Chat = () => {
     mobileScrollRef.current?.scrollTo({ top: mobileScrollRef.current.scrollHeight, behavior: "smooth" });
   }, [activeId, thread.length]);
 
-  // mark as read on open
+  // mark as read when opening a thread or when new messages arrive while it is open
   useEffect(() => {
     if (!user || !activeId) return;
     const unreadIds = allMessages
       .filter((m) => m.sender_id === activeId && m.receiver_id === user.id && !m.is_read)
       .map((m) => m.id);
     if (unreadIds.length === 0) return;
-    supabase.from("messages").update({ is_read: true }).in("id", unreadIds).then(() => {
+    void supabase.from("messages").update({ is_read: true }).in("id", unreadIds).then(() => {
       setAllMessages((prev) => prev.map((m) => (unreadIds.includes(m.id) ? { ...m, is_read: true } : m)));
       window.dispatchEvent(new Event("unread_messages_updated"));
     });
-  }, [activeId, user?.id]);
+  }, [activeId, user?.id, allMessages]);
 
   const insertMessage = async (payload: Partial<DBMessage>) => {
     if (!user || !activeId || !schoolId) return;
