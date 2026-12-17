@@ -392,6 +392,7 @@
     "push_enabled_title": "Notifications enabled",
     "push_enabled_desc": "You will receive alerts on this device.",
     "push_denied_title": "Notifications not enabled",
-    "push_denied_desc": "Permission was denied or this device does not support push. You can try again in Profile › Preferences."
+    "push_denied_desc": "Push could not be enabled. Try again in Profile › Preferences or reinstall the PWA.",
+    "push_denied_blocked_desc": "The browser blocked notifications for this site. In site settings, allow Notifications and try again."
   }
 }

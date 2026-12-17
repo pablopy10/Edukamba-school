@@ -392,6 +392,7 @@
     "push_enabled_title": "Notifications activées",
     "push_enabled_desc": "Vous recevrez des alertes sur cet appareil.",
     "push_denied_title": "Notifications non activées",
-    "push_denied_desc": "L’autorisation a été refusée ou l’appareil ne prend pas en charge le push. Réessayez dans Profil › Préférences."
+    "push_denied_desc": "Impossible d’activer le push. Réessayez dans Profil › Préférences ou réinstallez la PWA.",
+    "push_denied_blocked_desc": "Le navigateur a bloqué les notifications pour ce site. Autorisez les notifications dans les paramètres du site, puis réessayez."
   }
 }

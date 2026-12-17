@@ -21,6 +21,23 @@
       ]
     },
     {
+      "source": "/push/onesignal/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate"
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/javascript; charset=utf-8"
+        },
+        {
+          "key": "Service-Worker-Allowed",
+          "value": "/push/onesignal/"
+        }
+      ]
+    },
+    {
       "source": "/manifest.webmanifest",
       "headers": [
         {
@@ -36,7 +53,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!sw\\.js$|manifest\\.webmanifest$|pwa/|assets/|favicon\\.|og-image).*)",
+      "source": "/((?!sw\\.js$|manifest\\.webmanifest$|pwa/|push/|assets/|favicon\\.|og-image).*)",
       "destination": "/index.html"
     }
   ]

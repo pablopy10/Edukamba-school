@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import {
   applyWebPushPreference,
+  initOneSignalWeb,
   onesignalWebAppIdConfigured,
   shouldInitializeOneSignalWeb,
 } from "@/lib/oneSignalWeb";
@@ -79,6 +80,9 @@ export function EnablePushPrompt() {
       return;
     }
 
+    // Pré-aquecer o SDK para o clique em Activar não esperar pela rede (gesto do browser).
+    void initOneSignalWeb().catch(() => undefined);
+
     const perm = notificationPermission();
     // Já dado no dispositivo → nunca pedir outra vez
     if (perm === "granted" || wasGrantedPermanently()) {
@@ -113,6 +117,7 @@ export function EnablePushPrompt() {
   const enable = useCallback(async () => {
     setBusy(true);
     try {
+      // applyWebPushPreference pede Notification.requestPermission() primeiro (gesto).
       const ok = await applyWebPushPreference(true);
       const perm = notificationPermission();
       if (ok || perm === "granted") {
@@ -122,7 +127,8 @@ export function EnablePushPrompt() {
       } else {
         toast({
           title: t("pwa.push_denied_title"),
-          description: t("pwa.push_denied_desc"),
+          description:
+            perm === "denied" ? t("pwa.push_denied_blocked_desc") : t("pwa.push_denied_desc"),
           variant: "destructive",
         });
         // Se o browser negou, não voltar a insistir já
