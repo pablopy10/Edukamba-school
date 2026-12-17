@@ -30,6 +30,12 @@ function safariWebId(): string | undefined {
 }
 
 let initPromise: Promise<void> | null = null;
+let lastInitError: string | null = null;
+
+/** Mensagem do último `OneSignal.init` falhado (ex.: app sem plataforma Web configurada). */
+export function getOneSignalWebInitError(): string | null {
+  return lastInitError;
+}
 
 export function initOneSignalWeb(): Promise<void> {
   if (!shouldInitializeOneSignalWeb()) return Promise.resolve();
@@ -47,9 +53,11 @@ export function initOneSignalWeb(): Promise<void> {
       serviceWorkerParam: { scope: SW_SCOPE },
       ...(safariWebId() ? { safari_web_id: safariWebId() } : {}),
     });
+    lastInitError = null;
   })().catch((err) => {
     initPromise = null;
-    console.warn("[OneSignal web] init failed", err);
+    lastInitError = err instanceof Error ? err.message : String(err);
+    console.error("[OneSignal web] init failed", err);
     throw err;
   });
 

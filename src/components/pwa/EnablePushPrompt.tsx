@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import {
   applyWebPushPreference,
+  getOneSignalWebInitError,
   initOneSignalWeb,
   onesignalWebAppIdConfigured,
   shouldInitializeOneSignalWeb,
@@ -133,10 +134,15 @@ export function EnablePushPrompt() {
         toast({ title: t("pwa.push_enabled_title"), description: t("pwa.push_enabled_desc") });
         setVisible(false);
       } else {
+        const initError = getOneSignalWebInitError();
         toast({
           title: t("pwa.push_denied_title"),
           description:
-            perm === "denied" ? t("pwa.push_denied_blocked_desc") : t("pwa.push_denied_desc"),
+            perm === "denied"
+              ? t("pwa.push_denied_blocked_desc")
+              : initError
+                ? t("pwa.push_service_unavailable_desc")
+                : t("pwa.push_denied_desc"),
           variant: "destructive",
         });
         // Se o browser negou, não voltar a insistir já
