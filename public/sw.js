@@ -1,7 +1,7 @@
-/* Edukamba PWA service worker — offline shell only.
- * Push fica no OneSignal (/push/onesignal/). Não registar listeners push aqui.
- */
-const CACHE_VERSION = "edukamba-pwa-v1";
+/* Edukamba PWA service worker — offline shell + OneSignal web push (mesmo scope `/`). */
+importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js");
+
+const CACHE_VERSION = "edukamba-pwa-v2";
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const ASSET_CACHE = `${CACHE_VERSION}-assets`;
 const API_CACHE = `${CACHE_VERSION}-api`;

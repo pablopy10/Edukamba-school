@@ -264,12 +264,32 @@ Deno.serve(async (req) => {
   });
 
   const osText = await osRes.text();
+  let osJson: Record<string, unknown> = {};
+  try {
+    osJson = osText ? JSON.parse(osText) as Record<string, unknown> : {};
+  } catch {
+    osJson = { raw: osText };
+  }
+
   if (!osRes.ok) {
     console.error("notifications-push: OneSignal rejeitou", osRes.status, osText);
     // Retorna 200 para o webhook não retentar; o erro fica nos logs
     return new Response(
-      JSON.stringify({ ok: false, warning: "OneSignal recusou", status: osRes.status, detail: osText }),
+      JSON.stringify({ ok: false, warning: "OneSignal recusou", status: osRes.status, detail: osJson }),
       { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  }
+
+  const recipients = typeof osJson.recipients === "number" ? osJson.recipients : null;
+  const osErrors = Array.isArray(osJson.errors) ? osJson.errors.map(String) : [];
+  const noSubscribedDevices =
+    recipients === 0 ||
+    osErrors.some((e) => /not subscribed|no subscribed/i.test(e));
+  if (noSubscribedDevices) {
+    console.warn(
+      "notifications-push: sem dispositivos subscritos para external_id",
+      recipientId,
+      osText,
     );
   }
 
@@ -312,10 +332,19 @@ Deno.serve(async (req) => {
     }
   }
 
-  return new Response(JSON.stringify({ ok: true }), {
-    status: 200,
-    headers: { "Content-Type": "application/json" },
-  });
+  return new Response(
+    JSON.stringify({
+      ok: !noSubscribedDevices,
+      onesignal_id: osJson.id ?? null,
+      recipients,
+      warning: noSubscribedDevices ? "no_subscribed_devices" : undefined,
+      onesignal: osJson,
+    }),
+    {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    },
+  );
   } catch (err) {
     console.error("notifications-push: erro inesperado", err);
     return new Response(

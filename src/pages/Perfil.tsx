@@ -325,7 +325,7 @@ const Perfil = () => {
 
     const pushOk = Capacitor.isNativePlatform()
       ? await applyNativePushPreference(prefs.pushNotif)
-      : await applyWebPushPreference(prefs.pushNotif);
+      : await applyWebPushPreference(prefs.pushNotif, user.id);
     setSaving(false);
     if (!pushOk && prefs.pushNotif) {
       showToast(

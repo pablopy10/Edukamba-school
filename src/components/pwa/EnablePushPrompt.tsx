@@ -84,11 +84,19 @@ export function EnablePushPrompt() {
     void initOneSignalWeb().catch(() => undefined);
 
     const perm = notificationPermission();
-    // Já dado no dispositivo → nunca pedir outra vez
-    if (perm === "granted" || wasGrantedPermanently()) {
+    // Browser já autorizou → a sessão (OneSignalWebBridge) completa optIn+login.
+    if (perm === "granted") {
       markGrantedPermanently();
       setVisible(false);
       return;
+    }
+    // Flag local obsoleto (ex.: aceite na UI sem Subscription OneSignal)
+    if (wasGrantedPermanently() && (perm === "default" || perm === "denied")) {
+      try {
+        localStorage.removeItem(GRANTED_KEY);
+      } catch {
+        /* ignore */
+      }
     }
     if (perm === "unsupported" || perm === "denied") {
       setVisible(false);
@@ -117,8 +125,8 @@ export function EnablePushPrompt() {
   const enable = useCallback(async () => {
     setBusy(true);
     try {
-      // applyWebPushPreference pede Notification.requestPermission() primeiro (gesto).
-      const ok = await applyWebPushPreference(true);
+      // Pedido de permissão no gesto + optIn + login(external_id) para o OneSignal.
+      const ok = await applyWebPushPreference(true, user?.id);
       const perm = notificationPermission();
       if (ok || perm === "granted") {
         markGrantedPermanently();
@@ -138,7 +146,7 @@ export function EnablePushPrompt() {
     } finally {
       setBusy(false);
     }
-  }, [t]);
+  }, [t, user?.id]);
 
   if (!visible) return null;
 
