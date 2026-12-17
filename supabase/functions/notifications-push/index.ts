@@ -282,8 +282,13 @@ Deno.serve(async (req) => {
 
   const recipients = typeof osJson.recipients === "number" ? osJson.recipients : null;
   const osErrors = Array.isArray(osJson.errors) ? osJson.errors.map(String) : [];
+  // `invalid_aliases`: o external_id não existe no OneSignal (utilizador nunca subscreveu).
+  const hasInvalidAliases =
+    !!osJson.errors && typeof osJson.errors === "object" && !Array.isArray(osJson.errors) &&
+    "invalid_aliases" in (osJson.errors as Record<string, unknown>);
   const noSubscribedDevices =
     recipients === 0 ||
+    hasInvalidAliases ||
     osErrors.some((e) => /not subscribed|no subscribed/i.test(e));
   if (noSubscribedDevices) {
     console.warn(
