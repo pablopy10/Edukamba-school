@@ -91,6 +91,7 @@ import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
 import { OfflineBanner } from "@/components/pwa/OfflineBanner";
 import { InstallPwaBanner } from "@/components/pwa/InstallPwaBanner";
 import { PwaManifestBridge } from "@/components/pwa/PwaManifestBridge";
+import { EnablePushPrompt } from "@/components/pwa/EnablePushPrompt";
 import Offline from "./pages/Offline.tsx";
 
 function RouteSpinner() {
@@ -209,6 +210,7 @@ const App = () => (
                   <PwaManifestBridge />
                   <OfflineBanner />
                   <InstallPwaBanner />
+                  <EnablePushPrompt />
                   <OneSignalWebBridge />
                   <LanguageSyncBridge />
                   <OpenInAppBanner />

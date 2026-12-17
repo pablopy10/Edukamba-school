@@ -384,6 +384,14 @@
     "install_ios_step1": "Touchez l’icône Partager",
     "install_ios_step2": "Choisissez « Sur l’écran d’accueil »",
     "install_ios_push_hint": "Sur iPhone, les notifications ne fonctionnent qu’après l’installation sur l’écran d’accueil.",
-    "dismiss": "Fermer"
+    "dismiss": "Fermer",
+    "push_prompt_title": "Activer les notifications",
+    "push_prompt_desc": "Recevez rappels de frais, messages et alertes de l’école. Vous devez toucher Activer.",
+    "push_prompt_cta": "Activer les notifications",
+    "push_prompt_later": "Pas maintenant",
+    "push_enabled_title": "Notifications activées",
+    "push_enabled_desc": "Vous recevrez des alertes sur cet appareil.",
+    "push_denied_title": "Notifications non activées",
+    "push_denied_desc": "L’autorisation a été refusée ou l’appareil ne prend pas en charge le push. Réessayez dans Profil › Préférences."
   }
 }

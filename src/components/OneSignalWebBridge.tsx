@@ -59,11 +59,9 @@ export function OneSignalWebBridge() {
       }
 
       if (shouldInitializeOneSignalWeb()) {
+        // Liga External ID; o pedido de permissão de push é feito só com clique
+        // explícito (EnablePushPrompt / Perfil) — browsers e iOS bloqueiam prompts silenciosos.
         await setOneSignalExternalUser(userId ?? null);
-        if (userId) {
-          const { applyWebPushPreference } = await import("@/lib/oneSignalWeb");
-          await applyWebPushPreference(true);
-        }
       }
 
       // OneSignal Cordova plugin: inicializar e associar utilizador.

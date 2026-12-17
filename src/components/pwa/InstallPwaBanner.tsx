@@ -14,6 +14,11 @@ type BeforeInstallPromptEvent = Event & {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
 
+function isMobileBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+}
+
 function isIosSafari(): boolean {
   if (typeof navigator === "undefined") return false;
   const ua = navigator.userAgent;
@@ -51,6 +56,8 @@ export function InstallPwaBanner() {
 
   useEffect(() => {
     if (Capacitor.isNativePlatform()) return;
+    // Só mobile — nunca no desktop (Chrome desktop também dispara beforeinstallprompt)
+    if (!isMobileBrowser()) return;
     if (isMobileAppExperience() || isStandalonePwa()) return;
     if (wasDismissedRecently()) return;
 
@@ -62,6 +69,7 @@ export function InstallPwaBanner() {
 
     const onBip = (e: Event) => {
       e.preventDefault();
+      if (!isMobileBrowser()) return;
       setDeferred(e as BeforeInstallPromptEvent);
       setVisible(true);
     };

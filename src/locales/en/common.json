@@ -384,6 +384,14 @@
     "install_ios_step1": "Tap the Share icon",
     "install_ios_step2": "Choose “Add to Home Screen”",
     "install_ios_push_hint": "On iPhone, notifications only work after installing the app on the Home Screen.",
-    "dismiss": "Close"
+    "dismiss": "Close",
+    "push_prompt_title": "Enable notifications",
+    "push_prompt_desc": "Get fee reminders, messages and school alerts. You need to tap Enable.",
+    "push_prompt_cta": "Enable notifications",
+    "push_prompt_later": "Not now",
+    "push_enabled_title": "Notifications enabled",
+    "push_enabled_desc": "You will receive alerts on this device.",
+    "push_denied_title": "Notifications not enabled",
+    "push_denied_desc": "Permission was denied or this device does not support push. You can try again in Profile › Preferences."
   }
 }

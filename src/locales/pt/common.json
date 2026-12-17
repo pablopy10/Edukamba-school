@@ -384,6 +384,14 @@
     "install_ios_step1": "Toque no ícone de Partilhar",
     "install_ios_step2": "Escolha «Adicionar ao ecrã principal»",
     "install_ios_push_hint": "No iPhone, as notificações só funcionam depois de instalar a app no ecrã principal.",
-    "dismiss": "Fechar"
+    "dismiss": "Fechar",
+    "push_prompt_title": "Activar notificações",
+    "push_prompt_desc": "Receba lembretes de propinas, mensagens e avisos da escola. É necessário tocar em Activar.",
+    "push_prompt_cta": "Activar notificações",
+    "push_prompt_later": "Agora não",
+    "push_enabled_title": "Notificações activadas",
+    "push_enabled_desc": "Vai receber alertas neste dispositivo.",
+    "push_denied_title": "Notificações não activadas",
+    "push_denied_desc": "A permissão foi recusada ou o dispositivo não suporta push. Pode tentar em Perfil › Preferências."
   }
 }
