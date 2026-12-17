@@ -1,7 +1,7 @@
 import { NavLink, useLocation } from "react-router-dom";
 import { useUserRole } from "@/hooks/useUserRole";
 import { isNativeManagerPathAllowed, isNativeMobileApp, isNativeOpsManager } from "@/lib/nativeApp";
-import { FileText, TrendingUp, Wallet, Landmark } from "lucide-react";
+import { FileText, TrendingUp, Wallet, Landmark, CircleDollarSign } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useModules } from "@/context/ModulesContext";
 import { useSchoolPermissionMatrix } from "@/hooks/useSchoolPermissionMatrix";
@@ -38,6 +38,13 @@ const LINKS: {
     hint: "Pagamentos parcelados",
     icon: Landmark,
     moduleKeys: ["documentos_fiscais", "financas", "cobrancas"],
+  },
+  {
+    to: "/financeiro/credito",
+    label: "Crédito",
+    hint: "Saldos e histórico de crédito dos alunos",
+    icon: CircleDollarSign,
+    moduleKeys: ["documentos_fiscais", "cobrancas", "propinas"],
   },
   {
     to: "/financas",

@@ -59,5 +59,9 @@
   "delete_charge_confirm": "Remove",
   "delete_charge_done": "Charge removed",
   "delete_charge_error": "Could not remove the charge",
-  "delete_charge_blocked_paid": "Paid charges cannot be removed"
+  "delete_charge_blocked_paid": "Paid charges cannot be removed",
+  "remove_late_fee": "Remove late fee",
+  "remove_late_fee_done": "Late fee removed",
+  "remove_late_fee_error": "Could not remove the late fee",
+  "remove_late_fee_blocked_paid": "Cannot remove the late fee from a paid charge"
 }

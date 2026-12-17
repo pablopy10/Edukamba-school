@@ -59,5 +59,9 @@
   "delete_charge_confirm": "Supprimer",
   "delete_charge_done": "Facturation supprimée",
   "delete_charge_error": "Impossible de supprimer la facturation",
-  "delete_charge_blocked_paid": "Les facturations payées ne peuvent pas être supprimées"
+  "delete_charge_blocked_paid": "Les facturations payées ne peuvent pas être supprimées",
+  "remove_late_fee": "Retirer la pénalité",
+  "remove_late_fee_done": "Pénalité retirée",
+  "remove_late_fee_error": "Impossible de retirer la pénalité",
+  "remove_late_fee_blocked_paid": "Impossible de retirer la pénalité d’une facturation déjà payée"
 }

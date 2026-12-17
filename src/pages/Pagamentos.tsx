@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -22,7 +22,6 @@ import {
   GraduationCap, FileDown, Utensils, CalendarDays, MoreVertical, Ban, Receipt, ExternalLink, Wallet,
 } from "lucide-react";
 import { isNativeMobileApp, showPageKpiCards } from "@/lib/nativeApp";
-import { NativeListRow } from "@/components/native/NativeListRow";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -62,10 +61,18 @@ import { invokeEstornoRE } from "@/lib/fiscal/invokeEstornoRE";
 import { suggestDocTypeForPayment } from "@/lib/fiscal/fiscalGuards";
 import { invokeCreditNote } from "@/lib/fiscal/invokeCreditNote";
 import { downloadCreditNotePdfById } from "@/lib/fiscal/downloadCreditNotePdf";
-import { CreditNoteBadge, CreditNoteAmountDisplay } from "@/components/fiscal/CreditNoteBadge";
+import { CreditNoteBadge } from "@/components/fiscal/CreditNoteBadge";
 import { CreditNoteModal } from "@/components/fiscal/CreditNoteModal";
 import { processStudentPayment, type ExcessMode } from "@/lib/fiscal/processStudentPayment";
 import { getStudentCreditBalance } from "@/lib/fiscal/studentCreditService";
+import { applyStudentCreditToCharge } from "@/lib/fiscal/applyStudentCreditToCharge";
+import { ApplyStudentCreditDialog } from "@/components/finance/ApplyStudentCreditDialog";
+import {
+  ChargesList,
+  type ChargeListMenuItem,
+  type ChargeListRow,
+  type ChargeListStatus,
+} from "@/components/finance/ChargesList";
 import {
   FISCAL_CANCELLATION_REASON_CODES,
   type FiscalCancellationReasonCode,
@@ -262,6 +269,7 @@ type ActivityFeeRow = {
   activity_id: string;
   enrollment_id: string;
   academic_year_id: string | null;
+  late_fee_amount?: number | null;
   student?: {
     id: string;
     full_name: string;
@@ -282,6 +290,7 @@ type TransportFeeRow = {
   route_id: string;
   enrollment_id: string;
   academic_year_id: string | null;
+  late_fee_amount?: number | null;
   student?: {
     id: string;
     full_name: string;
@@ -302,6 +311,7 @@ type MealFeeRow = {
   meal_program_id: string;
   enrollment_id: string;
   academic_year_id: string | null;
+  late_fee_amount?: number | null;
   student?: {
     id: string;
     full_name: string;
@@ -321,6 +331,7 @@ type EventFeeRow = {
   student_id: string;
   event_id: string;
   academic_year_id: string | null;
+  late_fee_amount?: number | null;
   student?: {
     id: string;
     full_name: string;
@@ -532,12 +543,6 @@ export function PagamentosFinanceHub({
   const [bulkSelectedTuitionFeeIds, setBulkSelectedTuitionFeeIds] = useState<Set<string>>(() => new Set());
   const [guardianPaymentMode, setGuardianPaymentMode] = useState<GuardianPaymentMode>("proof_attachment");
   const [rejectDialog, setRejectDialog] = useState<PaymentListRow | null>(null);
-  const [nativeCharge, setNativeCharge] = useState<{
-    title: string;
-    onValidate?: () => void;
-    onReject?: () => void;
-    onView?: () => void;
-  } | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const usarAnexoEncarregado = encarregadosUsamAnexo(guardianPaymentMode);
 
@@ -621,7 +626,8 @@ export function PagamentosFinanceHub({
   const [cancelInvoiceDialog, setCancelInvoiceDialog] = useState<{
     invoiceId: string;
     documentNumber: string;
-    paymentId: string;
+    paymentId?: string;
+    feeId?: string;
   } | null>(null);
 
   const [cancelReasonCode, setCancelReasonCode] = useState<FiscalCancellationReasonCode>("data_error_nif");
@@ -659,6 +665,16 @@ export function PagamentosFinanceHub({
   const [recordCreditBalance, setRecordCreditBalance] = useState(0);
   const [recordApplyCredit, setRecordApplyCredit] = useState(true);
   const [recordCreditAmount, setRecordCreditAmount] = useState("");
+  /** Só emite FR no registo presencial se o utilizador autorizar */
+  const [recordEmitInvoice, setRecordEmitInvoice] = useState(false);
+
+  const creditPromptResolveRef = useRef<((amount: number) => void) | null>(null);
+  const [creditPrompt, setCreditPrompt] = useState<{
+    available: number;
+    chargeAmount: number;
+    lateFeeAmount?: number;
+    studentName?: string | null;
+  } | null>(null);
 
   /** Encarregado: pagar todas as propinas pendentes de todos os filhos numa só operação. */
   const [familyPayAllOpen, setFamilyPayAllOpen] = useState(false);
@@ -681,6 +697,12 @@ export function PagamentosFinanceHub({
   >(null);
   const [newStatus, setNewStatus] = useState<"paid" | "unpaid" | "rejected">("paid");
   const [statusChanging, setStatusChanging] = useState(false);
+  /** Só emite fatura ao marcar como pago se o utilizador autorizar */
+  const [statusEmitInvoice, setStatusEmitInvoice] = useState(false);
+  const [statusCreditBalance, setStatusCreditBalance] = useState(0);
+  const [statusApplyCredit, setStatusApplyCredit] = useState(true);
+  const [statusCreditAmount, setStatusCreditAmount] = useState("");
+  const [statusCreditLoading, setStatusCreditLoading] = useState(false);
 
   type ChargeKind = "fee" | "activity" | "transport" | "meal" | "event" | "enrollment";
   type EditableChargeFee =
@@ -714,29 +736,87 @@ export function PagamentosFinanceHub({
     | null
   >(null);
 
+  const prepareStatusChangeCredit = async (
+    studentId: string | null | undefined,
+    dueAmount: number,
+  ) => {
+    setStatusEmitInvoice(false);
+    setStatusApplyCredit(true);
+    setStatusCreditBalance(0);
+    setStatusCreditAmount("");
+    if (!studentId || isParent) return;
+    setStatusCreditLoading(true);
+    try {
+      const bal = await getStudentCreditBalance(studentId);
+      setStatusCreditBalance(bal);
+      const apply = Math.min(bal, Math.max(0, dueAmount));
+      setStatusCreditAmount(apply > 0.01 ? String(apply) : "");
+    } finally {
+      setStatusCreditLoading(false);
+    }
+  };
+
   const openStatusChangeForFee = (fee: FeeListRow, payment: PaymentListRow | null) => {
     setStatusChangeDialog({ kind: "fee", fee, payment });
     setNewStatus(fee.is_paid ? "paid" : "unpaid");
+    void prepareStatusChangeCredit(fee.student_id ?? fee.student?.id, feeTotalDue(fee));
   };
   const openStatusChangeForActivity = (fee: ActivityFeeRow, payment: PaymentListRow | null) => {
     setStatusChangeDialog({ kind: "activity", fee, payment });
     setNewStatus(fee.is_paid ? "paid" : "unpaid");
+    void prepareStatusChangeCredit(fee.student_id ?? fee.student?.id, feeTotalDue(fee));
   };
   const openStatusChangeForTransport = (fee: TransportFeeRow, payment: PaymentListRow | null) => {
     setStatusChangeDialog({ kind: "transport", fee, payment });
     setNewStatus(fee.is_paid ? "paid" : "unpaid");
+    void prepareStatusChangeCredit(fee.student_id ?? fee.student?.id, feeTotalDue(fee));
   };
   const openStatusChangeForMeal = (fee: MealFeeRow, payment: PaymentListRow | null) => {
     setStatusChangeDialog({ kind: "meal", fee, payment });
     setNewStatus(fee.is_paid ? "paid" : "unpaid");
+    void prepareStatusChangeCredit(fee.student_id ?? fee.student?.id, feeTotalDue(fee));
   };
   const openStatusChangeForEvent = (fee: EventFeeRow, payment: PaymentListRow | null) => {
     setStatusChangeDialog({ kind: "event", fee, payment });
     setNewStatus(fee.is_paid ? "paid" : "unpaid");
+    void prepareStatusChangeCredit(fee.student_id ?? fee.student?.id, feeTotalDue(fee));
   };
   const openStatusChangeForEnrollment = (fee: EnrollmentFeeRow, payment: PaymentListRow | null) => {
     setStatusChangeDialog({ kind: "enrollment", fee, payment });
     setNewStatus(fee.is_paid ? "paid" : "unpaid");
+    void prepareStatusChangeCredit(fee.student_id ?? fee.student?.id, Number(fee.amount_due) || 0);
+  };
+
+  const removeLateFeeFromCharge = async (
+    kind: Exclude<ChargeKind, "enrollment">,
+    fee: EditableChargeFee,
+  ) => {
+    if (fee.is_paid) {
+      toast({ title: embeddedT("remove_late_fee_blocked_paid"), variant: "destructive" });
+      return;
+    }
+    const late = Number((fee as { late_fee_amount?: number | null }).late_fee_amount) || 0;
+    if (!(late > 0.01)) return;
+    const table =
+      kind === "fee"
+        ? "student_fees"
+        : kind === "activity"
+          ? "activity_fees"
+          : kind === "transport"
+            ? "transport_fees"
+            : kind === "meal"
+              ? "meal_fees"
+              : "event_fees";
+    const { error } = await supabase
+      .from(table)
+      .update({ late_fee_amount: 0, late_fee_applied_at: null } as never)
+      .eq("id", fee.id);
+    if (error) {
+      toast({ title: embeddedT("remove_late_fee_error"), description: error.message, variant: "destructive" });
+      return;
+    }
+    toast({ title: embeddedT("remove_late_fee_done") });
+    await fetchAll();
   };
 
   const openEditCharge = (kind: ChargeKind, fee: EditableChargeFee) => {
@@ -843,89 +923,152 @@ export function PagamentosFinanceHub({
     if (!statusChangeDialog || !schoolId) return;
     const kind = statusChangeDialog.kind;
     const fee = statusChangeDialog.fee;
+    const targetStatus = newStatus;
+    const emitInvoice = statusEmitInvoice;
+    const applyCreditFlag = statusApplyCredit;
+    const creditAmountWanted = Number(String(statusCreditAmount).replace(",", ".")) || 0;
+    const creditBalSnapshot = statusCreditBalance;
 
-    setStatusChanging(true);
-    try {
-      let table = "";
-      let feeId = "";
+    let table = "";
+    let feeId = "";
+    if (kind === "fee") {
+      table = "student_fees";
+      feeId = (fee as FeeListRow).id;
+    } else if (kind === "activity") {
+      table = "activity_fees";
+      feeId = (fee as ActivityFeeRow).id;
+    } else if (kind === "transport") {
+      table = "transport_fees";
+      feeId = (fee as TransportFeeRow).id;
+    } else if (kind === "meal") {
+      table = "meal_fees";
+      feeId = (fee as MealFeeRow).id;
+    } else if (kind === "event") {
+      table = "event_fees";
+      feeId = (fee as EventFeeRow).id;
+    } else if (kind === "enrollment") {
+      table = "enrollment_fees";
+      feeId = (fee as EnrollmentFeeRow).id;
+    }
 
-      if (kind === "fee") {
-        table = "student_fees";
-        feeId = (fee as FeeListRow).id;
-      } else if (kind === "activity") {
-        table = "activity_fees";
-        feeId = (fee as ActivityFeeRow).id;
-      } else if (kind === "transport") {
-        table = "transport_fees";
-        feeId = (fee as TransportFeeRow).id;
-      } else if (kind === "meal") {
-        table = "meal_fees";
-        feeId = (fee as MealFeeRow).id;
-      } else if (kind === "event") {
-        table = "event_fees";
-        feeId = (fee as EventFeeRow).id;
-      } else if (kind === "enrollment") {
-        table = "enrollment_fees";
-        feeId = (fee as EnrollmentFeeRow).id;
-      }
+    const isPaid = targetStatus === "paid";
+    const due =
+      kind === "enrollment"
+        ? Number(fee.amount_due) || 0
+        : feeTotalDue(
+            fee as {
+              amount_due: number;
+              late_fee_amount?: number | null;
+              interest_amount?: number | null;
+            },
+          );
+    const studentId =
+      (fee as { student_id?: string }).student_id ?? fee.student?.id ?? null;
 
-      const isPaid = newStatus === "paid";
+    setStatusChangeDialog(null);
 
-      if (isPaid) {
-        const { data: userRes } = await supabase.auth.getUser();
-        const userId = userRes.user?.id ?? null;
-        let payId: string | null = null;
-
-        // Verificar se já existe registo em payments
-        let existingPay: PaymentListRow | undefined = undefined;
-        if (kind === "fee") existingPay = latestPaymentByFee.get(feeId);
-        else if (kind === "activity") existingPay = activityPayments.find((p) => p.activity_fee_id === feeId);
-        else if (kind === "transport") existingPay = transportPayments.find((p) => p.transport_fee_id === feeId);
-        else if (kind === "meal") existingPay = mealPayments.find((p) => p.meal_fee_id === feeId);
-        else if (kind === "event") existingPay = eventPayments.find((p) => p.event_fee_id === feeId);
-        else if (kind === "enrollment") existingPay = enrollmentPayments.find((p) => p.enrollment_fee_id === feeId);
-
-        if (existingPay?.id) {
-          payId = existingPay.id;
-          if (existingPay.status !== "validado") {
-            await supabase
-              .from("payments")
-              .update({
-                status: "validado",
-                validated_by: userId,
-                validated_at: new Date().toISOString(),
-              })
-              .eq("id", existingPay.id);
-          }
-          const { error: feeErr } = await supabase.from(table).update({ is_paid: true }).eq("id", feeId);
-          if (feeErr) {
-            toast({ title: "Erro ao atualizar cobrança", description: feeErr.message, variant: "destructive" });
-            return;
-          }
-        } else {
-          const insRes = await insertStaffValidatedCharge(kind, fee, userId);
-          if (insRes.error) {
-            toast({ title: "Erro ao registar pagamento", description: insRes.error, variant: "destructive" });
-            return;
-          }
-          payId = insRes.paymentId ?? null;
-        }
-
-        // Emitir fatura fiscal AGT
-        if (payId) {
-          await emitFtAfterValidation([payId]);
-        }
-        toast({ title: "Sucesso", description: "Pagamento registado e fatura emitida com sucesso." });
-      } else {
+    if (!isPaid) {
+      setStatusChanging(true);
+      try {
         const { error } = await supabase.from(table).update({ is_paid: false }).eq("id", feeId);
-      if (error) {
-        toast({ title: "Erro", description: error.message, variant: "destructive" });
+        if (error) {
+          toast({ title: "Erro", description: error.message, variant: "destructive" });
           return;
         }
         toast({ title: "Sucesso", description: "Estado do pagamento alterado com sucesso." });
+        await fetchAll();
+      } finally {
+        setStatusChanging(false);
+      }
+      return;
+    }
+
+    let existingPay: PaymentListRow | undefined = undefined;
+    if (kind === "fee") existingPay = latestPaymentByFee.get(feeId);
+    else if (kind === "activity") existingPay = activityPayments.find((p) => p.activity_fee_id === feeId);
+    else if (kind === "transport") existingPay = transportPayments.find((p) => p.transport_fee_id === feeId);
+    else if (kind === "meal") existingPay = mealPayments.find((p) => p.meal_fee_id === feeId);
+    else if (kind === "event") existingPay = eventPayments.find((p) => p.event_fee_id === feeId);
+    else if (kind === "enrollment") existingPay = enrollmentPayments.find((p) => p.enrollment_fee_id === feeId);
+
+    setStatusChanging(true);
+    try {
+      let creditApplied = 0;
+      if (
+        applyCreditFlag &&
+        studentId &&
+        creditBalSnapshot > 0.01 &&
+        creditAmountWanted > 0.01
+      ) {
+        const toApply = Math.min(creditAmountWanted, creditBalSnapshot, due);
+        if (toApply > 0.01) {
+          const res = await applyStudentCreditToCharge({
+            schoolId,
+            studentId,
+            amount: toApply,
+            guardianId: fee.student?.parent_id,
+            paymentId: existingPay?.id ?? null,
+            reducePaymentAmount: !!existingPay?.id,
+            notes: `Abate de crédito: ${toApply.toLocaleString("pt-PT")} Kz`,
+          });
+          if (!res.ok) {
+            toast({ title: "Erro ao abater crédito", description: res.error, variant: "destructive" });
+            return;
+          }
+          creditApplied = res.applied;
+        }
       }
 
-        setStatusChangeDialog(null);
+      const { data: userRes } = await supabase.auth.getUser();
+      const userId = userRes.user?.id ?? null;
+      let payId: string | null = null;
+      const netDue = Math.max(0, Math.round((due - creditApplied) * 100) / 100);
+
+      if (existingPay?.id) {
+        payId = existingPay.id;
+        const payUpdate: Record<string, unknown> = {
+          amount: netDue,
+          amount_paid: netDue,
+        };
+        if (existingPay.status !== "validado") {
+          payUpdate.status = "validado";
+          payUpdate.validated_by = userId;
+          payUpdate.validated_at = new Date().toISOString();
+        }
+        await supabase.from("payments").update(payUpdate).eq("id", existingPay.id);
+        const { error: feeErr } = await supabase.from(table).update({ is_paid: true }).eq("id", feeId);
+        if (feeErr) {
+          toast({ title: "Erro ao atualizar cobrança", description: feeErr.message, variant: "destructive" });
+          return;
+        }
+      } else {
+        const insRes = await insertStaffValidatedCharge(kind, fee, userId, {
+          amountOverride: netDue,
+          creditAlreadyApplied: creditApplied,
+        });
+        if (insRes.error) {
+          toast({ title: "Erro ao registar pagamento", description: insRes.error, variant: "destructive" });
+          return;
+        }
+        payId = insRes.paymentId ?? null;
+      }
+
+      if (payId && netDue > 0.01 && emitInvoice) {
+        await emitFtAfterValidation([payId]);
+        toast({ title: "Sucesso", description: "Pagamento registado e fatura emitida com sucesso." });
+      } else {
+        toast({
+          title: "Sucesso",
+          description:
+            creditApplied > 0
+              ? netDue > 0.01
+                ? `Pagamento registado com abate de ${creditApplied.toLocaleString("pt-PT")} Kz de crédito.`
+                : "Cobrança liquidada com crédito do aluno."
+              : emitInvoice
+                ? "Pagamento registado com sucesso."
+                : "Pagamento registado. Pode emitir a fatura depois, se necessário.",
+        });
+      }
       await fetchAll();
     } finally {
       setStatusChanging(false);
@@ -939,6 +1082,7 @@ export function PagamentosFinanceHub({
     setRecordMethod("numerario");
     setRecordNotes("");
     setRecordExcessMode(null);
+    setRecordEmitInvoice(false);
     setRecordApplyCredit(true);
     const bal = studentId ? await getStudentCreditBalance(studentId) : 0;
     setRecordCreditBalance(bal);
@@ -952,23 +1096,105 @@ export function PagamentosFinanceHub({
   };
   const openRecordForActivity = async (fee: ActivityFeeRow) => {
     setRecordDialog({ kind: "activity", fee });
-    await resetRecordExtras(fee.student_id, Number(fee.amount_due) || 0);
+    await resetRecordExtras(fee.student_id, feeTotalDue(fee));
   };
   const openRecordForTransport = async (fee: TransportFeeRow) => {
     setRecordDialog({ kind: "transport", fee });
-    await resetRecordExtras(fee.student_id, Number(fee.amount_due) || 0);
+    await resetRecordExtras(fee.student_id, feeTotalDue(fee));
   };
   const openRecordForMeal = async (fee: MealFeeRow) => {
     setRecordDialog({ kind: "meal", fee });
-    await resetRecordExtras(fee.student_id, Number(fee.amount_due) || 0);
+    await resetRecordExtras(fee.student_id, feeTotalDue(fee));
   };
   const openRecordForEvent = async (fee: EventFeeRow) => {
     setRecordDialog({ kind: "event", fee });
-    await resetRecordExtras(fee.student_id, Number(fee.amount_due) || 0);
+    await resetRecordExtras(fee.student_id, feeTotalDue(fee));
   };
   const openRecordForEnrollment = async (fee: EnrollmentFeeRow) => {
     setRecordDialog({ kind: "enrollment", fee });
     await resetRecordExtras(fee.student_id, Number(fee.amount_due) || 0);
+  };
+
+  /** Diálogo obrigatório se houver crédito; devolve montante a abater (0 = sem abate). */
+  const promptStudentCreditIfAny = async (
+    studentId: string | null | undefined,
+    chargeAmount: number,
+    studentName?: string | null,
+    lateFeeAmount?: number | null,
+  ): Promise<number> => {
+    if (isParent || !studentId || !(chargeAmount > 0)) return 0;
+    const available = await getStudentCreditBalance(studentId);
+    if (!(available > 0.01)) return 0;
+    return new Promise<number>((resolve) => {
+      creditPromptResolveRef.current = resolve;
+      // Aguardar o unmount de diálogos Radix (focus trap) antes de abrir o overlay
+      window.setTimeout(() => {
+        setCreditPrompt({
+          available,
+          chargeAmount,
+          lateFeeAmount: Number(lateFeeAmount) || 0,
+          studentName: studentName ?? null,
+        });
+      }, 120);
+    });
+  };
+
+  const finishCreditPrompt = (amount: number) => {
+    const resolve = creditPromptResolveRef.current;
+    creditPromptResolveRef.current = null;
+    setCreditPrompt(null);
+    resolve?.(amount);
+  };
+
+  const chargeDueForFee = (
+    kind: "fee" | "activity" | "transport" | "meal" | "event" | "enrollment",
+    fee: FeeListRow | ActivityFeeRow | TransportFeeRow | MealFeeRow | EventFeeRow | EnrollmentFeeRow,
+  ) =>
+    kind === "enrollment"
+      ? Number(fee.amount_due) || 0
+      : feeTotalDue(
+          fee as {
+            amount_due: number;
+            late_fee_amount?: number | null;
+            interest_amount?: number | null;
+          },
+        );
+
+  const lateFeeOf = (
+    fee: FeeListRow | ActivityFeeRow | TransportFeeRow | MealFeeRow | EventFeeRow | EnrollmentFeeRow,
+  ) => Number((fee as { late_fee_amount?: number | null }).late_fee_amount) || 0;
+
+  const promptAndApplyCredit = async (opts: {
+    studentId: string | null | undefined;
+    chargeAmount: number;
+    studentName?: string | null;
+    guardianId?: string | null;
+    paymentId?: string | null;
+    reducePaymentAmount?: boolean;
+    lateFeeAmount?: number | null;
+  }): Promise<{ ok: boolean; creditApplied: number }> => {
+    if (!schoolId || !opts.studentId) return { ok: true, creditApplied: 0 };
+    const credit = await promptStudentCreditIfAny(
+      opts.studentId,
+      opts.chargeAmount,
+      opts.studentName,
+      opts.lateFeeAmount,
+    );
+    if (!(credit > 0.01)) return { ok: true, creditApplied: 0 };
+    const res = await applyStudentCreditToCharge({
+      schoolId,
+      studentId: opts.studentId,
+      amount: credit,
+      guardianId: opts.guardianId,
+      paymentId: opts.paymentId,
+      reducePaymentAmount: opts.reducePaymentAmount !== false && !!opts.paymentId,
+      notes: `Abate de crédito: ${credit.toLocaleString("pt-PT")} Kz`,
+    });
+    if (!res.ok) {
+      toast({ title: "Erro ao abater crédito", description: res.error, variant: "destructive" });
+      return { ok: false, creditApplied: 0 };
+    }
+    return { ok: true, creditApplied: res.applied };
   };
 
   const openFamilyPayAll = async () => {
@@ -1031,7 +1257,7 @@ export function PagamentosFinanceHub({
     let ok = 0;
     let fail = 0;
     for (const fee of familyPayAllFees) {
-      const amount = Number(fee.amount_due) || 0;
+      const amount = feeTotalDue(fee);
       const parentId = fee.student?.parent_id ?? userId;
       const { error: insErr } = await supabase.from("payments").insert({
         amount,
@@ -1091,32 +1317,64 @@ export function PagamentosFinanceHub({
         ? (fee as EventFeeRow).student_id
         : (fee as EnrollmentFeeRow).student_id;
     const valorServico =
-      kind === "fee" ? feeTotalDue(fee as FeeListRow) : Number(fee.amount_due) || 0;
+      kind === "enrollment"
+        ? Number(fee.amount_due) || 0
+        : feeTotalDue(
+            fee as {
+              amount_due: number;
+              late_fee_amount?: number | null;
+              interest_amount?: number | null;
+            },
+          );
     const valorEntregue = Number(recordAmount) || valorServico;
-    const creditToApply =
-      !isParent && recordApplyCredit && recordCreditBalance > 0
-        ? Math.min(
-            Number(recordCreditAmount) || recordCreditBalance,
-            recordCreditBalance,
-            valorServico,
-          )
-        : 0;
+    const excessModeSnapshot = recordExcessMode;
+    const emitInvoiceSnapshot = recordEmitInvoice;
+    const fileSnapshot = recordFile;
+    const methodSnapshot = recordMethod;
+    const notesSnapshot = recordNotes;
+    const studentName = fee.student?.full_name ?? null;
+    const parentIdEarly = fee.student?.parent_id ?? null;
+    const lateFeeAmount = lateFeeOf(fee);
+
+    // Fechar o diálogo de registo antes do crédito (Radix focus trap bloqueava o overlay)
+    if (!isParent) setRecordDialog(null);
+
+    let creditToApply = 0;
+    if (!isParent) {
+      creditToApply = await promptStudentCreditIfAny(
+        studentId,
+        valorServico,
+        studentName,
+        lateFeeAmount,
+      );
+    }
     const netDue = Math.round((valorServico - creditToApply) * 100) / 100;
     const excess = Math.round((valorEntregue - netDue) * 100) / 100;
-    if (!isParent && excess > 0.01 && recordExcessMode !== "change" && recordExcessMode !== "advance") {
-      toast({
-        title: "Escolha o destino do excedente",
-        description: "Devolver troco ou guardar como adiantamento (FA).",
-        variant: "destructive",
-      });
-      return;
+    // Se o abate de crédito criou excedente e não havia escolha, trata como troco
+    let resolvedExcessMode = excessModeSnapshot;
+    if (
+      !isParent &&
+      excess > 0.01 &&
+      resolvedExcessMode !== "change" &&
+      resolvedExcessMode !== "advance"
+    ) {
+      if (creditToApply > 0.01) {
+        resolvedExcessMode = "change";
+      } else {
+        toast({
+          title: "Escolha o destino do excedente",
+          description: "Devolver troco ou guardar como adiantamento (FA). Reabra o registo de pagamento.",
+          variant: "destructive",
+        });
+        return;
+      }
     }
 
     setRecordUploading(true);
     let proofPath: string | null = null;
-    if (recordFile) {
+    if (fileSnapshot) {
       try {
-        proofPath = await uploadFileToR2(recordFile, { prefix: "payment-proofs" });
+        proofPath = await uploadFileToR2(fileSnapshot, { prefix: "payment-proofs" });
       } catch (e) {
         setRecordUploading(false);
         const msg = e instanceof R2UploadError ? e.message : e instanceof Error ? e.message : "Upload failed";
@@ -1124,17 +1382,17 @@ export function PagamentosFinanceHub({
         return;
       }
     }
-    const parentId = fee.student?.parent_id ?? null;
+    const parentId = parentIdEarly;
     const paymentMethodUpper =
-      recordMethod === "multicaixa_express" || recordMethod === "multicaixa"
+      methodSnapshot === "multicaixa_express" || methodSnapshot === "multicaixa"
         ? "MULTICAIXA_EXPRESS"
-        : recordMethod === "tpa"
+        : methodSnapshot === "tpa"
         ? "TPA"
-        : recordMethod === "numerario"
+        : methodSnapshot === "numerario"
         ? "NUMERARIO"
         : "TRANSFERENCIA";
 
-    // Staff presencial: fluxo completo com troco / FA / abate de crédito + emissão FR
+    // Staff presencial: troco / FA / abate de crédito; FR só se autorizado
     if (!isParent) {
       const result = await processStudentPayment({
         schoolId,
@@ -1144,14 +1402,15 @@ export function PagamentosFinanceHub({
         feeId: fee.id,
         valorServico,
         valorEntregue,
-        excessMode: excess > 0.01 ? recordExcessMode : null,
+        excessMode: excess > 0.01 ? resolvedExcessMode : null,
         creditToApply,
+        emitFr: emitInvoiceSnapshot,
         paymentMethod: paymentMethodUpper,
-        method: recordMethod,
-        notes: recordNotes || null,
+        method: methodSnapshot,
+        notes: notesSnapshot || null,
         proofUrl: proofPath,
         guardianId: parentId,
-        studentName: fee.student?.full_name ?? null,
+        studentName,
       });
       setRecordUploading(false);
       if (!result.ok) {
@@ -1165,9 +1424,18 @@ export function PagamentosFinanceHub({
       if (result.changeReturned && result.changeReturned > 0) {
         bits.push(`troco ${result.changeReturned.toLocaleString("pt-PT")} Kz`);
       }
+      if (result.creditApplied && result.creditApplied > 0) {
+        bits.push(`crédito ${result.creditApplied.toLocaleString("pt-PT")} Kz`);
+      }
       toast({
-        title: "Pagamento registado e FR emitida",
-        description: bits.length ? bits.join(" · ") : undefined,
+        title: result.frDocumentNumber
+          ? "Pagamento registado e FR emitida"
+          : "Pagamento registado",
+        description: bits.length
+          ? bits.join(" · ")
+          : emitInvoiceSnapshot
+            ? undefined
+            : "Pode emitir a fatura depois, se necessário.",
       });
       await fetchAll();
       return;
@@ -1180,12 +1448,12 @@ export function PagamentosFinanceHub({
       student_id: studentId,
       payer_id: parentId || userId || null,
       payment_method: paymentMethodUpper,
-      method: recordMethod,
+      method: methodSnapshot,
       proof_url: proofPath,
       status: "pendente",
       submitted_by: userId,
       school_id: schoolId,
-      notes: recordNotes || null,
+      notes: notesSnapshot || null,
       student_fee_id: kind === "fee" ? fee.id : null,
       activity_fee_id: kind === "activity" ? fee.id : null,
       transport_fee_id: kind === "transport" ? fee.id : null,
@@ -1212,15 +1480,25 @@ export function PagamentosFinanceHub({
     kind: "fee" | "activity" | "transport" | "meal" | "event" | "enrollment",
     fee: FeeListRow | ActivityFeeRow | TransportFeeRow | MealFeeRow | EventFeeRow | EnrollmentFeeRow,
     userId: string | null,
+    opts?: { amountOverride?: number; creditAlreadyApplied?: number },
   ): Promise<StaffValidatedInsertResult> => {
     if (!schoolId) return { error: "Sem escola" };
     if (!userId) return { error: "Sessão inválida" };
-    const amount = Number((fee as { amount_due: number }).amount_due) || 0;
+    const dueDefault = chargeDueForFee(kind, fee);
+    const creditAlready = Math.max(0, Number(opts?.creditAlreadyApplied) || 0);
+    const amount =
+      opts?.amountOverride != null
+        ? Math.max(0, Number(opts.amountOverride) || 0)
+        : Math.max(0, dueDefault - creditAlready);
     const studentId =
       (fee as { student_id?: string; student?: { id?: string; parent_id?: string | null } }).student_id ??
       fee.student?.id ??
       null;
     const parentId = fee.student?.parent_id ?? null;
+    const noteParts = ["Validação em lote (sem comprovativo pendente)"];
+    if (creditAlready > 0.01) {
+      noteParts.push(`Abate de crédito: ${creditAlready.toLocaleString("pt-PT")} Kz`);
+    }
     const { data: payRow, error: insErr } = await supabase.from("payments").insert({
       amount: amount,
       amount_paid: amount,
@@ -1234,7 +1512,7 @@ export function PagamentosFinanceHub({
       validated_by: userId,
       validated_at: new Date().toISOString(),
       school_id: schoolId,
-      notes: "Validação em lote (sem comprovativo pendente)",
+      notes: noteParts.join(" · "),
       student_fee_id: kind === "fee" ? fee.id : null,
       activity_fee_id: kind === "activity" ? fee.id : null,
       transport_fee_id: kind === "transport" ? fee.id : null,
@@ -1406,13 +1684,13 @@ export function PagamentosFinanceHub({
     if (scopedStudentIds.length > 0) {
       if (allChargesMode) {
         const actSelect =
-          "id, amount_due, due_date, is_paid, month_index, student_id, activity_id, enrollment_id, academic_year_id, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), activity:extracurricular_activities(id, name, category)";
+          "id, amount_due, due_date, is_paid, month_index, student_id, activity_id, enrollment_id, academic_year_id, late_fee_amount, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), activity:extracurricular_activities(id, name, category)";
         const trSelect =
-          "id, amount_due, due_date, is_paid, month_index, student_id, route_id, enrollment_id, academic_year_id, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), route:transport_routes(id, name)";
+          "id, amount_due, due_date, is_paid, month_index, student_id, route_id, enrollment_id, academic_year_id, late_fee_amount, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), route:transport_routes(id, name)";
         const meSelect =
-          "id, amount_due, due_date, is_paid, month_index, student_id, meal_program_id, enrollment_id, academic_year_id, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), meal_program:meal_programs(id, name)";
+          "id, amount_due, due_date, is_paid, month_index, student_id, meal_program_id, enrollment_id, academic_year_id, late_fee_amount, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), meal_program:meal_programs(id, name)";
         const evSelect =
-          "id, amount_due, due_date, is_paid, month_index, student_id, event_id, academic_year_id, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), event:events(id, title, event_date)";
+          "id, amount_due, due_date, is_paid, month_index, student_id, event_id, academic_year_id, late_fee_amount, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), event:events(id, title, event_date)";
         const enSelect =
           "id, amount_due, due_date, is_paid, fee_type, student_id, enrollment_id, academic_year_id, invoice_id, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), academic_year:academic_years(id, label)";
 
@@ -1545,13 +1823,13 @@ export function PagamentosFinanceHub({
           (restrictChargeQueriesToStudents
             ? supabase
                 .from("activity_fees")
-                .select("id, amount_due, due_date, is_paid, month_index, student_id, activity_id, enrollment_id, academic_year_id, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), activity:extracurricular_activities(id, name, category)")
+                .select("id, amount_due, due_date, is_paid, month_index, student_id, activity_id, enrollment_id, academic_year_id, late_fee_amount, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), activity:extracurricular_activities(id, name, category)")
                 .eq("school_id", sId)
                 .in("student_id", scopedStudentIds)
                 .order("due_date", { ascending: true })
             : supabase
                 .from("activity_fees")
-                .select("id, amount_due, due_date, is_paid, month_index, student_id, activity_id, enrollment_id, academic_year_id, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), activity:extracurricular_activities(id, name, category)")
+                .select("id, amount_due, due_date, is_paid, month_index, student_id, activity_id, enrollment_id, academic_year_id, late_fee_amount, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), activity:extracurricular_activities(id, name, category)")
                 .eq("school_id", sId)
                 .order("due_date", { ascending: true })
           ),
@@ -1588,13 +1866,13 @@ export function PagamentosFinanceHub({
           (restrictChargeQueriesToStudents
             ? supabase
                 .from("transport_fees")
-                .select("id, amount_due, due_date, is_paid, month_index, student_id, route_id, enrollment_id, academic_year_id, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), route:transport_routes(id, name)")
+                .select("id, amount_due, due_date, is_paid, month_index, student_id, route_id, enrollment_id, academic_year_id, late_fee_amount, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), route:transport_routes(id, name)")
                 .eq("school_id", sId)
                 .in("student_id", scopedStudentIds)
                 .order("due_date", { ascending: true })
             : supabase
                 .from("transport_fees")
-                .select("id, amount_due, due_date, is_paid, month_index, student_id, route_id, enrollment_id, academic_year_id, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), route:transport_routes(id, name)")
+                .select("id, amount_due, due_date, is_paid, month_index, student_id, route_id, enrollment_id, academic_year_id, late_fee_amount, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), route:transport_routes(id, name)")
                 .eq("school_id", sId)
                 .order("due_date", { ascending: true })
           ),
@@ -1631,13 +1909,13 @@ export function PagamentosFinanceHub({
           (restrictChargeQueriesToStudents
             ? supabase
                 .from("meal_fees")
-                .select("id, amount_due, due_date, is_paid, month_index, student_id, meal_program_id, enrollment_id, academic_year_id, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), meal_program:meal_programs(id, name)")
+                .select("id, amount_due, due_date, is_paid, month_index, student_id, meal_program_id, enrollment_id, academic_year_id, late_fee_amount, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), meal_program:meal_programs(id, name)")
                 .eq("school_id", sId)
                 .in("student_id", scopedStudentIds)
                 .order("due_date", { ascending: true })
             : supabase
                 .from("meal_fees")
-                .select("id, amount_due, due_date, is_paid, month_index, student_id, meal_program_id, enrollment_id, academic_year_id, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), meal_program:meal_programs(id, name)")
+                .select("id, amount_due, due_date, is_paid, month_index, student_id, meal_program_id, enrollment_id, academic_year_id, late_fee_amount, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), meal_program:meal_programs(id, name)")
                 .eq("school_id", sId)
                 .order("due_date", { ascending: true })
           ),
@@ -1672,7 +1950,7 @@ export function PagamentosFinanceHub({
         setEnrollmentPayments([]);
 
         const evSelect =
-          "id, amount_due, due_date, is_paid, month_index, student_id, event_id, academic_year_id, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), event:events(id, title, event_date)";
+          "id, amount_due, due_date, is_paid, month_index, student_id, event_id, academic_year_id, late_fee_amount, student:students(id, full_name, parent_id, classroom_id, classroom:classrooms(id, name)), event:events(id, title, event_date)";
         const [{ data: evFees }, { data: evtsList }] = await Promise.all([
           (restrictChargeQueriesToStudents
             ? supabase.from("event_fees").select(evSelect).eq("school_id", sId).in("student_id", scopedStudentIds).order("due_date", { ascending: true })
@@ -2837,6 +3115,17 @@ export function PagamentosFinanceHub({
 
   const validatePayment = async (fee: FeeListRow, payment: PaymentListRow) => {
     if (!schoolId || !canValidatePaymentProofs) return;
+    const due = feeTotalDue(fee);
+    const creditGate = await promptAndApplyCredit({
+      studentId: fee.student_id,
+      chargeAmount: due,
+      lateFeeAmount: lateFeeOf(fee),
+      studentName: fee.student?.full_name,
+      guardianId: fee.student?.parent_id,
+      paymentId: payment.id,
+      reducePaymentAmount: true,
+    });
+    if (!creditGate.ok) return;
     setValidatingId(payment.id);
     const { data: userRes } = await supabase.auth.getUser();
     const userId = userRes.user?.id ?? null;
@@ -2847,7 +3136,8 @@ export function PagamentosFinanceHub({
       return;
     }
     toast({ title: "Pagamento validado", description: "O encarregado foi notificado." });
-    await emitFtAfterValidation([payment.id]);
+    const netPaid = Math.max(0, (Number(payment.amount_paid) || due) - creditGate.creditApplied);
+    if (netPaid > 0.01) await emitFtAfterValidation([payment.id]);
     await fetchAll();
   };
 
@@ -2959,7 +3249,7 @@ export function PagamentosFinanceHub({
     setRemindingFeeId(fee.id);
     const monthLabel = fee.month_index ? monthNamesLong[fee.month_index - 1] : "";
     const title = `Lembrete de propina ${monthLabel}`.trim();
-    const description = `A propina de ${fee.student?.full_name ?? "o aluno"} no valor de ${fmtAOA(Number(fee.amount_due))} venceu em ${new Date(fee.due_date).toLocaleDateString(dateLocaleTag)}. Por favor regularize o pagamento.`;
+    const description = `A propina de ${fee.student?.full_name ?? "o aluno"} no valor de ${fmtAOA(feeTotalDue(fee))} venceu em ${new Date(fee.due_date).toLocaleDateString(dateLocaleTag)}. Por favor regularize o pagamento.`;
     const { error } = await supabase.from("notifications").insert({
       recipient_id: parentId,
       school_id: schoolId,
@@ -2988,7 +3278,7 @@ export function PagamentosFinanceHub({
       recipient_id: f.student!.parent_id!,
       school_id: schoolId!,
       title: `Lembrete de propina ${f.month_index ? monthNamesLong[f.month_index - 1] : ""}`.trim(),
-      description: `A propina de ${f.student?.full_name ?? "o aluno"} no valor de ${fmtAOA(Number(f.amount_due))} venceu em ${new Date(f.due_date).toLocaleDateString(dateLocaleTag)}. Por favor regularize o pagamento.`,
+      description: `A propina de ${f.student?.full_name ?? "o aluno"} no valor de ${fmtAOA(feeTotalDue(f))} venceu em ${new Date(f.due_date).toLocaleDateString(dateLocaleTag)}. Por favor regularize o pagamento.`,
       category: "pagamento",
       link: "https://www.edukamba.com/propinas",
     }));
@@ -3015,7 +3305,7 @@ export function PagamentosFinanceHub({
     const rows = fees.map((f) => {
       const monthLabel = f.month_index ? monthNamesLong[f.month_index - 1] : "";
       const title = `Lembrete de propina ${monthLabel}`.trim();
-      const description = `A propina de ${f.student?.full_name ?? "o aluno"} no valor de ${fmtAOA(Number(f.amount_due))} venceu em ${new Date(f.due_date).toLocaleDateString(dateLocaleTag)}. Por favor regularize o pagamento.`;
+      const description = `A propina de ${f.student?.full_name ?? "o aluno"} no valor de ${fmtAOA(feeTotalDue(f))} venceu em ${new Date(f.due_date).toLocaleDateString(dateLocaleTag)}. Por favor regularize o pagamento.`;
       return {
         recipient_id: f.student!.parent_id!,
         school_id: schoolId,
@@ -3070,10 +3360,11 @@ export function PagamentosFinanceHub({
     const now = Date.now();
     let paid = 0, pending = 0, overdue = 0;
     allActivityFees.forEach((f) => {
-      if (f.is_paid) paid += Number(f.amount_due);
+      const due = feeTotalDue(f);
+      if (f.is_paid) paid += due;
       else {
-        pending += Number(f.amount_due);
-        if (new Date(f.due_date).getTime() < now) overdue += Number(f.amount_due);
+        pending += due;
+        if (new Date(f.due_date).getTime() < now) overdue += due;
       }
     });
     return { paid, pending, overdue };
@@ -3096,6 +3387,17 @@ export function PagamentosFinanceHub({
 
   const validateActivityPayment = async (fee: ActivityFeeRow, payment: PaymentListRow) => {
     if (!schoolId || !canValidatePaymentProofs) return;
+    const due = feeTotalDue(fee);
+    const creditGate = await promptAndApplyCredit({
+      studentId: fee.student_id,
+      chargeAmount: due,
+      lateFeeAmount: lateFeeOf(fee),
+      studentName: fee.student?.full_name,
+      guardianId: fee.student?.parent_id,
+      paymentId: payment.id,
+      reducePaymentAmount: true,
+    });
+    if (!creditGate.ok) return;
     setValidatingId(payment.id);
     const { data: userRes } = await supabase.auth.getUser();
     const userId = userRes.user?.id ?? null;
@@ -3106,7 +3408,8 @@ export function PagamentosFinanceHub({
       return;
     }
     toast({ title: "Pagamento validado", description: "O encarregado foi notificado." });
-    await emitFtAfterValidation([payment.id]);
+    const netPaid = Math.max(0, (Number(payment.amount_paid) || due) - creditGate.creditApplied);
+    if (netPaid > 0.01) await emitFtAfterValidation([payment.id]);
     await fetchAll();
   };
 
@@ -3224,10 +3527,11 @@ export function PagamentosFinanceHub({
     const now = Date.now();
     let paid = 0, pending = 0, overdue = 0;
     allTransportFees.forEach((f) => {
-      if (f.is_paid) paid += Number(f.amount_due);
+      const due = feeTotalDue(f);
+      if (f.is_paid) paid += due;
       else {
-        pending += Number(f.amount_due);
-        if (new Date(f.due_date).getTime() < now) overdue += Number(f.amount_due);
+        pending += due;
+        if (new Date(f.due_date).getTime() < now) overdue += due;
       }
     });
     return { paid, pending, overdue };
@@ -3250,6 +3554,17 @@ export function PagamentosFinanceHub({
 
   const validateTransportPayment = async (fee: TransportFeeRow, payment: PaymentListRow) => {
     if (!schoolId || !canValidatePaymentProofs) return;
+    const due = feeTotalDue(fee);
+    const creditGate = await promptAndApplyCredit({
+      studentId: fee.student_id,
+      chargeAmount: due,
+      lateFeeAmount: lateFeeOf(fee),
+      studentName: fee.student?.full_name,
+      guardianId: fee.student?.parent_id,
+      paymentId: payment.id,
+      reducePaymentAmount: true,
+    });
+    if (!creditGate.ok) return;
     setValidatingId(payment.id);
     const { data: userRes } = await supabase.auth.getUser();
     const userId = userRes.user?.id ?? null;
@@ -3260,7 +3575,8 @@ export function PagamentosFinanceHub({
       return;
     }
     toast({ title: "Pagamento validado", description: "O encarregado foi notificado." });
-    await emitFtAfterValidation([payment.id]);
+    const netPaid = Math.max(0, (Number(payment.amount_paid) || due) - creditGate.creditApplied);
+    if (netPaid > 0.01) await emitFtAfterValidation([payment.id]);
     await fetchAll();
   };
 
@@ -3383,10 +3699,11 @@ export function PagamentosFinanceHub({
     const now = Date.now();
     let paid = 0, pending = 0, overdue = 0;
     allMealFees.forEach((f) => {
-      if (f.is_paid) paid += Number(f.amount_due);
+      const due = feeTotalDue(f);
+      if (f.is_paid) paid += due;
       else {
-        pending += Number(f.amount_due);
-        if (new Date(f.due_date).getTime() < now) overdue += Number(f.amount_due);
+        pending += due;
+        if (new Date(f.due_date).getTime() < now) overdue += due;
       }
     });
     return { paid, pending, overdue };
@@ -3409,6 +3726,17 @@ export function PagamentosFinanceHub({
 
   const validateMealPayment = async (fee: MealFeeRow, payment: PaymentListRow) => {
     if (!schoolId || !canValidatePaymentProofs) return;
+    const due = feeTotalDue(fee);
+    const creditGate = await promptAndApplyCredit({
+      studentId: fee.student_id,
+      chargeAmount: due,
+      lateFeeAmount: lateFeeOf(fee),
+      studentName: fee.student?.full_name,
+      guardianId: fee.student?.parent_id,
+      paymentId: payment.id,
+      reducePaymentAmount: true,
+    });
+    if (!creditGate.ok) return;
     setValidatingId(payment.id);
     const { data: userRes } = await supabase.auth.getUser();
     const userId = userRes.user?.id ?? null;
@@ -3419,7 +3747,8 @@ export function PagamentosFinanceHub({
       return;
     }
     toast({ title: "Pagamento validado", description: "O encarregado foi notificado." });
-    await emitFtAfterValidation([payment.id]);
+    const netPaid = Math.max(0, (Number(payment.amount_paid) || due) - creditGate.creditApplied);
+    if (netPaid > 0.01) await emitFtAfterValidation([payment.id]);
     await fetchAll();
   };
 
@@ -3542,10 +3871,11 @@ export function PagamentosFinanceHub({
     const now = Date.now();
     let paid = 0, pending = 0, overdue = 0;
     allEventFees.forEach((f) => {
-      if (f.is_paid) paid += Number(f.amount_due);
+      const due = feeTotalDue(f);
+      if (f.is_paid) paid += due;
       else {
-        pending += Number(f.amount_due);
-        if (new Date(f.due_date).getTime() < now) overdue += Number(f.amount_due);
+        pending += due;
+        if (new Date(f.due_date).getTime() < now) overdue += due;
       }
     });
     return { paid, pending, overdue };
@@ -3568,6 +3898,17 @@ export function PagamentosFinanceHub({
 
   const validateEventPayment = async (fee: EventFeeRow, payment: PaymentListRow) => {
     if (!schoolId || !canValidatePaymentProofs) return;
+    const due = feeTotalDue(fee);
+    const creditGate = await promptAndApplyCredit({
+      studentId: fee.student_id,
+      chargeAmount: due,
+      lateFeeAmount: lateFeeOf(fee),
+      studentName: fee.student?.full_name,
+      guardianId: fee.student?.parent_id,
+      paymentId: payment.id,
+      reducePaymentAmount: true,
+    });
+    if (!creditGate.ok) return;
     setValidatingId(payment.id);
     const { data: userRes } = await supabase.auth.getUser();
     const userId = userRes.user?.id ?? null;
@@ -3578,7 +3919,8 @@ export function PagamentosFinanceHub({
       return;
     }
     toast({ title: "Pagamento validado", description: "O encarregado foi notificado." });
-    await emitFtAfterValidation([payment.id]);
+    const netPaid = Math.max(0, (Number(payment.amount_paid) || due) - creditGate.creditApplied);
+    if (netPaid > 0.01) await emitFtAfterValidation([payment.id]);
     await fetchAll();
   };
 
@@ -3724,6 +4066,17 @@ export function PagamentosFinanceHub({
 
   const validateEnrollmentPayment = async (fee: EnrollmentFeeRow, payment: PaymentListRow) => {
     if (!schoolId || !canValidatePaymentProofs) return;
+    const due = Number(fee.amount_due) || 0;
+    const creditGate = await promptAndApplyCredit({
+      studentId: fee.student_id,
+      chargeAmount: due,
+      lateFeeAmount: lateFeeOf(fee),
+      studentName: fee.student?.full_name,
+      guardianId: fee.student?.parent_id,
+      paymentId: payment.id,
+      reducePaymentAmount: true,
+    });
+    if (!creditGate.ok) return;
     setValidatingId(payment.id);
     const { data: userRes } = await supabase.auth.getUser();
     const userId = userRes.user?.id ?? null;
@@ -3734,7 +4087,8 @@ export function PagamentosFinanceHub({
       return;
     }
     toast({ title: "Pagamento validado", description: "O encarregado foi notificado." });
-    await emitFtAfterValidation([payment.id]);
+    const netPaid = Math.max(0, (Number(payment.amount_paid) || due) - creditGate.creditApplied);
+    if (netPaid > 0.01) await emitFtAfterValidation([payment.id]);
     await fetchAll();
   };
 
@@ -3939,11 +4293,40 @@ export function PagamentosFinanceHub({
       });
       return;
     }
+    const cancelledInvoiceId = cancelInvoiceDialog.invoiceId;
+    const payId = cancelInvoiceDialog.paymentId;
+    const feeId = cancelInvoiceDialog.feeId;
     setInvoiceByPaymentId((prev) => {
-      const payId = cancelInvoiceDialog.paymentId;
-      const cur = prev[payId];
-      if (!cur) return prev;
-      return { ...prev, [payId]: { ...cur, invoiceStatus: "A" as const } };
+      const next = { ...prev };
+      let changed = false;
+      if (payId && next[payId]) {
+        next[payId] = { ...next[payId], invoiceStatus: "A" as const };
+        changed = true;
+      } else {
+        for (const [id, inv] of Object.entries(next)) {
+          if (inv.invoiceId === cancelledInvoiceId) {
+            next[id] = { ...inv, invoiceStatus: "A" as const };
+            changed = true;
+          }
+        }
+      }
+      return changed ? next : prev;
+    });
+    setInvoiceByFeeId((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      if (feeId && next[feeId]) {
+        next[feeId] = { ...next[feeId], invoiceStatus: "A" as const };
+        changed = true;
+      } else {
+        for (const [id, inv] of Object.entries(next)) {
+          if (inv.invoiceId === cancelledInvoiceId) {
+            next[id] = { ...inv, invoiceStatus: "A" as const };
+            changed = true;
+          }
+        }
+      }
+      return changed ? next : prev;
     });
     setCancelInvoiceDialog(null);
     setCancelReasonOther("");
@@ -4040,6 +4423,22 @@ export function PagamentosFinanceHub({
       return;
     }
 
+    const due = chargeDueForFee(kind, fee);
+    const studentId =
+      (fee as { student_id?: string }).student_id ?? fee.student?.id ?? null;
+    const creditGate = await promptAndApplyCredit({
+      studentId,
+      chargeAmount: due,
+      lateFeeAmount: lateFeeOf(fee),
+      studentName: fee.student?.full_name,
+      guardianId: fee.student?.parent_id,
+      paymentId: pay?.id ?? null,
+      reducePaymentAmount: !!pay?.id,
+    });
+    if (!creditGate.ok) return;
+    const creditApplied = creditGate.creditApplied;
+    const netDue = Math.max(0, Math.round((due - creditApplied) * 100) / 100);
+
     setEmittingFtFeeId(fee.id);
     try {
       let payId = pay?.id;
@@ -4047,7 +4446,10 @@ export function PagamentosFinanceHub({
       const userId = userRes.user?.id ?? null;
 
       if (!payId) {
-        const ins = await insertStaffValidatedCharge(kind, fee, userId);
+        const ins = await insertStaffValidatedCharge(kind, fee, userId, {
+          amountOverride: netDue,
+          creditAlreadyApplied: creditApplied,
+        });
         if (ins.error || !ins.paymentId) {
           toast({
             title: "Erro ao criar pagamento",
@@ -4066,6 +4468,15 @@ export function PagamentosFinanceHub({
             validated_at: new Date().toISOString(),
           })
           .eq("id", pay.id);
+      }
+
+      if (!(netDue > 0.01)) {
+        toast({
+          title: "Liquidado com crédito",
+          description: "A cobrança foi saldada com o crédito do aluno; não há valor a faturar.",
+        });
+        await fetchAll();
+        return;
       }
 
       let invId: string | null = null;
@@ -4235,7 +4646,7 @@ export function PagamentosFinanceHub({
               <FileDown className="h-4 w-4" />
               {fiscalT("action_download_pdf")}
             </DropdownMenuItem>
-                {!isParent && canCancelInvoice && pay?.id && (
+                {!isParent && canCancelInvoice && (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -4243,10 +4654,21 @@ export function PagamentosFinanceHub({
                       disabled={isCancelled || isFullCredit}
                   onClick={() => {
                         if (isCancelled || isFullCredit) return;
+                        const grossFromFee = fee
+                          ? kind === "enrollment"
+                            ? Number(fee.amount_due) || 0
+                            : feeTotalDue(
+                                fee as {
+                                  amount_due: number;
+                                  late_fee_amount?: number | null;
+                                  interest_amount?: number | null;
+                                },
+                              )
+                          : 0;
                         setCreditNoteModalTarget({
                       invoiceId: inv.invoiceId,
                       documentNumber: inv.documentNumber,
-                          grossTotal: pay.amount_paid || Number(fee?.amount_due) || 0,
+                          grossTotal: Number(pay?.amount_paid) || grossFromFee || 0,
                           alreadyCredited: creditedAmt || 0,
                     });
                   }}
@@ -4264,7 +4686,8 @@ export function PagamentosFinanceHub({
                     setCancelInvoiceDialog({
                       invoiceId: inv.invoiceId,
                       documentNumber: inv.documentNumber,
-                      paymentId: pay.id,
+                      paymentId: pay?.id,
+                      feeId: fee?.id,
                     });
                   }}
                 >
@@ -4323,6 +4746,31 @@ export function PagamentosFinanceHub({
     }
 
     return null;
+  };
+
+  const chargeStatusOf = (
+    isPaid: boolean | null | undefined,
+    pay: PaymentListRow | undefined,
+    dueDate: string,
+  ): { status: ChargeListStatus; label: string } => {
+    const overdue = !isPaid && new Date(dueDate).getTime() < Date.now();
+    const pendingValidation = !!pay && pay.status === "pendente";
+    const rejected = !!pay && pay.status === "rejeitado";
+    if (isPaid) return { status: "paid", label: tuitionT("status_paid") };
+    if (pendingValidation) return { status: "pending_validation", label: tuitionT("status_pending_validation") };
+    if (rejected) return { status: "rejected", label: tuitionT("status_rejected") };
+    if (overdue) return { status: "overdue", label: tuitionT("status_overdue") };
+    return { status: "pending", label: tuitionT("status_pending") };
+  };
+
+  const chargeListLabels = {
+    student: tuitionT("col_student"),
+    due: tuitionT("col_due"),
+    value: tuitionT("col_value"),
+    status: tuitionT("col_status"),
+    invoice: tuitionT("col_ft_abbr"),
+    actions: tuitionT("col_action_right"),
+    selectAllAria: tuitionT("select_all_unpaid_aria"),
   };
 
   if (parentLoading || (chargesEmbeddedOnly && role === "TEACHER" && homeroomStudentsLoading))
@@ -4665,253 +5113,171 @@ export function PagamentosFinanceHub({
                       </Button>
                     )}
                   </div>
-                ) : native ? (
-                  <div className="flex flex-col gap-3">
-                    {feesPage.paged.map((f) => {
-                      const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
-                      const pay = latestPaymentByFee.get(f.id);
-                      const pendingValidation = !!pay && pay.status === "pendente";
-                      const rejected = !!pay && pay.status === "rejeitado";
-                      const status = f.is_paid
-                        ? tuitionT("status_paid")
-                        : pendingValidation
-                          ? tuitionT("status_pending_validation")
-                          : rejected
-                            ? tuitionT("status_rejected")
-                            : overdue
-                              ? tuitionT("status_overdue")
-                              : tuitionT("status_pending");
-                      const month = f.month_index ? monthNamesLong[f.month_index - 1] : "";
-                      return (
-                        <NativeListRow
-                          key={f.id}
-                          title={f.student?.full_name ?? "—"}
-                          detail={[f.student?.classroom?.name, month, status, fmtAOA(Number(f.amount_due))].filter(Boolean).join(" · ")}
-                          onClick={
-                            (pendingValidation && pay && !isParent && canValidatePaymentProofs) || pay?.proof_url
-                              ? () =>
-                                  setNativeCharge({
-                                    title: f.student?.full_name ?? "—",
-                                    onValidate:
-                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
-                                        ? () => validatePayment(f, pay)
-                                        : undefined,
-                                    onReject:
-                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
-                                        ? () => {
-                                            setRejectDialog(pay);
-                                            setRejectReason("");
-                                          }
-                                        : undefined,
-                                    onView: pay?.proof_url ? () => viewProof(pay.proof_url!) : undefined,
-                                  })
-                              : undefined
-                          }
-                        />
-                      );
-                    })}
-                  </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b text-left text-muted-foreground">
-                          {!isParent && filteredFees.some((x) => !x.is_paid) && (
-                            <th className="py-2 px-2 w-10 align-middle">
-                              <Checkbox
-                                disabled={bulkValidating || bulkRemindingTuition}
-                                checked={
-                                  filteredUnpaidFeesForBulk.length > 0 &&
-                                  filteredUnpaidFeesForBulk.every((f) => bulkSelectedTuitionFeeIds.has(f.id))
-                                }
-                                onCheckedChange={(v) => {
-                                  const checked = v === true;
-                                  setBulkSelectedTuitionFeeIds((prev) => {
-                                    const next = new Set(prev);
-                                    if (checked) {
-                                      filteredUnpaidFeesForBulk.forEach((f) => next.add(f.id));
-                                    } else {
-                                      filteredUnpaidFeesForBulk.forEach((f) => next.delete(f.id));
-                                    }
-                                    return next;
-                                  });
-                                }}
-                                aria-label={tuitionT("select_all_unpaid_aria")}
-                              />
-                            </th>
-                          )}
-                          <th className="py-2 px-2">{tuitionT("col_student")}</th>
-                          <th className="py-2 px-2">{tuitionT("col_class")}</th>
-                          <th className="py-2 px-2">{tuitionT("col_month")}</th>
-                          <th className="py-2 px-2">{tuitionT("col_due")}</th>
-                          <th className="py-2 px-2">{tuitionT("col_value")}</th>
-                          <th className="py-2 px-2">{tuitionT("col_status")}</th>
-                          <th className="py-2 px-2 text-center min-w-[100px]" title={tuitionT("col_ft_title")}>
-                            {tuitionT("col_ft_abbr")}
-                          </th>
-                          <th className="py-2 px-2 text-right">{tuitionT("col_action_right")}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {feesPage.paged.map((f) => {
-                          const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
-                          const pay = latestPaymentByFee.get(f.id);
-                          const inv = (pay?.id ? invoiceByPaymentId[pay.id] : undefined) || invoiceByFeeId[f.id];
-                          const pendingValidation = !!pay && pay.status === "pendente";
-                          const rejected = !!pay && pay.status === "rejeitado";
-                          return (
-                            <tr key={f.id} className="border-b hover:bg-muted/30">
-                              {!isParent && filteredFees.some((x) => !x.is_paid) && (
-                                <td className="py-2 px-2 align-middle w-10">
-                                  {!f.is_paid ? (
-                                    <Checkbox
-                                      disabled={bulkValidating || bulkRemindingTuition || (!!pay && validatingId === pay.id)}
-                                      checked={bulkSelectedTuitionFeeIds.has(f.id)}
-                                      onCheckedChange={(v) => setBulkTuitionFeeChecked(f.id, v === true)}
-                                      title={embeddedT("bulk_row_include_hint")}
-                                    />
-                                  ) : null}
-                                </td>
-                              )}
-                              <td className="py-2 px-2 font-medium">{f.student?.full_name ?? "—"}</td>
-                              <td className="py-2 px-2 text-muted-foreground">{f.student?.classroom?.name ?? "—"}</td>
-                              <td className="py-2 px-2">{f.month_index ? monthNamesLong[f.month_index - 1] : "—"}</td>
-                              <td className="py-2 px-2 text-muted-foreground">{new Date(f.due_date).toLocaleDateString(dateLocaleTag)}</td>
-                              <td className="py-2 px-2 text-right">
-                                <CreditNoteAmountDisplay
-                                  originalAmount={Number(f.amount_due)}
-                                  hasCreditNote={pay?.has_credit_note || inv?.creditStatus === "FULLY_CREDITED" || inv?.creditStatus === "PARTIALLY_CREDITED"}
-                                  creditNoteNumber={pay?.credit_note_number || inv?.creditNoteNumber}
-                                  creditedAmount={pay?.credited_amount || inv?.creditedAmount}
-                                  creditStatus={inv?.creditStatus}
-                                />
-                              </td>
-
-                              <td className="py-2 px-2">
-                                {f.is_paid ? (
-                                  <Badge className="bg-pastel-green text-pastel-green-foreground hover:bg-pastel-green">{tuitionT("status_paid")}</Badge>
-                                ) : pendingValidation ? (
-                                  <Badge className="bg-pastel-blue text-pastel-blue-foreground hover:bg-pastel-blue">{tuitionT("status_pending_validation")}</Badge>
-                                ) : rejected ? (
-                                  <Badge variant="outline" className="border-destructive text-destructive">{tuitionT("status_rejected")}</Badge>
-                                ) : overdue ? (
-                                  <Badge variant="destructive">{tuitionT("status_overdue")}</Badge>
-                                ) : (
-                                  <Badge variant="secondary">{tuitionT("status_pending")}</Badge>
-                                )}
-                              </td>
-                              <td className="py-2 px-2 align-middle text-center">{invoiceActionsForValidatedPayment(!!f.is_paid, pay, f, "fee")}</td>
-                              <td className="py-2 px-2 text-right">
-                                <div className="flex flex-wrap justify-end gap-2">
-                                  {pendingValidation && pay && !isParent && (
-                                    <>
-                                      {pay.proof_url && (
-                                        <Button size="sm" variant="outline" className="gap-1" onClick={() => viewProof(pay.proof_url!)}>
-                                          <Eye className="h-3.5 w-3.5" /> {tuitionT("view")}
-                                        </Button>
-                                      )}
-                                      {canValidatePaymentProofs && (
-                                        <>
-                                          <Button
-                                            size="sm"
-                                            className="gap-1 bg-pastel-green text-pastel-green-foreground hover:bg-pastel-green/80"
-                                            disabled={bulkValidating || bulkRemindingTuition || validatingId === pay.id}
-                                            onClick={() => validatePayment(f, pay)}
-                                          >
-                                            {validatingId === pay.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                                            {tuitionT("validate")}
-                                          </Button>
-                                          <Button
-                                            size="sm"
-                                            variant="outline"
-                                            className="gap-1 text-destructive"
-                                            disabled={bulkValidating || bulkRemindingTuition || validatingId === pay.id}
-                                            onClick={() => { setRejectDialog(pay); setRejectReason(""); }}
-                                          >
-                                            <XCircle className="h-3.5 w-3.5" /> {tuitionT("reject")}
-                                          </Button>
-                                        </>
-                                      )}
-                                    </>
-                                  )}
-                                  {pendingValidation && pay && isParent && pay.proof_url && (
-                                    <Button size="sm" variant="outline" className="gap-1" onClick={() => viewProof(pay.proof_url!)}>
-                                      <Eye className="h-3.5 w-3.5" /> {tuitionT("view_proof")}
-                                    </Button>
-                                  )}
-                                  {!f.is_paid && !pendingValidation && (
-                                    <>
-                                      {(!isParent || usarAnexoEncarregado) && (
-                                        <Button size="sm" variant="outline" className="gap-2" onClick={() => openRecordForFee(f)}>
-                                          <Upload className="h-3.5 w-3.5" /> {isParent ? tuitionT("attach_proof") : tuitionT("record_payment")}
-                                        </Button>
-                                      )}
-                                      {isParent && !usarAnexoEncarregado && (
-                                        <span className="rounded-md border border-muted bg-muted/30 px-2 py-1.5 text-xs text-muted-foreground">
-                                          {tuitionT("in_person_payment_hint")}
-                                        </span>
-                                      )}
-                                      {!isParent && (
-                                        <Button size="sm" variant="outline" className="gap-2" onClick={() => sendReminder(f)} disabled={remindingFeeId === f.id || !f.student?.parent_id || bulkRemindingTuition}>
-                                          {remindingFeeId === f.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bell className="h-3.5 w-3.5" />}
-                                          {tuitionT("charge_single")}
-                                        </Button>
-                                      )}
-                                    </>
-                                  )}
-                                  <Button size="sm" variant="outline" className="gap-1" onClick={() => openDetailsForFee(f, pay)}>
-                                    <FileText className="h-3.5 w-3.5" /> {embeddedT("view_details")}
-                                  </Button>
-                                  {!isParent && (
-                                    <DropdownMenu>
-                                      <DropdownMenuTrigger asChild>
-                                        <Button size="sm" variant="outline" className="h-8 w-8 p-0" aria-label={embeddedT("charge_actions")}>
-                                          <MoreVertical className="h-3.5 w-3.5" />
-                                        </Button>
-                                      </DropdownMenuTrigger>
-                                      <DropdownMenuContent align="end" className="w-52">
-                                        <DropdownMenuItem
-                                          className="gap-2 cursor-pointer"
-                                          onClick={() => openStatusChangeForFee(f, pay)}
-                                        >
-                                          <Pencil className="h-3.5 w-3.5" />
-                                          {embeddedT("change_status")}
-                                        </DropdownMenuItem>
-                                        {!f.is_paid && (
-                                          <>
-                                            <DropdownMenuItem
-                                              className="gap-2 cursor-pointer"
-                                              onClick={() => openEditCharge("fee", f)}
-                                            >
-                                              <Wallet className="h-3.5 w-3.5" />
-                                              {embeddedT("edit_charge")}
-                                            </DropdownMenuItem>
-                                            <DropdownMenuSeparator />
-                                            <DropdownMenuItem
-                                              className="gap-2 cursor-pointer text-destructive focus:text-destructive"
-                                              onClick={() => openDeleteCharge("fee", f)}
-                                            >
-                                              <Trash2 className="h-3.5 w-3.5" />
-                                              {embeddedT("delete_charge")}
-                                            </DropdownMenuItem>
-                                          </>
-                                        )}
-                                      </DropdownMenuContent>
-                                    </DropdownMenu>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                    <ListPaginationFooter
-                      pageFrom={feesPage.pageFrom} pageTo={feesPage.pageTo} total={filteredFees.length}
-                      currentPage={feesPage.page} totalPages={feesPage.totalPages}
-                      onPrev={feesPage.goPrev} onNext={feesPage.goNext} canPrev={feesPage.canPrev} canNext={feesPage.canNext}
-                    />
-                  </div>
+                  <ChargesList
+                    labels={chargeListLabels}
+                    showBulkColumn={!isParent && filteredFees.some((x) => !x.is_paid)}
+                    bulkAllChecked={
+                      filteredUnpaidFeesForBulk.length > 0 &&
+                      filteredUnpaidFeesForBulk.every((f) => bulkSelectedTuitionFeeIds.has(f.id))
+                    }
+                    bulkDisabled={bulkValidating || bulkRemindingTuition}
+                    onBulkToggleAll={(checked) => {
+                      setBulkSelectedTuitionFeeIds((prev) => {
+                        const next = new Set(prev);
+                        if (checked) filteredUnpaidFeesForBulk.forEach((f) => next.add(f.id));
+                        else filteredUnpaidFeesForBulk.forEach((f) => next.delete(f.id));
+                        return next;
+                      });
+                    }}
+                    rows={feesPage.paged.map((f): ChargeListRow => {
+                      const pay = latestPaymentByFee.get(f.id);
+                      const inv = (pay?.id ? invoiceByPaymentId[pay.id] : undefined) || invoiceByFeeId[f.id];
+                      const pendingValidation = !!pay && pay.status === "pendente";
+                      const { status, label: statusLabel } = chargeStatusOf(f.is_paid, pay, f.due_date);
+                      const month = f.month_index ? monthNamesLong[f.month_index - 1] : "";
+                      const subtitle = [f.student?.classroom?.name, month].filter(Boolean).join(" · ");
+                      const menuItems: ChargeListMenuItem[] = [
+                        {
+                          key: "details",
+                          label: embeddedT("view_details"),
+                          icon: <FileText className="h-3.5 w-3.5" />,
+                          onClick: () => openDetailsForFee(f, pay ?? null),
+                        },
+                      ];
+                      if (!isParent) {
+                        menuItems.push({
+                          key: "status",
+                          label: embeddedT("change_status"),
+                          icon: <Pencil className="h-3.5 w-3.5" />,
+                          onClick: () => openStatusChangeForFee(f, pay ?? null),
+                        });
+                      }
+                      if (pendingValidation && pay) {
+                        if (pay.proof_url) {
+                          menuItems.push({
+                            key: "proof",
+                            label: isParent ? tuitionT("view_proof") : tuitionT("view"),
+                            icon: <Eye className="h-3.5 w-3.5" />,
+                            onClick: () => viewProof(pay.proof_url!),
+                          });
+                        }
+                        if (!isParent && canValidatePaymentProofs) {
+                          menuItems.push({
+                            key: "reject",
+                            label: tuitionT("reject"),
+                            icon: <XCircle className="h-3.5 w-3.5" />,
+                            destructive: true,
+                            disabled: bulkValidating || bulkRemindingTuition || validatingId === pay.id,
+                            onClick: () => {
+                              setRejectDialog(pay);
+                              setRejectReason("");
+                            },
+                          });
+                        }
+                      }
+                      if (!isParent && !f.is_paid && !pendingValidation) {
+                        menuItems.push({
+                          key: "remind",
+                          label: tuitionT("charge_single"),
+                          icon: <Bell className="h-3.5 w-3.5" />,
+                          disabled: remindingFeeId === f.id || bulkRemindingTuition,
+                          onClick: () => void sendReminder(f),
+                        });
+                      }
+                      if (!isParent && !f.is_paid && Number(f.late_fee_amount) > 0) {
+                        menuItems.push({
+                          key: "rm-late",
+                          label: embeddedT("remove_late_fee"),
+                          icon: <Ban className="h-3.5 w-3.5" />,
+                          onClick: () => void removeLateFeeFromCharge("fee", f),
+                        });
+                      }
+                      if (!f.is_paid && !pendingValidation && (!isParent || usarAnexoEncarregado)) {
+                        menuItems.push({
+                          key: "record",
+                          label: isParent ? tuitionT("attach_proof") : tuitionT("record_payment"),
+                          icon: <Upload className="h-3.5 w-3.5" />,
+                          onClick: () => void openRecordForFee(f),
+                        });
+                      }
+                      if (!isParent && !f.is_paid) {
+                        menuItems.push(
+                          {
+                            key: "edit",
+                            label: embeddedT("edit_charge"),
+                            icon: <Wallet className="h-3.5 w-3.5" />,
+                            onClick: () => openEditCharge("fee", f),
+                          },
+                          {
+                            key: "delete",
+                            label: embeddedT("delete_charge"),
+                            icon: <Trash2 className="h-3.5 w-3.5" />,
+                            destructive: true,
+                            separatorBefore: true,
+                            onClick: () => openDeleteCharge("fee", f),
+                          },
+                        );
+                      }
+                      let primaryAction: ChargeListRow["primaryAction"] = null;
+                      if (pendingValidation && pay && !isParent && canValidatePaymentProofs) {
+                        primaryAction = {
+                          label: tuitionT("validate"),
+                          kind: "validate",
+                          loading: validatingId === pay.id,
+                          disabled: bulkValidating || bulkRemindingTuition || validatingId === pay.id,
+                          onClick: () => void validatePayment(f, pay),
+                        };
+                      } else if (pendingValidation && pay && isParent && pay.proof_url) {
+                        primaryAction = {
+                          label: tuitionT("view_proof"),
+                          kind: "eye",
+                          onClick: () => viewProof(pay.proof_url!),
+                        };
+                      }
+                      const invoiceSlot = invoiceActionsForValidatedPayment(!!f.is_paid, pay, f, "fee");
+                      return {
+                        id: f.id,
+                        studentName: f.student?.full_name ?? "—",
+                        subtitle,
+                        dueDateLabel: new Date(f.due_date).toLocaleDateString(dateLocaleTag),
+                        amount: feeTotalDue(f),
+                        amountDueBase: Number(f.amount_due) || 0,
+                        lateFeeAmount: Number(f.late_fee_amount) || 0,
+                        interestAmount: Number(f.interest_amount) || 0,
+                        status,
+                        statusLabel,
+                        showCheckbox: !f.is_paid,
+                        checkboxChecked: bulkSelectedTuitionFeeIds.has(f.id),
+                        checkboxDisabled:
+                          bulkValidating || bulkRemindingTuition || (!!pay && validatingId === pay.id),
+                        onCheckboxChange: (checked) => setBulkTuitionFeeChecked(f.id, checked),
+                        hasCreditNote:
+                          pay?.has_credit_note ||
+                          inv?.creditStatus === "FULLY_CREDITED" ||
+                          inv?.creditStatus === "PARTIALLY_CREDITED",
+                        creditNoteNumber: pay?.credit_note_number || inv?.creditNoteNumber,
+                        creditedAmount: pay?.credited_amount || inv?.creditedAmount,
+                        creditStatus: inv?.creditStatus,
+                        primaryAction,
+                        invoiceSlot,
+                        menuItems,
+                      };
+                    })}
+                    footer={
+                      <ListPaginationFooter
+                        pageFrom={feesPage.pageFrom}
+                        pageTo={feesPage.pageTo}
+                        total={filteredFees.length}
+                        currentPage={feesPage.page}
+                        totalPages={feesPage.totalPages}
+                        onPrev={feesPage.goPrev}
+                        onNext={feesPage.goNext}
+                        canPrev={feesPage.canPrev}
+                        canNext={feesPage.canNext}
+                      />
+                    }
+                  />
                 )}
               </CardContent>
             </Card>
@@ -5103,241 +5469,169 @@ export function PagamentosFinanceHub({
                   <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
                 ) : filteredActivityFees.length === 0 ? (
                   <p className="text-center py-10 text-muted-foreground">{tuitionT("no_fees_to_show")}</p>
-                ) : native ? (
-                  <div className="flex flex-col gap-3">
-                    {actPage.paged.map((f) => {
-                      const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
-                      const pay = latestPaymentByActivityFee.get(f.id);
-                      const pendingValidation = !!pay && pay.status === "pendente";
-                      const rejected = !!pay && pay.status === "rejeitado";
-                      const status = f.is_paid
-                        ? tuitionT("status_paid")
-                        : pendingValidation
-                          ? tuitionT("status_pending_validation")
-                          : rejected
-                            ? tuitionT("status_rejected")
-                            : overdue
-                              ? tuitionT("status_overdue")
-                              : tuitionT("status_pending");
-                      return (
-                        <NativeListRow
-                          key={f.id}
-                          title={f.student?.full_name ?? "—"}
-                          detail={[f.activity?.name, status, fmtAOA(Number(f.amount_due))].filter(Boolean).join(" · ")}
-                          onClick={
-                            (pendingValidation && pay && !isParent && canValidatePaymentProofs) || pay?.proof_url
-                              ? () =>
-                                  setNativeCharge({
-                                    title: f.student?.full_name ?? "—",
-                                    onValidate:
-                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
-                                        ? () => validateActivityPayment(f, pay)
-                                        : undefined,
-                                    onReject:
-                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
-                                        ? () => {
-                                            setRejectDialog(pay);
-                                            setRejectReason("");
-                                          }
-                                        : undefined,
-                                    onView: pay?.proof_url ? () => viewProof(pay.proof_url!) : undefined,
-                                  })
-                              : undefined
-                          }
-                        />
-                      );
-                    })}
-                  </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b text-left text-muted-foreground">
-                          {!isParent && canValidatePaymentProofs && filteredUnpaidActivityFeesForBulk.length > 0 && (
-                            <th className="py-2 px-2 w-10 align-middle">
-                              <Checkbox
-                                disabled={bulkValidating}
-                                checked={
-                                  filteredUnpaidActivityFeesForBulk.length > 0 &&
-                                  filteredUnpaidActivityFeesForBulk.every((row) =>
-                                    bulkSelectedActivityFeeIds.has(row.id),
-                                  )
-                                }
-                                onCheckedChange={(v) => {
-                                  const checked = v === true;
-                                  setBulkSelectedActivityFeeIds((prev) => {
-                                    const next = new Set(prev);
-                                    if (checked) {
-                                      filteredUnpaidActivityFeesForBulk.forEach((row) =>
-                                        next.add(row.id),
-                                      );
-                                    } else {
-                                      filteredUnpaidActivityFeesForBulk.forEach((row) =>
-                                        next.delete(row.id),
-                                      );
-                                    }
-                                    return next;
-                                  });
-                                }}
-                                aria-label={tuitionT("select_all_unpaid_aria")}
-                              />
-                            </th>
-                          )}
-                          <th className="py-2 px-2">{tuitionT("col_student")}</th>
-                          <th className="py-2 px-2">{embeddedT("col_activity")}</th>
-                          <th className="py-2 px-2">{tuitionT("col_month")}</th>
-                          <th className="py-2 px-2">{tuitionT("col_due")}</th>
-                          <th className="py-2 px-2">{tuitionT("col_value")}</th>
-                          <th className="py-2 px-2">{tuitionT("col_status")}</th>
-                          <th className="py-2 px-2 text-center w-12" title={embeddedT("col_ft_title")}>
-                            {tuitionT("col_ft_abbr")}
-                          </th>
-                          <th className="py-2 px-2 text-right">{tuitionT("col_action_right")}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {actPage.paged.map((f) => {
-                          const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
-                          const pay = latestPaymentByActivityFee.get(f.id);
-                          const inv = (pay?.id ? invoiceByPaymentId[pay.id] : undefined) || invoiceByFeeId[f.id];
-                          const pendingValidation = !!pay && pay.status === "pendente";
-                          const rejected = !!pay && pay.status === "rejeitado";
-                          return (
-                            <tr key={f.id} className="border-b hover:bg-muted/30">
-                              {!isParent && canValidatePaymentProofs && filteredUnpaidActivityFeesForBulk.length > 0 && (
-                                <td className="py-2 px-2 align-middle w-10">
-                                  {!f.is_paid ? (
-                                    <Checkbox
-                                      disabled={bulkValidating || (!!pay && validatingId === pay.id)}
-                                      checked={bulkSelectedActivityFeeIds.has(f.id)}
-                                      onCheckedChange={(v) => setBulkActivityFeeChecked(f.id, v === true)}
-                                      title={embeddedT("bulk_row_include_hint")}
-                                    />
-                                  ) : null}
-                                </td>
-                              )}
-                              <td className="py-2 px-2 font-medium">{f.student?.full_name ?? "—"}</td>
-                              <td className="py-2 px-2">{f.activity?.name ?? "—"}</td>
-                              <td className="py-2 px-2">{f.month_index ? monthNamesLong[f.month_index - 1] : "—"}</td>
-                              <td className="py-2 px-2 text-muted-foreground">{new Date(f.due_date).toLocaleDateString(dateLocaleTag)}</td>
-                              <td className="py-2 px-2 text-right">
-                                <CreditNoteAmountDisplay
-                                  originalAmount={Number(f.amount_due)}
-                                  hasCreditNote={pay?.has_credit_note || inv?.creditStatus === "FULLY_CREDITED" || inv?.creditStatus === "PARTIALLY_CREDITED"}
-                                  creditNoteNumber={pay?.credit_note_number || inv?.creditNoteNumber}
-                                  creditedAmount={pay?.credited_amount || inv?.creditedAmount}
-                                  creditStatus={inv?.creditStatus}
-                                />
-                              </td>
-
-                              <td className="py-2 px-2">
-                                {f.is_paid ? (
-                                  <Badge className="bg-pastel-green text-pastel-green-foreground hover:bg-pastel-green">{tuitionT("status_paid")}</Badge>
-                                ) : pendingValidation ? (
-                                  <Badge className="bg-pastel-blue text-pastel-blue-foreground hover:bg-pastel-blue">{tuitionT("status_pending_validation")}</Badge>
-                                ) : rejected ? (
-                                  <Badge variant="outline" className="border-destructive text-destructive">{tuitionT("status_rejected")}</Badge>
-                                ) : overdue ? (
-                                  <Badge variant="destructive">{tuitionT("status_overdue")}</Badge>
-                                ) : (
-                                  <Badge variant="secondary">{tuitionT("status_pending")}</Badge>
-                                )}
-                              </td>
-                              <td className="py-2 px-2 align-middle text-center">{invoiceActionsForValidatedPayment(!!f.is_paid, pay, f, "activity")}</td>
-                              <td className="py-2 px-2 text-right">
-                                <div className="flex flex-wrap justify-end gap-2">
-                                  {pendingValidation && pay && !isParent && (
-                                    <>
-                                      {pay.proof_url && (
-                                        <Button size="sm" variant="outline" className="gap-1" onClick={() => viewProof(pay.proof_url!)}>
-                                          <Eye className="h-3.5 w-3.5" /> {tuitionT("view")}
-                                        </Button>
-                                      )}
-                                      {canValidatePaymentProofs && (
-                                        <>
-                                          <Button
-                                            size="sm"
-                                            className="gap-1 bg-pastel-green text-pastel-green-foreground hover:bg-pastel-green/80"
-                                            disabled={bulkValidating || validatingId === pay.id}
-                                            onClick={() => validateActivityPayment(f, pay)}
-                                          >
-                                            {validatingId === pay.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                                            {tuitionT("validate")}
-                                          </Button>
-                                          <Button
-                                            size="sm"
-                                            variant="outline"
-                                            className="gap-1 text-destructive"
-                                            disabled={bulkValidating || validatingId === pay.id}
-                                            onClick={() => { setRejectDialog(pay); setRejectReason(""); }}
-                                          >
-                                            <XCircle className="h-3.5 w-3.5" /> {tuitionT("reject")}
-                                          </Button>
-                                        </>
-                                      )}
-                                    </>
-                                  )}
-                                  {!f.is_paid && !pendingValidation && (
-                                    <>
-                                      {(!isParent || usarAnexoEncarregado) && (
-                                        <Button size="sm" variant="outline" className="gap-2" onClick={() => openRecordForActivity(f)}>
-                                          <Upload className="h-3.5 w-3.5" /> {isParent ? tuitionT("attach_proof") : tuitionT("record_payment")}
-                                        </Button>
-                                      )}
-                                      {isParent && !usarAnexoEncarregado && (
-                                        <span className="rounded-md border border-muted bg-muted/30 px-2 py-1.5 text-xs text-muted-foreground">
-                                          {tuitionT("in_person_payment_hint")}
-                                        </span>
-                                      )}
-                                      {!isParent && (
-                                        <Button size="sm" variant="outline" className="gap-2" onClick={() => sendActivityReminder(f)} disabled={remindingActFeeId === f.id || !f.student?.parent_id}>
-                                          {remindingActFeeId === f.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bell className="h-3.5 w-3.5" />}
-                                          {tuitionT("charge_single")}
-                                        </Button>
-                                      )}
-                                    </>
-                                  )}
-                                  <Button size="sm" variant="outline" className="gap-1" onClick={() => openDetailsForActivity(f, pay)}>
-                                    <FileText className="h-3.5 w-3.5" /> {embeddedT("view_details")}
-                                  </Button>
-                                  {!isParent && (
-                                    <DropdownMenu>
-                                      <DropdownMenuTrigger asChild>
-                                        <Button size="sm" variant="outline" className="h-8 w-8 p-0" aria-label={embeddedT("charge_actions")}>
-                                          <MoreVertical className="h-3.5 w-3.5" />
-                                        </Button>
-                                      </DropdownMenuTrigger>
-                                      <DropdownMenuContent align="end" className="w-52">
-                                        <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => openStatusChangeForActivity(f, pay)}>
-                                          <Pencil className="h-3.5 w-3.5" /> {embeddedT("change_status")}
-                                        </DropdownMenuItem>
-                                        {!f.is_paid && (
-                                          <>
-                                            <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => openEditCharge("activity", f)}>
-                                              <Wallet className="h-3.5 w-3.5" /> {embeddedT("edit_charge")}
-                                            </DropdownMenuItem>
-                                            <DropdownMenuSeparator />
-                                            <DropdownMenuItem className="gap-2 cursor-pointer text-destructive focus:text-destructive" onClick={() => openDeleteCharge("activity", f)}>
-                                              <Trash2 className="h-3.5 w-3.5" /> {embeddedT("delete_charge")}
-                                            </DropdownMenuItem>
-                                          </>
-                                        )}
-                                      </DropdownMenuContent>
-                                    </DropdownMenu>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                    <ListPaginationFooter
-                      pageFrom={actPage.pageFrom} pageTo={actPage.pageTo} total={filteredActivityFees.length}
-                      currentPage={actPage.page} totalPages={actPage.totalPages}
-                      onPrev={actPage.goPrev} onNext={actPage.goNext} canPrev={actPage.canPrev} canNext={actPage.canNext}
-                    />
-                  </div>
+                  <ChargesList
+                    labels={chargeListLabels}
+                    showBulkColumn={!isParent && canValidatePaymentProofs && filteredUnpaidActivityFeesForBulk.length > 0}
+                    bulkAllChecked={
+                      filteredUnpaidActivityFeesForBulk.length > 0 &&
+                      filteredUnpaidActivityFeesForBulk.every((f) => bulkSelectedActivityFeeIds.has(f.id))
+                    }
+                    bulkDisabled={bulkValidating}
+                    onBulkToggleAll={(checked) => {
+                      setBulkSelectedActivityFeeIds((prev) => {
+                        const next = new Set(prev);
+                        if (checked) filteredUnpaidActivityFeesForBulk.forEach((f) => next.add(f.id));
+                        else filteredUnpaidActivityFeesForBulk.forEach((f) => next.delete(f.id));
+                        return next;
+                      });
+                    }}
+                    rows={actPage.paged.map((f): ChargeListRow => {
+                      const pay = latestPaymentByActivityFee.get(f.id);
+                      const inv = (pay?.id ? invoiceByPaymentId[pay.id] : undefined) || invoiceByFeeId[f.id];
+                      const pendingValidation = !!pay && pay.status === "pendente";
+                      const { status, label: statusLabel } = chargeStatusOf(f.is_paid, pay, f.due_date);
+                      const month = f.month_index ? monthNamesLong[f.month_index - 1] : "";
+                      const subtitle = [f.activity?.name, month].filter(Boolean).join(" · ");
+                      const menuItems: ChargeListMenuItem[] = [
+                        {
+                          key: "details",
+                          label: embeddedT("view_details"),
+                          icon: <FileText className="h-3.5 w-3.5" />,
+                          onClick: () => openDetailsForActivity(f, pay ?? null),
+                        },
+                      ];
+                      if (!isParent) {
+                        menuItems.push({
+                          key: "status",
+                          label: embeddedT("change_status"),
+                          icon: <Pencil className="h-3.5 w-3.5" />,
+                          onClick: () => openStatusChangeForActivity(f, pay ?? null),
+                        });
+                      }
+                      if (pendingValidation && pay) {
+                        if (pay.proof_url) {
+                          menuItems.push({
+                            key: "proof",
+                            label: isParent ? tuitionT("view_proof") : tuitionT("view"),
+                            icon: <Eye className="h-3.5 w-3.5" />,
+                            onClick: () => viewProof(pay.proof_url!),
+                          });
+                        }
+                        if (!isParent && canValidatePaymentProofs) {
+                          menuItems.push({
+                            key: "reject",
+                            label: tuitionT("reject"),
+                            icon: <XCircle className="h-3.5 w-3.5" />,
+                            destructive: true,
+                            disabled: bulkValidating || validatingId === pay.id,
+                            onClick: () => {
+                              setRejectDialog(pay);
+                              setRejectReason("");
+                            },
+                          });
+                        }
+                      }
+                      if (!isParent && !f.is_paid && !pendingValidation) {
+                        menuItems.push({
+                          key: "remind",
+                          label: tuitionT("charge_single"),
+                          icon: <Bell className="h-3.5 w-3.5" />,
+                          disabled: remindingActFeeId === f.id,
+                          onClick: () => void sendActivityReminder(f),
+                        });
+                      }
+                      if (!isParent && !f.is_paid && Number(f.late_fee_amount) > 0) {
+                        menuItems.push({
+                          key: "rm-late",
+                          label: embeddedT("remove_late_fee"),
+                          icon: <Ban className="h-3.5 w-3.5" />,
+                          onClick: () => void removeLateFeeFromCharge("activity", f),
+                        });
+                      }
+                      if (!f.is_paid && !pendingValidation && (!isParent || usarAnexoEncarregado)) {
+                        menuItems.push({
+                          key: "record",
+                          label: isParent ? tuitionT("attach_proof") : tuitionT("record_payment"),
+                          icon: <Upload className="h-3.5 w-3.5" />,
+                          onClick: () => void openRecordForActivity(f),
+                        });
+                      }
+                      if (!isParent && !f.is_paid) {
+                        menuItems.push(
+                          {
+                            key: "edit",
+                            label: embeddedT("edit_charge"),
+                            icon: <Wallet className="h-3.5 w-3.5" />,
+                            onClick: () => openEditCharge("activity", f),
+                          },
+                          {
+                            key: "delete",
+                            label: embeddedT("delete_charge"),
+                            icon: <Trash2 className="h-3.5 w-3.5" />,
+                            destructive: true,
+                            separatorBefore: true,
+                            onClick: () => openDeleteCharge("activity", f),
+                          },
+                        );
+                      }
+                      let primaryAction: ChargeListRow["primaryAction"] = null;
+                      if (pendingValidation && pay && !isParent && canValidatePaymentProofs) {
+                        primaryAction = {
+                          label: tuitionT("validate"),
+                          kind: "validate",
+                          loading: validatingId === pay.id,
+                          disabled: bulkValidating || validatingId === pay.id,
+                          onClick: () => void validateActivityPayment(f, pay),
+                        };
+                      } else if (pendingValidation && pay && isParent && pay.proof_url) {
+                        primaryAction = {
+                          label: tuitionT("view_proof"),
+                          kind: "eye",
+                          onClick: () => viewProof(pay.proof_url!),
+                        };
+                      }
+                      const invoiceSlot = invoiceActionsForValidatedPayment(!!f.is_paid, pay, f, "activity");
+                      return {
+                        id: f.id,
+                        studentName: f.student?.full_name ?? "—",
+                        subtitle,
+                        dueDateLabel: new Date(f.due_date).toLocaleDateString(dateLocaleTag),
+                        amount: feeTotalDue(f),
+                        amountDueBase: Number(f.amount_due) || 0,
+                        lateFeeAmount: Number(f.late_fee_amount) || 0,
+                        status,
+                        statusLabel,
+                        showCheckbox: !f.is_paid,
+                        checkboxChecked: bulkSelectedActivityFeeIds.has(f.id),
+                        checkboxDisabled: bulkValidating || (!!pay && validatingId === pay.id),
+                        onCheckboxChange: (checked) => setBulkActivityFeeChecked(f.id, checked),
+                        hasCreditNote:
+                          pay?.has_credit_note ||
+                          inv?.creditStatus === "FULLY_CREDITED" ||
+                          inv?.creditStatus === "PARTIALLY_CREDITED",
+                        creditNoteNumber: pay?.credit_note_number || inv?.creditNoteNumber,
+                        creditedAmount: pay?.credited_amount || inv?.creditedAmount,
+                        creditStatus: inv?.creditStatus,
+                        primaryAction,
+                        invoiceSlot,
+                        menuItems,
+                      };
+                    })}
+                    footer={
+                      <ListPaginationFooter
+                        pageFrom={actPage.pageFrom}
+                        pageTo={actPage.pageTo}
+                        total={filteredActivityFees.length}
+                        currentPage={actPage.page}
+                        totalPages={actPage.totalPages}
+                        onPrev={actPage.goPrev}
+                        onNext={actPage.goNext}
+                        canPrev={actPage.canPrev}
+                        canNext={actPage.canNext}
+                      />
+                    }
+                  />
                 )}
               </CardContent>
             </Card>
@@ -5529,241 +5823,169 @@ export function PagamentosFinanceHub({
                   <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
                 ) : filteredTransportFees.length === 0 ? (
                   <p className="text-center py-10 text-muted-foreground">{tuitionT("no_fees_to_show")}</p>
-                ) : native ? (
-                  <div className="flex flex-col gap-3">
-                    {trPage.paged.map((f) => {
-                      const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
-                      const pay = latestPaymentByTransportFee.get(f.id);
-                      const pendingValidation = !!pay && pay.status === "pendente";
-                      const rejected = !!pay && pay.status === "rejeitado";
-                      const status = f.is_paid
-                        ? tuitionT("status_paid")
-                        : pendingValidation
-                          ? tuitionT("status_pending_validation")
-                          : rejected
-                            ? tuitionT("status_rejected")
-                            : overdue
-                              ? tuitionT("status_overdue")
-                              : tuitionT("status_pending");
-                      return (
-                        <NativeListRow
-                          key={f.id}
-                          title={f.student?.full_name ?? "—"}
-                          detail={[f.route?.name, status, fmtAOA(Number(f.amount_due))].filter(Boolean).join(" · ")}
-                          onClick={
-                            (pendingValidation && pay && !isParent && canValidatePaymentProofs) || pay?.proof_url
-                              ? () =>
-                                  setNativeCharge({
-                                    title: f.student?.full_name ?? "—",
-                                    onValidate:
-                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
-                                        ? () => validateTransportPayment(f, pay)
-                                        : undefined,
-                                    onReject:
-                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
-                                        ? () => {
-                                            setRejectDialog(pay);
-                                            setRejectReason("");
-                                          }
-                                        : undefined,
-                                    onView: pay?.proof_url ? () => viewProof(pay.proof_url!) : undefined,
-                                  })
-                              : undefined
-                          }
-                        />
-                      );
-                    })}
-                  </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b text-left text-muted-foreground">
-                          {!isParent && canValidatePaymentProofs && filteredUnpaidTransportFeesForBulk.length > 0 && (
-                            <th className="py-2 px-2 w-10 align-middle">
-                              <Checkbox
-                                disabled={bulkValidating}
-                                checked={
-                                  filteredUnpaidTransportFeesForBulk.length > 0 &&
-                                  filteredUnpaidTransportFeesForBulk.every((row) =>
-                                    bulkSelectedTransportFeeIds.has(row.id),
-                                  )
-                                }
-                                onCheckedChange={(v) => {
-                                  const checked = v === true;
-                                  setBulkSelectedTransportFeeIds((prev) => {
-                                    const next = new Set(prev);
-                                    if (checked) {
-                                      filteredUnpaidTransportFeesForBulk.forEach((row) =>
-                                        next.add(row.id),
-                                      );
-                                    } else {
-                                      filteredUnpaidTransportFeesForBulk.forEach((row) =>
-                                        next.delete(row.id),
-                                      );
-                                    }
-                                    return next;
-                                  });
-                                }}
-                                aria-label={tuitionT("select_all_unpaid_aria")}
-                              />
-                            </th>
-                          )}
-                          <th className="py-2 px-2">{tuitionT("col_student")}</th>
-                          <th className="py-2 px-2">{embeddedT("col_route")}</th>
-                          <th className="py-2 px-2">{tuitionT("col_month")}</th>
-                          <th className="py-2 px-2">{tuitionT("col_due")}</th>
-                          <th className="py-2 px-2">{tuitionT("col_value")}</th>
-                          <th className="py-2 px-2">{tuitionT("col_status")}</th>
-                          <th className="py-2 px-2 text-center w-12" title={embeddedT("col_ft_title")}>
-                            {tuitionT("col_ft_abbr")}
-                          </th>
-                          <th className="py-2 px-2 text-right">{tuitionT("col_action_right")}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {trPage.paged.map((f) => {
-                          const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
-                          const pay = latestPaymentByTransportFee.get(f.id);
-                          const inv = (pay?.id ? invoiceByPaymentId[pay.id] : undefined) || invoiceByFeeId[f.id];
-                          const pendingValidation = !!pay && pay.status === "pendente";
-                          const rejected = !!pay && pay.status === "rejeitado";
-                          return (
-                            <tr key={f.id} className="border-b hover:bg-muted/30">
-                              {!isParent && canValidatePaymentProofs && filteredUnpaidTransportFeesForBulk.length > 0 && (
-                                <td className="py-2 px-2 align-middle w-10">
-                                  {!f.is_paid ? (
-                                    <Checkbox
-                                      disabled={bulkValidating || (!!pay && validatingId === pay.id)}
-                                      checked={bulkSelectedTransportFeeIds.has(f.id)}
-                                      onCheckedChange={(v) => setBulkTransportFeeChecked(f.id, v === true)}
-                                      title={embeddedT("bulk_row_include_hint")}
-                                    />
-                                  ) : null}
-                                </td>
-                              )}
-                              <td className="py-2 px-2 font-medium">{f.student?.full_name ?? "—"}</td>
-                              <td className="py-2 px-2">{f.route?.name ?? "—"}</td>
-                              <td className="py-2 px-2">{f.month_index ? monthNamesLong[f.month_index - 1] : "—"}</td>
-                              <td className="py-2 px-2 text-muted-foreground">{new Date(f.due_date).toLocaleDateString(dateLocaleTag)}</td>
-                              <td className="py-2 px-2 text-right">
-                                <CreditNoteAmountDisplay
-                                  originalAmount={Number(f.amount_due)}
-                                  hasCreditNote={pay?.has_credit_note || inv?.creditStatus === "FULLY_CREDITED" || inv?.creditStatus === "PARTIALLY_CREDITED"}
-                                  creditNoteNumber={pay?.credit_note_number || inv?.creditNoteNumber}
-                                  creditedAmount={pay?.credited_amount || inv?.creditedAmount}
-                                  creditStatus={inv?.creditStatus}
-                                />
-                              </td>
-
-                              <td className="py-2 px-2">
-                                {f.is_paid ? (
-                                  <Badge className="bg-pastel-green text-pastel-green-foreground hover:bg-pastel-green">{tuitionT("status_paid")}</Badge>
-                                ) : pendingValidation ? (
-                                  <Badge className="bg-pastel-blue text-pastel-blue-foreground hover:bg-pastel-blue">{tuitionT("status_pending_validation")}</Badge>
-                                ) : rejected ? (
-                                  <Badge variant="outline" className="border-destructive text-destructive">{tuitionT("status_rejected")}</Badge>
-                                ) : overdue ? (
-                                  <Badge variant="destructive">{tuitionT("status_overdue")}</Badge>
-                                ) : (
-                                  <Badge variant="secondary">{tuitionT("status_pending")}</Badge>
-                                )}
-                              </td>
-                              <td className="py-2 px-2 align-middle text-center">{invoiceActionsForValidatedPayment(!!f.is_paid, pay, f, "transport")}</td>
-                              <td className="py-2 px-2 text-right">
-                                <div className="flex flex-wrap justify-end gap-2">
-                                  {pendingValidation && pay && !isParent && (
-                                    <>
-                                      {pay.proof_url && (
-                                        <Button size="sm" variant="outline" className="gap-1" onClick={() => viewProof(pay.proof_url!)}>
-                                          <Eye className="h-3.5 w-3.5" /> {tuitionT("view")}
-                                        </Button>
-                                      )}
-                                      {canValidatePaymentProofs && (
-                                        <>
-                                          <Button
-                                            size="sm"
-                                            className="gap-1 bg-pastel-green text-pastel-green-foreground hover:bg-pastel-green/80"
-                                            disabled={bulkValidating || validatingId === pay.id}
-                                            onClick={() => validateTransportPayment(f, pay)}
-                                          >
-                                            {validatingId === pay.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                                            {tuitionT("validate")}
-                                          </Button>
-                                          <Button
-                                            size="sm"
-                                            variant="outline"
-                                            className="gap-1 text-destructive"
-                                            disabled={bulkValidating || validatingId === pay.id}
-                                            onClick={() => { setRejectDialog(pay); setRejectReason(""); }}
-                                          >
-                                            <XCircle className="h-3.5 w-3.5" /> {tuitionT("reject")}
-                                          </Button>
-                                        </>
-                                      )}
-                                    </>
-                                  )}
-                                  {!f.is_paid && !pendingValidation && (
-                                    <>
-                                      {(!isParent || usarAnexoEncarregado) && (
-                                        <Button size="sm" variant="outline" className="gap-2" onClick={() => openRecordForTransport(f)}>
-                                          <Upload className="h-3.5 w-3.5" /> {isParent ? tuitionT("attach_proof") : tuitionT("record_payment")}
-                                        </Button>
-                                      )}
-                                      {isParent && !usarAnexoEncarregado && (
-                                        <span className="rounded-md border border-muted bg-muted/30 px-2 py-1.5 text-xs text-muted-foreground">
-                                          {tuitionT("in_person_payment_hint")}
-                                        </span>
-                                      )}
-                                      {!isParent && (
-                                        <Button size="sm" variant="outline" className="gap-2" onClick={() => sendTransportReminder(f)} disabled={remindingTrFeeId === f.id || !f.student?.parent_id}>
-                                          {remindingTrFeeId === f.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bell className="h-3.5 w-3.5" />}
-                                          {tuitionT("charge_single")}
-                                        </Button>
-                                      )}
-                                    </>
-                                  )}
-                                  <Button size="sm" variant="outline" className="gap-1" onClick={() => openDetailsForTransport(f, pay)}>
-                                    <FileText className="h-3.5 w-3.5" /> {embeddedT("view_details")}
-                                  </Button>
-                                  {!isParent && (
-                                    <DropdownMenu>
-                                      <DropdownMenuTrigger asChild>
-                                        <Button size="sm" variant="outline" className="h-8 w-8 p-0" aria-label={embeddedT("charge_actions")}>
-                                          <MoreVertical className="h-3.5 w-3.5" />
-                                        </Button>
-                                      </DropdownMenuTrigger>
-                                      <DropdownMenuContent align="end" className="w-52">
-                                        <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => openStatusChangeForTransport(f, pay)}>
-                                          <Pencil className="h-3.5 w-3.5" /> {embeddedT("change_status")}
-                                        </DropdownMenuItem>
-                                        {!f.is_paid && (
-                                          <>
-                                            <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => openEditCharge("transport", f)}>
-                                              <Wallet className="h-3.5 w-3.5" /> {embeddedT("edit_charge")}
-                                            </DropdownMenuItem>
-                                            <DropdownMenuSeparator />
-                                            <DropdownMenuItem className="gap-2 cursor-pointer text-destructive focus:text-destructive" onClick={() => openDeleteCharge("transport", f)}>
-                                              <Trash2 className="h-3.5 w-3.5" /> {embeddedT("delete_charge")}
-                                            </DropdownMenuItem>
-                                          </>
-                                        )}
-                                      </DropdownMenuContent>
-                                    </DropdownMenu>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                    <ListPaginationFooter
-                      pageFrom={trPage.pageFrom} pageTo={trPage.pageTo} total={filteredTransportFees.length}
-                      currentPage={trPage.page} totalPages={trPage.totalPages}
-                      onPrev={trPage.goPrev} onNext={trPage.goNext} canPrev={trPage.canPrev} canNext={trPage.canNext}
-                    />
-                  </div>
+                  <ChargesList
+                    labels={chargeListLabels}
+                    showBulkColumn={!isParent && canValidatePaymentProofs && filteredUnpaidTransportFeesForBulk.length > 0}
+                    bulkAllChecked={
+                      filteredUnpaidTransportFeesForBulk.length > 0 &&
+                      filteredUnpaidTransportFeesForBulk.every((f) => bulkSelectedTransportFeeIds.has(f.id))
+                    }
+                    bulkDisabled={bulkValidating}
+                    onBulkToggleAll={(checked) => {
+                      setBulkSelectedTransportFeeIds((prev) => {
+                        const next = new Set(prev);
+                        if (checked) filteredUnpaidTransportFeesForBulk.forEach((f) => next.add(f.id));
+                        else filteredUnpaidTransportFeesForBulk.forEach((f) => next.delete(f.id));
+                        return next;
+                      });
+                    }}
+                    rows={trPage.paged.map((f): ChargeListRow => {
+                      const pay = latestPaymentByTransportFee.get(f.id);
+                      const inv = (pay?.id ? invoiceByPaymentId[pay.id] : undefined) || invoiceByFeeId[f.id];
+                      const pendingValidation = !!pay && pay.status === "pendente";
+                      const { status, label: statusLabel } = chargeStatusOf(f.is_paid, pay, f.due_date);
+                      const month = f.month_index ? monthNamesLong[f.month_index - 1] : "";
+                      const subtitle = [f.route?.name, month].filter(Boolean).join(" · ");
+                      const menuItems: ChargeListMenuItem[] = [
+                        {
+                          key: "details",
+                          label: embeddedT("view_details"),
+                          icon: <FileText className="h-3.5 w-3.5" />,
+                          onClick: () => openDetailsForTransport(f, pay ?? null),
+                        },
+                      ];
+                      if (!isParent) {
+                        menuItems.push({
+                          key: "status",
+                          label: embeddedT("change_status"),
+                          icon: <Pencil className="h-3.5 w-3.5" />,
+                          onClick: () => openStatusChangeForTransport(f, pay ?? null),
+                        });
+                      }
+                      if (pendingValidation && pay) {
+                        if (pay.proof_url) {
+                          menuItems.push({
+                            key: "proof",
+                            label: isParent ? tuitionT("view_proof") : tuitionT("view"),
+                            icon: <Eye className="h-3.5 w-3.5" />,
+                            onClick: () => viewProof(pay.proof_url!),
+                          });
+                        }
+                        if (!isParent && canValidatePaymentProofs) {
+                          menuItems.push({
+                            key: "reject",
+                            label: tuitionT("reject"),
+                            icon: <XCircle className="h-3.5 w-3.5" />,
+                            destructive: true,
+                            disabled: bulkValidating || validatingId === pay.id,
+                            onClick: () => {
+                              setRejectDialog(pay);
+                              setRejectReason("");
+                            },
+                          });
+                        }
+                      }
+                      if (!isParent && !f.is_paid && !pendingValidation) {
+                        menuItems.push({
+                          key: "remind",
+                          label: tuitionT("charge_single"),
+                          icon: <Bell className="h-3.5 w-3.5" />,
+                          disabled: remindingTrFeeId === f.id,
+                          onClick: () => void sendTransportReminder(f),
+                        });
+                      }
+                      if (!isParent && !f.is_paid && Number(f.late_fee_amount) > 0) {
+                        menuItems.push({
+                          key: "rm-late",
+                          label: embeddedT("remove_late_fee"),
+                          icon: <Ban className="h-3.5 w-3.5" />,
+                          onClick: () => void removeLateFeeFromCharge("transport", f),
+                        });
+                      }
+                      if (!f.is_paid && !pendingValidation && (!isParent || usarAnexoEncarregado)) {
+                        menuItems.push({
+                          key: "record",
+                          label: isParent ? tuitionT("attach_proof") : tuitionT("record_payment"),
+                          icon: <Upload className="h-3.5 w-3.5" />,
+                          onClick: () => void openRecordForTransport(f),
+                        });
+                      }
+                      if (!isParent && !f.is_paid) {
+                        menuItems.push(
+                          {
+                            key: "edit",
+                            label: embeddedT("edit_charge"),
+                            icon: <Wallet className="h-3.5 w-3.5" />,
+                            onClick: () => openEditCharge("transport", f),
+                          },
+                          {
+                            key: "delete",
+                            label: embeddedT("delete_charge"),
+                            icon: <Trash2 className="h-3.5 w-3.5" />,
+                            destructive: true,
+                            separatorBefore: true,
+                            onClick: () => openDeleteCharge("transport", f),
+                          },
+                        );
+                      }
+                      let primaryAction: ChargeListRow["primaryAction"] = null;
+                      if (pendingValidation && pay && !isParent && canValidatePaymentProofs) {
+                        primaryAction = {
+                          label: tuitionT("validate"),
+                          kind: "validate",
+                          loading: validatingId === pay.id,
+                          disabled: bulkValidating || validatingId === pay.id,
+                          onClick: () => void validateTransportPayment(f, pay),
+                        };
+                      } else if (pendingValidation && pay && isParent && pay.proof_url) {
+                        primaryAction = {
+                          label: tuitionT("view_proof"),
+                          kind: "eye",
+                          onClick: () => viewProof(pay.proof_url!),
+                        };
+                      }
+                      const invoiceSlot = invoiceActionsForValidatedPayment(!!f.is_paid, pay, f, "transport");
+                      return {
+                        id: f.id,
+                        studentName: f.student?.full_name ?? "—",
+                        subtitle,
+                        dueDateLabel: new Date(f.due_date).toLocaleDateString(dateLocaleTag),
+                        amount: feeTotalDue(f),
+                        amountDueBase: Number(f.amount_due) || 0,
+                        lateFeeAmount: Number(f.late_fee_amount) || 0,
+                        status,
+                        statusLabel,
+                        showCheckbox: !f.is_paid,
+                        checkboxChecked: bulkSelectedTransportFeeIds.has(f.id),
+                        checkboxDisabled: bulkValidating || (!!pay && validatingId === pay.id),
+                        onCheckboxChange: (checked) => setBulkTransportFeeChecked(f.id, checked),
+                        hasCreditNote:
+                          pay?.has_credit_note ||
+                          inv?.creditStatus === "FULLY_CREDITED" ||
+                          inv?.creditStatus === "PARTIALLY_CREDITED",
+                        creditNoteNumber: pay?.credit_note_number || inv?.creditNoteNumber,
+                        creditedAmount: pay?.credited_amount || inv?.creditedAmount,
+                        creditStatus: inv?.creditStatus,
+                        primaryAction,
+                        invoiceSlot,
+                        menuItems,
+                      };
+                    })}
+                    footer={
+                      <ListPaginationFooter
+                        pageFrom={trPage.pageFrom}
+                        pageTo={trPage.pageTo}
+                        total={filteredTransportFees.length}
+                        currentPage={trPage.page}
+                        totalPages={trPage.totalPages}
+                        onPrev={trPage.goPrev}
+                        onNext={trPage.goNext}
+                        canPrev={trPage.canPrev}
+                        canNext={trPage.canNext}
+                      />
+                    }
+                  />
                 )}
               </CardContent>
             </Card>
@@ -5955,241 +6177,169 @@ export function PagamentosFinanceHub({
                   <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
                 ) : filteredMealFees.length === 0 ? (
                   <p className="text-center py-10 text-muted-foreground">{tuitionT("no_fees_to_show")}</p>
-                ) : native ? (
-                  <div className="flex flex-col gap-3">
-                    {mealPage.paged.map((f) => {
-                      const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
-                      const pay = latestPaymentByMealFee.get(f.id);
-                      const pendingValidation = !!pay && pay.status === "pendente";
-                      const rejected = !!pay && pay.status === "rejeitado";
-                      const status = f.is_paid
-                        ? tuitionT("status_paid")
-                        : pendingValidation
-                          ? tuitionT("status_pending_validation")
-                          : rejected
-                            ? tuitionT("status_rejected")
-                            : overdue
-                              ? tuitionT("status_overdue")
-                              : tuitionT("status_pending");
-                      return (
-                        <NativeListRow
-                          key={f.id}
-                          title={f.student?.full_name ?? "—"}
-                          detail={[f.meal_program?.name, status, fmtAOA(Number(f.amount_due))].filter(Boolean).join(" · ")}
-                          onClick={
-                            (pendingValidation && pay && !isParent && canValidatePaymentProofs) || pay?.proof_url
-                              ? () =>
-                                  setNativeCharge({
-                                    title: f.student?.full_name ?? "—",
-                                    onValidate:
-                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
-                                        ? () => validateMealPayment(f, pay)
-                                        : undefined,
-                                    onReject:
-                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
-                                        ? () => {
-                                            setRejectDialog(pay);
-                                            setRejectReason("");
-                                          }
-                                        : undefined,
-                                    onView: pay?.proof_url ? () => viewProof(pay.proof_url!) : undefined,
-                                  })
-                              : undefined
-                          }
-                        />
-                      );
-                    })}
-                  </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b text-left text-muted-foreground">
-                          {!isParent && canValidatePaymentProofs && filteredUnpaidMealFeesForBulk.length > 0 && (
-                            <th className="py-2 px-2 w-10 align-middle">
-                              <Checkbox
-                                disabled={bulkValidating}
-                                checked={
-                                  filteredUnpaidMealFeesForBulk.length > 0 &&
-                                  filteredUnpaidMealFeesForBulk.every((row) =>
-                                    bulkSelectedMealFeeIds.has(row.id),
-                                  )
-                                }
-                                onCheckedChange={(v) => {
-                                  const checked = v === true;
-                                  setBulkSelectedMealFeeIds((prev) => {
-                                    const next = new Set(prev);
-                                    if (checked) {
-                                      filteredUnpaidMealFeesForBulk.forEach((row) =>
-                                        next.add(row.id),
-                                      );
-                                    } else {
-                                      filteredUnpaidMealFeesForBulk.forEach((row) =>
-                                        next.delete(row.id),
-                                      );
-                                    }
-                                    return next;
-                                  });
-                                }}
-                                aria-label={tuitionT("select_all_unpaid_aria")}
-                              />
-                            </th>
-                          )}
-                          <th className="py-2 px-2">{tuitionT("col_student")}</th>
-                          <th className="py-2 px-2">{embeddedT("col_plan")}</th>
-                          <th className="py-2 px-2">{tuitionT("col_month")}</th>
-                          <th className="py-2 px-2">{tuitionT("col_due")}</th>
-                          <th className="py-2 px-2">{tuitionT("col_value")}</th>
-                          <th className="py-2 px-2">{tuitionT("col_status")}</th>
-                          <th className="py-2 px-2 text-center w-12" title={embeddedT("col_ft_title")}>
-                            {tuitionT("col_ft_abbr")}
-                          </th>
-                          <th className="py-2 px-2 text-right">{tuitionT("col_action_right")}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {mealPage.paged.map((f) => {
-                          const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
-                          const pay = latestPaymentByMealFee.get(f.id);
-                          const inv = (pay?.id ? invoiceByPaymentId[pay.id] : undefined) || invoiceByFeeId[f.id];
-                          const pendingValidation = !!pay && pay.status === "pendente";
-                          const rejected = !!pay && pay.status === "rejeitado";
-                          return (
-                            <tr key={f.id} className="border-b hover:bg-muted/30">
-                              {!isParent && canValidatePaymentProofs && filteredUnpaidMealFeesForBulk.length > 0 && (
-                                <td className="py-2 px-2 align-middle w-10">
-                                  {!f.is_paid ? (
-                                    <Checkbox
-                                      disabled={bulkValidating || (!!pay && validatingId === pay.id)}
-                                      checked={bulkSelectedMealFeeIds.has(f.id)}
-                                      onCheckedChange={(v) => setBulkMealFeeChecked(f.id, v === true)}
-                                      title={embeddedT("bulk_row_include_hint")}
-                                    />
-                                  ) : null}
-                                </td>
-                              )}
-                              <td className="py-2 px-2 font-medium">{f.student?.full_name ?? "—"}</td>
-                              <td className="py-2 px-2">{f.meal_program?.name ?? "—"}</td>
-                              <td className="py-2 px-2">{f.month_index ? monthNamesLong[f.month_index - 1] : "—"}</td>
-                              <td className="py-2 px-2 text-muted-foreground">{new Date(f.due_date).toLocaleDateString(dateLocaleTag)}</td>
-                              <td className="py-2 px-2 text-right">
-                                <CreditNoteAmountDisplay
-                                  originalAmount={Number(f.amount_due)}
-                                  hasCreditNote={pay?.has_credit_note || inv?.creditStatus === "FULLY_CREDITED" || inv?.creditStatus === "PARTIALLY_CREDITED"}
-                                  creditNoteNumber={pay?.credit_note_number || inv?.creditNoteNumber}
-                                  creditedAmount={pay?.credited_amount || inv?.creditedAmount}
-                                  creditStatus={inv?.creditStatus}
-                                />
-                              </td>
-
-                              <td className="py-2 px-2">
-                                {f.is_paid ? (
-                                  <Badge className="bg-pastel-green text-pastel-green-foreground hover:bg-pastel-green">{tuitionT("status_paid")}</Badge>
-                                ) : pendingValidation ? (
-                                  <Badge className="bg-pastel-blue text-pastel-blue-foreground hover:bg-pastel-blue">{tuitionT("status_pending_validation")}</Badge>
-                                ) : rejected ? (
-                                  <Badge variant="outline" className="border-destructive text-destructive">{tuitionT("status_rejected")}</Badge>
-                                ) : overdue ? (
-                                  <Badge variant="destructive">{tuitionT("status_overdue")}</Badge>
-                                ) : (
-                                  <Badge variant="secondary">{tuitionT("status_pending")}</Badge>
-                                )}
-                              </td>
-                              <td className="py-2 px-2 align-middle text-center">{invoiceActionsForValidatedPayment(!!f.is_paid, pay, f, "meal")}</td>
-                              <td className="py-2 px-2 text-right">
-                                <div className="flex flex-wrap justify-end gap-2">
-                                  {pendingValidation && pay && !isParent && (
-                                    <>
-                                      {pay.proof_url && (
-                                        <Button size="sm" variant="outline" className="gap-1" onClick={() => viewProof(pay.proof_url!)}>
-                                          <Eye className="h-3.5 w-3.5" /> {tuitionT("view")}
-                                        </Button>
-                                      )}
-                                      {canValidatePaymentProofs && (
-                                        <>
-                                          <Button
-                                            size="sm"
-                                            className="gap-1 bg-pastel-green text-pastel-green-foreground hover:bg-pastel-green/80"
-                                            disabled={bulkValidating || validatingId === pay.id}
-                                            onClick={() => validateMealPayment(f, pay)}
-                                          >
-                                            {validatingId === pay.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                                            {tuitionT("validate")}
-                                          </Button>
-                                          <Button
-                                            size="sm"
-                                            variant="outline"
-                                            className="gap-1 text-destructive"
-                                            disabled={bulkValidating || validatingId === pay.id}
-                                            onClick={() => { setRejectDialog(pay); setRejectReason(""); }}
-                                          >
-                                            <XCircle className="h-3.5 w-3.5" /> {tuitionT("reject")}
-                                          </Button>
-                                        </>
-                                      )}
-                                    </>
-                                  )}
-                                  {!f.is_paid && !pendingValidation && (
-                                    <>
-                                      {(!isParent || usarAnexoEncarregado) && (
-                                        <Button size="sm" variant="outline" className="gap-2" onClick={() => openRecordForMeal(f)}>
-                                          <Upload className="h-3.5 w-3.5" /> {isParent ? tuitionT("attach_proof") : tuitionT("record_payment")}
-                                        </Button>
-                                      )}
-                                      {isParent && !usarAnexoEncarregado && (
-                                        <span className="rounded-md border border-muted bg-muted/30 px-2 py-1.5 text-xs text-muted-foreground">
-                                          {tuitionT("in_person_payment_hint")}
-                                        </span>
-                                      )}
-                                      {!isParent && (
-                                        <Button size="sm" variant="outline" className="gap-2" onClick={() => sendMealReminder(f)} disabled={remindingMeFeeId === f.id || !f.student?.parent_id}>
-                                          {remindingMeFeeId === f.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bell className="h-3.5 w-3.5" />}
-                                          {tuitionT("charge_single")}
-                                        </Button>
-                                      )}
-                                    </>
-                                  )}
-                                  <Button size="sm" variant="outline" className="gap-1" onClick={() => openDetailsForMeal(f, pay)}>
-                                    <FileText className="h-3.5 w-3.5" /> {embeddedT("view_details")}
-                                  </Button>
-                                  {!isParent && (
-                                    <DropdownMenu>
-                                      <DropdownMenuTrigger asChild>
-                                        <Button size="sm" variant="outline" className="h-8 w-8 p-0" aria-label={embeddedT("charge_actions")}>
-                                          <MoreVertical className="h-3.5 w-3.5" />
-                                        </Button>
-                                      </DropdownMenuTrigger>
-                                      <DropdownMenuContent align="end" className="w-52">
-                                        <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => openStatusChangeForMeal(f, pay)}>
-                                          <Pencil className="h-3.5 w-3.5" /> {embeddedT("change_status")}
-                                        </DropdownMenuItem>
-                                        {!f.is_paid && (
-                                          <>
-                                            <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => openEditCharge("meal", f)}>
-                                              <Wallet className="h-3.5 w-3.5" /> {embeddedT("edit_charge")}
-                                            </DropdownMenuItem>
-                                            <DropdownMenuSeparator />
-                                            <DropdownMenuItem className="gap-2 cursor-pointer text-destructive focus:text-destructive" onClick={() => openDeleteCharge("meal", f)}>
-                                              <Trash2 className="h-3.5 w-3.5" /> {embeddedT("delete_charge")}
-                                            </DropdownMenuItem>
-                                          </>
-                                        )}
-                                      </DropdownMenuContent>
-                                    </DropdownMenu>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                    <ListPaginationFooter
-                      pageFrom={mealPage.pageFrom} pageTo={mealPage.pageTo} total={filteredMealFees.length}
-                      currentPage={mealPage.page} totalPages={mealPage.totalPages}
-                      onPrev={mealPage.goPrev} onNext={mealPage.goNext} canPrev={mealPage.canPrev} canNext={mealPage.canNext}
-                    />
-                  </div>
+                  <ChargesList
+                    labels={chargeListLabels}
+                    showBulkColumn={!isParent && canValidatePaymentProofs && filteredUnpaidMealFeesForBulk.length > 0}
+                    bulkAllChecked={
+                      filteredUnpaidMealFeesForBulk.length > 0 &&
+                      filteredUnpaidMealFeesForBulk.every((f) => bulkSelectedMealFeeIds.has(f.id))
+                    }
+                    bulkDisabled={bulkValidating}
+                    onBulkToggleAll={(checked) => {
+                      setBulkSelectedMealFeeIds((prev) => {
+                        const next = new Set(prev);
+                        if (checked) filteredUnpaidMealFeesForBulk.forEach((f) => next.add(f.id));
+                        else filteredUnpaidMealFeesForBulk.forEach((f) => next.delete(f.id));
+                        return next;
+                      });
+                    }}
+                    rows={mealPage.paged.map((f): ChargeListRow => {
+                      const pay = latestPaymentByMealFee.get(f.id);
+                      const inv = (pay?.id ? invoiceByPaymentId[pay.id] : undefined) || invoiceByFeeId[f.id];
+                      const pendingValidation = !!pay && pay.status === "pendente";
+                      const { status, label: statusLabel } = chargeStatusOf(f.is_paid, pay, f.due_date);
+                      const month = f.month_index ? monthNamesLong[f.month_index - 1] : "";
+                      const subtitle = [f.meal_program?.name, month].filter(Boolean).join(" · ");
+                      const menuItems: ChargeListMenuItem[] = [
+                        {
+                          key: "details",
+                          label: embeddedT("view_details"),
+                          icon: <FileText className="h-3.5 w-3.5" />,
+                          onClick: () => openDetailsForMeal(f, pay ?? null),
+                        },
+                      ];
+                      if (!isParent) {
+                        menuItems.push({
+                          key: "status",
+                          label: embeddedT("change_status"),
+                          icon: <Pencil className="h-3.5 w-3.5" />,
+                          onClick: () => openStatusChangeForMeal(f, pay ?? null),
+                        });
+                      }
+                      if (pendingValidation && pay) {
+                        if (pay.proof_url) {
+                          menuItems.push({
+                            key: "proof",
+                            label: isParent ? tuitionT("view_proof") : tuitionT("view"),
+                            icon: <Eye className="h-3.5 w-3.5" />,
+                            onClick: () => viewProof(pay.proof_url!),
+                          });
+                        }
+                        if (!isParent && canValidatePaymentProofs) {
+                          menuItems.push({
+                            key: "reject",
+                            label: tuitionT("reject"),
+                            icon: <XCircle className="h-3.5 w-3.5" />,
+                            destructive: true,
+                            disabled: bulkValidating || validatingId === pay.id,
+                            onClick: () => {
+                              setRejectDialog(pay);
+                              setRejectReason("");
+                            },
+                          });
+                        }
+                      }
+                      if (!isParent && !f.is_paid && !pendingValidation) {
+                        menuItems.push({
+                          key: "remind",
+                          label: tuitionT("charge_single"),
+                          icon: <Bell className="h-3.5 w-3.5" />,
+                          disabled: remindingMeFeeId === f.id,
+                          onClick: () => void sendMealReminder(f),
+                        });
+                      }
+                      if (!isParent && !f.is_paid && Number(f.late_fee_amount) > 0) {
+                        menuItems.push({
+                          key: "rm-late",
+                          label: embeddedT("remove_late_fee"),
+                          icon: <Ban className="h-3.5 w-3.5" />,
+                          onClick: () => void removeLateFeeFromCharge("meal", f),
+                        });
+                      }
+                      if (!f.is_paid && !pendingValidation && (!isParent || usarAnexoEncarregado)) {
+                        menuItems.push({
+                          key: "record",
+                          label: isParent ? tuitionT("attach_proof") : tuitionT("record_payment"),
+                          icon: <Upload className="h-3.5 w-3.5" />,
+                          onClick: () => void openRecordForMeal(f),
+                        });
+                      }
+                      if (!isParent && !f.is_paid) {
+                        menuItems.push(
+                          {
+                            key: "edit",
+                            label: embeddedT("edit_charge"),
+                            icon: <Wallet className="h-3.5 w-3.5" />,
+                            onClick: () => openEditCharge("meal", f),
+                          },
+                          {
+                            key: "delete",
+                            label: embeddedT("delete_charge"),
+                            icon: <Trash2 className="h-3.5 w-3.5" />,
+                            destructive: true,
+                            separatorBefore: true,
+                            onClick: () => openDeleteCharge("meal", f),
+                          },
+                        );
+                      }
+                      let primaryAction: ChargeListRow["primaryAction"] = null;
+                      if (pendingValidation && pay && !isParent && canValidatePaymentProofs) {
+                        primaryAction = {
+                          label: tuitionT("validate"),
+                          kind: "validate",
+                          loading: validatingId === pay.id,
+                          disabled: bulkValidating || validatingId === pay.id,
+                          onClick: () => void validateMealPayment(f, pay),
+                        };
+                      } else if (pendingValidation && pay && isParent && pay.proof_url) {
+                        primaryAction = {
+                          label: tuitionT("view_proof"),
+                          kind: "eye",
+                          onClick: () => viewProof(pay.proof_url!),
+                        };
+                      }
+                      const invoiceSlot = invoiceActionsForValidatedPayment(!!f.is_paid, pay, f, "meal");
+                      return {
+                        id: f.id,
+                        studentName: f.student?.full_name ?? "—",
+                        subtitle,
+                        dueDateLabel: new Date(f.due_date).toLocaleDateString(dateLocaleTag),
+                        amount: feeTotalDue(f),
+                        amountDueBase: Number(f.amount_due) || 0,
+                        lateFeeAmount: Number(f.late_fee_amount) || 0,
+                        status,
+                        statusLabel,
+                        showCheckbox: !f.is_paid,
+                        checkboxChecked: bulkSelectedMealFeeIds.has(f.id),
+                        checkboxDisabled: bulkValidating || (!!pay && validatingId === pay.id),
+                        onCheckboxChange: (checked) => setBulkMealFeeChecked(f.id, checked),
+                        hasCreditNote:
+                          pay?.has_credit_note ||
+                          inv?.creditStatus === "FULLY_CREDITED" ||
+                          inv?.creditStatus === "PARTIALLY_CREDITED",
+                        creditNoteNumber: pay?.credit_note_number || inv?.creditNoteNumber,
+                        creditedAmount: pay?.credited_amount || inv?.creditedAmount,
+                        creditStatus: inv?.creditStatus,
+                        primaryAction,
+                        invoiceSlot,
+                        menuItems,
+                      };
+                    })}
+                    footer={
+                      <ListPaginationFooter
+                        pageFrom={mealPage.pageFrom}
+                        pageTo={mealPage.pageTo}
+                        total={filteredMealFees.length}
+                        currentPage={mealPage.page}
+                        totalPages={mealPage.totalPages}
+                        onPrev={mealPage.goPrev}
+                        onNext={mealPage.goNext}
+                        canPrev={mealPage.canPrev}
+                        canNext={mealPage.canNext}
+                      />
+                    }
+                  />
                 )}
               </CardContent>
             </Card>
@@ -6381,248 +6531,169 @@ export function PagamentosFinanceHub({
                   <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
                 ) : filteredEventFees.length === 0 ? (
                   <p className="text-center py-10 text-muted-foreground">{tuitionT("no_fees_to_show")}</p>
-                ) : native ? (
-                  <div className="flex flex-col gap-3">
-                    {evPage.paged.map((f) => {
-                      const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
-                      const pay = latestPaymentByEventFee.get(f.id);
-                      const pendingValidation = !!pay && pay.status === "pendente";
-                      const rejected = !!pay && pay.status === "rejeitado";
-                      const status = f.is_paid
-                        ? tuitionT("status_paid")
-                        : pendingValidation
-                          ? tuitionT("status_pending_validation")
-                          : rejected
-                            ? tuitionT("status_rejected")
-                            : overdue
-                              ? tuitionT("status_overdue")
-                              : tuitionT("status_pending");
-                      return (
-                        <NativeListRow
-                          key={f.id}
-                          title={f.student?.full_name ?? "—"}
-                          detail={[f.event?.title, status, fmtAOA(Number(f.amount_due))].filter(Boolean).join(" · ")}
-                          onClick={
-                            (pendingValidation && pay && !isParent && canValidatePaymentProofs) || pay?.proof_url
-                              ? () =>
-                                  setNativeCharge({
-                                    title: f.student?.full_name ?? "—",
-                                    onValidate:
-                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
-                                        ? () => validateEventPayment(f, pay)
-                                        : undefined,
-                                    onReject:
-                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
-                                        ? () => {
-                                            setRejectDialog(pay);
-                                            setRejectReason("");
-                                          }
-                                        : undefined,
-                                    onView: pay?.proof_url ? () => viewProof(pay.proof_url!) : undefined,
-                                  })
-                              : undefined
-                          }
-                        />
-                      );
-                    })}
-                  </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b text-left text-muted-foreground">
-                          {!isParent && canValidatePaymentProofs && filteredUnpaidEventFeesForBulk.length > 0 && (
-                            <th className="py-2 px-2 w-10 align-middle">
-                              <Checkbox
-                                disabled={bulkValidating}
-                                checked={
-                                  filteredUnpaidEventFeesForBulk.length > 0 &&
-                                  filteredUnpaidEventFeesForBulk.every((row) =>
-                                    bulkSelectedEventFeeIds.has(row.id),
-                                  )
-                                }
-                                onCheckedChange={(v) => {
-                                  const checked = v === true;
-                                  setBulkSelectedEventFeeIds((prev) => {
-                                    const next = new Set(prev);
-                                    if (checked) {
-                                      filteredUnpaidEventFeesForBulk.forEach((row) =>
-                                        next.add(row.id),
-                                      );
-                                    } else {
-                                      filteredUnpaidEventFeesForBulk.forEach((row) =>
-                                        next.delete(row.id),
-                                      );
-                                    }
-                                    return next;
-                                  });
-                                }}
-                                aria-label={tuitionT("select_all_unpaid_aria")}
-                              />
-                            </th>
-                          )}
-                          <th className="py-2 px-2">{tuitionT("col_student")}</th>
-                          <th className="py-2 px-2">Evento</th>
-                          <th className="py-2 px-2">{tuitionT("col_month")}</th>
-                          <th className="py-2 px-2">{tuitionT("col_due")}</th>
-                          <th className="py-2 px-2">{tuitionT("col_value")}</th>
-                          <th className="py-2 px-2">{tuitionT("col_status")}</th>
-                          <th className="py-2 px-2 text-center w-12" title={embeddedT("col_ft_title")}>
-                            {tuitionT("col_ft_abbr")}
-                          </th>
-                          <th className="py-2 px-2 text-right">Acção</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {evPage.paged.map((f) => {
-                          const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
-                          const pay = latestPaymentByEventFee.get(f.id);
-                          const inv = (pay?.id ? invoiceByPaymentId[pay.id] : undefined) || invoiceByFeeId[f.id];
-                          const pendingValidation = !!pay && pay.status === "pendente";
-                          const rejected = !!pay && pay.status === "rejeitado";
-                          return (
-                            <tr key={f.id} className="border-b hover:bg-muted/30">
-                              {!isParent && canValidatePaymentProofs && filteredUnpaidEventFeesForBulk.length > 0 && (
-                                <td className="py-2 px-2 align-middle w-10">
-                                  {!f.is_paid ? (
-                                    <Checkbox
-                                      disabled={bulkValidating || (!!pay && validatingId === pay.id)}
-                                      checked={bulkSelectedEventFeeIds.has(f.id)}
-                                      onCheckedChange={(v) => setBulkEventFeeChecked(f.id, v === true)}
-                                      title={embeddedT("bulk_row_include_hint")}
-                                    />
-                                  ) : null}
-                                </td>
-                              )}
-                              <td className="py-2 px-2 font-medium">{f.student?.full_name ?? "—"}</td>
-                              <td className="py-2 px-2">
-                                <span className="font-medium">{f.event?.title ?? "—"}</span>
-                                {f.event?.event_date ? (
-                                  <span className="block text-xs text-muted-foreground">
-                                    {new Date(f.event.event_date + "T12:00:00").toLocaleDateString(dateLocaleTag)}
-                                  </span>
-                                ) : null}
-                              </td>
-                              <td className="py-2 px-2">{f.month_index ? monthNamesLong[f.month_index - 1] : "—"}</td>
-                              <td className="py-2 px-2 text-muted-foreground">{new Date(f.due_date).toLocaleDateString(dateLocaleTag)}</td>
-                              <td className="py-2 px-2 text-right">
-                                <CreditNoteAmountDisplay
-                                  originalAmount={Number(f.amount_due)}
-                                  hasCreditNote={pay?.has_credit_note || inv?.creditStatus === "FULLY_CREDITED" || inv?.creditStatus === "PARTIALLY_CREDITED"}
-                                  creditNoteNumber={pay?.credit_note_number || inv?.creditNoteNumber}
-                                  creditedAmount={pay?.credited_amount || inv?.creditedAmount}
-                                  creditStatus={inv?.creditStatus}
-                                />
-                              </td>
-
-                              <td className="py-2 px-2">
-                                {f.is_paid ? (
-                                  <Badge className="bg-pastel-green text-pastel-green-foreground hover:bg-pastel-green">{tuitionT("status_paid")}</Badge>
-                                ) : pendingValidation ? (
-                                  <Badge className="bg-pastel-blue text-pastel-blue-foreground hover:bg-pastel-blue">{tuitionT("status_pending_validation")}</Badge>
-                                ) : rejected ? (
-                                  <Badge variant="outline" className="border-destructive text-destructive">{tuitionT("status_rejected")}</Badge>
-                                ) : overdue ? (
-                                  <Badge variant="destructive">{tuitionT("status_overdue")}</Badge>
-                                ) : (
-                                  <Badge variant="secondary">{tuitionT("status_pending")}</Badge>
-                                )}
-                              </td>
-                              <td className="py-2 px-2 align-middle text-center">{invoiceActionsForValidatedPayment(!!f.is_paid, pay, f, "event")}</td>
-                              <td className="py-2 px-2 text-right">
-                                <div className="flex flex-wrap justify-end gap-2">
-                                  {pendingValidation && pay && !isParent && (
-                                    <>
-                                      {pay.proof_url && (
-                                        <Button size="sm" variant="outline" className="gap-1" onClick={() => viewProof(pay.proof_url!)}>
-                                          <Eye className="h-3.5 w-3.5" /> {tuitionT("view")}
-                                        </Button>
-                                      )}
-                                      {canValidatePaymentProofs && (
-                                        <>
-                                          <Button
-                                            size="sm"
-                                            className="gap-1 bg-pastel-green text-pastel-green-foreground hover:bg-pastel-green/80"
-                                            disabled={bulkValidating || validatingId === pay.id}
-                                            onClick={() => validateEventPayment(f, pay)}
-                                          >
-                                            {validatingId === pay.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                                            {tuitionT("validate")}
-                                          </Button>
-                                          <Button
-                                            size="sm"
-                                            variant="outline"
-                                            className="gap-1 text-destructive"
-                                            disabled={bulkValidating || validatingId === pay.id}
-                                            onClick={() => { setRejectDialog(pay); setRejectReason(""); }}
-                                          >
-                                            <XCircle className="h-3.5 w-3.5" /> {tuitionT("reject")}
-                                          </Button>
-                                        </>
-                                      )}
-                                    </>
-                                  )}
-                                  {!f.is_paid && !pendingValidation && (
-                                    <>
-                                      {(!isParent || usarAnexoEncarregado) && (
-                                        <Button size="sm" variant="outline" className="gap-2" onClick={() => openRecordForEvent(f)}>
-                                          <Upload className="h-3.5 w-3.5" /> {isParent ? tuitionT("attach_proof") : tuitionT("record_payment")}
-                                        </Button>
-                                      )}
-                                      {isParent && !usarAnexoEncarregado && (
-                                        <span className="rounded-md border border-muted bg-muted/30 px-2 py-1.5 text-xs text-muted-foreground">
-                                          {tuitionT("in_person_payment_hint")}
-                                        </span>
-                                      )}
-                                      {!isParent && (
-                                        <Button size="sm" variant="outline" className="gap-2" onClick={() => sendEventReminder(f)} disabled={remindingEvFeeId === f.id || !f.student?.parent_id}>
-                                          {remindingEvFeeId === f.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bell className="h-3.5 w-3.5" />}
-                                          {tuitionT("charge_single")}
-                                        </Button>
-                                      )}
-                                    </>
-                                  )}
-                                  <Button size="sm" variant="outline" className="gap-1" onClick={() => openDetailsForEvent(f, pay)}>
-                                    <FileText className="h-3.5 w-3.5" /> {embeddedT("view_details")}
-                                  </Button>
-                                  {!isParent && (
-                                    <DropdownMenu>
-                                      <DropdownMenuTrigger asChild>
-                                        <Button size="sm" variant="outline" className="h-8 w-8 p-0" aria-label={embeddedT("charge_actions")}>
-                                          <MoreVertical className="h-3.5 w-3.5" />
-                                        </Button>
-                                      </DropdownMenuTrigger>
-                                      <DropdownMenuContent align="end" className="w-52">
-                                        <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => openStatusChangeForEvent(f, pay)}>
-                                          <Pencil className="h-3.5 w-3.5" /> {embeddedT("change_status")}
-                                        </DropdownMenuItem>
-                                        {!f.is_paid && (
-                                          <>
-                                            <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => openEditCharge("event", f)}>
-                                              <Wallet className="h-3.5 w-3.5" /> {embeddedT("edit_charge")}
-                                            </DropdownMenuItem>
-                                            <DropdownMenuSeparator />
-                                            <DropdownMenuItem className="gap-2 cursor-pointer text-destructive focus:text-destructive" onClick={() => openDeleteCharge("event", f)}>
-                                              <Trash2 className="h-3.5 w-3.5" /> {embeddedT("delete_charge")}
-                                            </DropdownMenuItem>
-                                          </>
-                                        )}
-                                      </DropdownMenuContent>
-                                    </DropdownMenu>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                    <ListPaginationFooter
-                      pageFrom={evPage.pageFrom} pageTo={evPage.pageTo} total={filteredEventFees.length}
-                      currentPage={evPage.page} totalPages={evPage.totalPages}
-                      onPrev={evPage.goPrev} onNext={evPage.goNext} canPrev={evPage.canPrev} canNext={evPage.canNext}
-                    />
-                  </div>
+                  <ChargesList
+                    labels={chargeListLabels}
+                    showBulkColumn={!isParent && canValidatePaymentProofs && filteredUnpaidEventFeesForBulk.length > 0}
+                    bulkAllChecked={
+                      filteredUnpaidEventFeesForBulk.length > 0 &&
+                      filteredUnpaidEventFeesForBulk.every((f) => bulkSelectedEventFeeIds.has(f.id))
+                    }
+                    bulkDisabled={bulkValidating}
+                    onBulkToggleAll={(checked) => {
+                      setBulkSelectedEventFeeIds((prev) => {
+                        const next = new Set(prev);
+                        if (checked) filteredUnpaidEventFeesForBulk.forEach((f) => next.add(f.id));
+                        else filteredUnpaidEventFeesForBulk.forEach((f) => next.delete(f.id));
+                        return next;
+                      });
+                    }}
+                    rows={evPage.paged.map((f): ChargeListRow => {
+                      const pay = latestPaymentByEventFee.get(f.id);
+                      const inv = (pay?.id ? invoiceByPaymentId[pay.id] : undefined) || invoiceByFeeId[f.id];
+                      const pendingValidation = !!pay && pay.status === "pendente";
+                      const { status, label: statusLabel } = chargeStatusOf(f.is_paid, pay, f.due_date);
+                      const month = f.month_index ? monthNamesLong[f.month_index - 1] : "";
+                      const subtitle = [f.event?.title, month].filter(Boolean).join(" · ");
+                      const menuItems: ChargeListMenuItem[] = [
+                        {
+                          key: "details",
+                          label: embeddedT("view_details"),
+                          icon: <FileText className="h-3.5 w-3.5" />,
+                          onClick: () => openDetailsForEvent(f, pay ?? null),
+                        },
+                      ];
+                      if (!isParent) {
+                        menuItems.push({
+                          key: "status",
+                          label: embeddedT("change_status"),
+                          icon: <Pencil className="h-3.5 w-3.5" />,
+                          onClick: () => openStatusChangeForEvent(f, pay ?? null),
+                        });
+                      }
+                      if (pendingValidation && pay) {
+                        if (pay.proof_url) {
+                          menuItems.push({
+                            key: "proof",
+                            label: isParent ? tuitionT("view_proof") : tuitionT("view"),
+                            icon: <Eye className="h-3.5 w-3.5" />,
+                            onClick: () => viewProof(pay.proof_url!),
+                          });
+                        }
+                        if (!isParent && canValidatePaymentProofs) {
+                          menuItems.push({
+                            key: "reject",
+                            label: tuitionT("reject"),
+                            icon: <XCircle className="h-3.5 w-3.5" />,
+                            destructive: true,
+                            disabled: bulkValidating || validatingId === pay.id,
+                            onClick: () => {
+                              setRejectDialog(pay);
+                              setRejectReason("");
+                            },
+                          });
+                        }
+                      }
+                      if (!isParent && !f.is_paid && !pendingValidation) {
+                        menuItems.push({
+                          key: "remind",
+                          label: tuitionT("charge_single"),
+                          icon: <Bell className="h-3.5 w-3.5" />,
+                          disabled: remindingEvFeeId === f.id,
+                          onClick: () => void sendEventReminder(f),
+                        });
+                      }
+                      if (!isParent && !f.is_paid && Number(f.late_fee_amount) > 0) {
+                        menuItems.push({
+                          key: "rm-late",
+                          label: embeddedT("remove_late_fee"),
+                          icon: <Ban className="h-3.5 w-3.5" />,
+                          onClick: () => void removeLateFeeFromCharge("event", f),
+                        });
+                      }
+                      if (!f.is_paid && !pendingValidation && (!isParent || usarAnexoEncarregado)) {
+                        menuItems.push({
+                          key: "record",
+                          label: isParent ? tuitionT("attach_proof") : tuitionT("record_payment"),
+                          icon: <Upload className="h-3.5 w-3.5" />,
+                          onClick: () => void openRecordForEvent(f),
+                        });
+                      }
+                      if (!isParent && !f.is_paid) {
+                        menuItems.push(
+                          {
+                            key: "edit",
+                            label: embeddedT("edit_charge"),
+                            icon: <Wallet className="h-3.5 w-3.5" />,
+                            onClick: () => openEditCharge("event", f),
+                          },
+                          {
+                            key: "delete",
+                            label: embeddedT("delete_charge"),
+                            icon: <Trash2 className="h-3.5 w-3.5" />,
+                            destructive: true,
+                            separatorBefore: true,
+                            onClick: () => openDeleteCharge("event", f),
+                          },
+                        );
+                      }
+                      let primaryAction: ChargeListRow["primaryAction"] = null;
+                      if (pendingValidation && pay && !isParent && canValidatePaymentProofs) {
+                        primaryAction = {
+                          label: tuitionT("validate"),
+                          kind: "validate",
+                          loading: validatingId === pay.id,
+                          disabled: bulkValidating || validatingId === pay.id,
+                          onClick: () => void validateEventPayment(f, pay),
+                        };
+                      } else if (pendingValidation && pay && isParent && pay.proof_url) {
+                        primaryAction = {
+                          label: tuitionT("view_proof"),
+                          kind: "eye",
+                          onClick: () => viewProof(pay.proof_url!),
+                        };
+                      }
+                      const invoiceSlot = invoiceActionsForValidatedPayment(!!f.is_paid, pay, f, "event");
+                      return {
+                        id: f.id,
+                        studentName: f.student?.full_name ?? "—",
+                        subtitle,
+                        dueDateLabel: new Date(f.due_date).toLocaleDateString(dateLocaleTag),
+                        amount: feeTotalDue(f),
+                        amountDueBase: Number(f.amount_due) || 0,
+                        lateFeeAmount: Number(f.late_fee_amount) || 0,
+                        status,
+                        statusLabel,
+                        showCheckbox: !f.is_paid,
+                        checkboxChecked: bulkSelectedEventFeeIds.has(f.id),
+                        checkboxDisabled: bulkValidating || (!!pay && validatingId === pay.id),
+                        onCheckboxChange: (checked) => setBulkEventFeeChecked(f.id, checked),
+                        hasCreditNote:
+                          pay?.has_credit_note ||
+                          inv?.creditStatus === "FULLY_CREDITED" ||
+                          inv?.creditStatus === "PARTIALLY_CREDITED",
+                        creditNoteNumber: pay?.credit_note_number || inv?.creditNoteNumber,
+                        creditedAmount: pay?.credited_amount || inv?.creditedAmount,
+                        creditStatus: inv?.creditStatus,
+                        primaryAction,
+                        invoiceSlot,
+                        menuItems,
+                      };
+                    })}
+                    footer={
+                      <ListPaginationFooter
+                        pageFrom={evPage.pageFrom}
+                        pageTo={evPage.pageTo}
+                        total={filteredEventFees.length}
+                        currentPage={evPage.page}
+                        totalPages={evPage.totalPages}
+                        onPrev={evPage.goPrev}
+                        onNext={evPage.goNext}
+                        canPrev={evPage.canPrev}
+                        canNext={evPage.canNext}
+                      />
+                    }
+                  />
                 )}
               </CardContent>
             </Card>
@@ -6808,243 +6879,162 @@ export function PagamentosFinanceHub({
                   <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
                 ) : filteredEnrollmentFees.length === 0 ? (
                   <p className="text-center py-10 text-muted-foreground">Sem custos de matrícula a apresentar.</p>
-                ) : native ? (
-                  <div className="flex flex-col gap-3">
-                    {enPage.paged.map((f) => {
-                      const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
-                      const pay = latestPaymentByEnrollmentFee.get(f.id);
-                      const pendingValidation = !!pay && pay.status === "pendente";
-                      const rejected = !!pay && pay.status === "rejeitado";
-                      const status = f.is_paid
-                        ? tuitionT("status_paid")
-                        : pendingValidation
-                          ? tuitionT("status_pending_validation")
-                          : rejected
-                            ? tuitionT("status_rejected")
-                            : overdue
-                              ? tuitionT("status_overdue")
-                              : tuitionT("status_pending");
-                      return (
-                        <NativeListRow
-                          key={f.id}
-                          title={f.student?.full_name ?? "—"}
-                          detail={[f.fee_type === "RENEWAL" ? "Renovação" : "Matrícula", status, fmtAOA(Number(f.amount_due))].filter(Boolean).join(" · ")}
-                          onClick={
-                            (pendingValidation && pay && !isParent && canValidatePaymentProofs) || pay?.proof_url
-                              ? () =>
-                                  setNativeCharge({
-                                    title: f.student?.full_name ?? "—",
-                                    onValidate:
-                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
-                                        ? () => validateEnrollmentPayment(f, pay)
-                                        : undefined,
-                                    onReject:
-                                      pendingValidation && pay && !isParent && canValidatePaymentProofs
-                                        ? () => {
-                                            setRejectDialog(pay);
-                                            setRejectReason("");
-                                          }
-                                        : undefined,
-                                    onView: pay?.proof_url ? () => viewProof(pay.proof_url!) : undefined,
-                                  })
-                              : undefined
-                          }
-                        />
-                      );
-                    })}
-                  </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b text-left text-muted-foreground">
-                          {!isParent && canValidatePaymentProofs && filteredUnpaidEnrollmentFeesForBulk.length > 0 && (
-                            <th className="py-2 px-2 w-10 align-middle">
-                              <Checkbox
-                                disabled={bulkValidating}
-                                checked={
-                                  filteredUnpaidEnrollmentFeesForBulk.length > 0 &&
-                                  filteredUnpaidEnrollmentFeesForBulk.every((row) =>
-                                    bulkSelectedEnrollmentFeeIds.has(row.id),
-                                  )
-                                }
-                                onCheckedChange={(v) => {
-                                  const checked = v === true;
-                                  setBulkSelectedEnrollmentFeeIds((prev) => {
-                                    const next = new Set(prev);
-                                    if (checked) {
-                                      filteredUnpaidEnrollmentFeesForBulk.forEach((row) =>
-                                        next.add(row.id),
-                                      );
-                                    } else {
-                                      filteredUnpaidEnrollmentFeesForBulk.forEach((row) =>
-                                        next.delete(row.id),
-                                      );
-                                    }
-                                    return next;
-                                  });
-                                }}
-                                aria-label={tuitionT("select_all_unpaid_aria")}
-                              />
-                            </th>
-                          )}
-                          <th className="py-2 px-2">{tuitionT("col_student")}</th>
-                          <th className="py-2 px-2">Tipo</th>
-                          <th className="py-2 px-2">Ano letivo</th>
-                          <th className="py-2 px-2">{tuitionT("col_due")}</th>
-                          <th className="py-2 px-2">{tuitionT("col_value")}</th>
-                          <th className="py-2 px-2">{tuitionT("col_status")}</th>
-                          <th className="py-2 px-2 text-center w-12" title={embeddedT("col_ft_title")}>
-                            {tuitionT("col_ft_abbr")}
-                          </th>
-                          <th className="py-2 px-2 text-right">{tuitionT("col_action_right")}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {enPage.paged.map((f) => {
-                          const overdue = !f.is_paid && new Date(f.due_date).getTime() < Date.now();
-                          const pay = latestPaymentByEnrollmentFee.get(f.id);
-                          const inv =
-                            (pay?.id ? invoiceByPaymentId[pay.id] : undefined) ||
-                            invoiceByFeeId[f.id] ||
-                            (f.invoice_id ? { invoiceId: f.invoice_id, documentNumber: "FT", invoiceStatus: "N" as const } : undefined);
-                          const pendingValidation = !!pay && pay.status === "pendente";
-                          const rejected = !!pay && pay.status === "rejeitado";
-                          return (
-                            <tr key={f.id} className="border-b hover:bg-muted/30">
-                              {!isParent && canValidatePaymentProofs && filteredUnpaidEnrollmentFeesForBulk.length > 0 && (
-                                <td className="py-2 px-2 align-middle w-10">
-                                  {!f.is_paid ? (
-                                    <Checkbox
-                                      disabled={bulkValidating || (!!pay && validatingId === pay.id)}
-                                      checked={bulkSelectedEnrollmentFeeIds.has(f.id)}
-                                      onCheckedChange={(v) => setBulkEnrollmentFeeChecked(f.id, v === true)}
-                                      title={embeddedT("bulk_row_include_hint")}
-                                    />
-                                  ) : null}
-                                </td>
-                              )}
-                              <td className="py-2 px-2 font-medium">{f.student?.full_name ?? "—"}</td>
-                              <td className="py-2 px-2">{f.fee_type === "RENEWAL" ? "Renovação" : "Matrícula"}</td>
-                              <td className="py-2 px-2 text-muted-foreground">{f.academic_year?.label ?? "—"}</td>
-                              <td className="py-2 px-2 text-muted-foreground">{new Date(f.due_date).toLocaleDateString(dateLocaleTag)}</td>
-                              <td className="py-2 px-2 text-right">
-                                <CreditNoteAmountDisplay
-                                  originalAmount={Number(f.amount_due)}
-                                  hasCreditNote={pay?.has_credit_note || inv?.creditStatus === "FULLY_CREDITED" || inv?.creditStatus === "PARTIALLY_CREDITED"}
-                                  creditNoteNumber={pay?.credit_note_number || inv?.creditNoteNumber}
-                                  creditedAmount={pay?.credited_amount || inv?.creditedAmount}
-                                  creditStatus={inv?.creditStatus}
-                                />
-                              </td>
-                              <td className="py-2 px-2">
-                                {f.is_paid ? (
-                                  <Badge className="bg-pastel-green text-pastel-green-foreground hover:bg-pastel-green">{tuitionT("status_paid")}</Badge>
-                                ) : pendingValidation ? (
-                                  <Badge className="bg-pastel-blue text-pastel-blue-foreground hover:bg-pastel-blue">{tuitionT("status_pending_validation")}</Badge>
-                                ) : rejected ? (
-                                  <Badge variant="outline" className="border-destructive text-destructive">{tuitionT("status_rejected")}</Badge>
-                                ) : overdue ? (
-                                  <Badge variant="destructive">{tuitionT("status_overdue")}</Badge>
-                                ) : (
-                                  <Badge variant="secondary">{tuitionT("status_pending")}</Badge>
-                                )}
-                              </td>
-                              <td className="py-2 px-2 align-middle text-center">{invoiceActionsForValidatedPayment(!!f.is_paid, pay, f, "enrollment")}</td>
-                              <td className="py-2 px-2 text-right">
-                                <div className="flex flex-wrap justify-end gap-2">
-                                  {pendingValidation && pay && !isParent && (
-                                    <>
-                                      {pay.proof_url && (
-                                        <Button size="sm" variant="outline" className="gap-1" onClick={() => viewProof(pay.proof_url!)}>
-                                          <Eye className="h-3.5 w-3.5" /> {tuitionT("view")}
-                                        </Button>
-                                      )}
-                                      {canValidatePaymentProofs && (
-                                        <>
-                                          <Button
-                                            size="sm"
-                                            className="gap-1 bg-pastel-green text-pastel-green-foreground hover:bg-pastel-green/80"
-                                            disabled={bulkValidating || validatingId === pay.id}
-                                            onClick={() => validateEnrollmentPayment(f, pay)}
-                                          >
-                                            {validatingId === pay.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                                            {tuitionT("validate")}
-                                          </Button>
-                                          <Button
-                                            size="sm"
-                                            variant="outline"
-                                            className="gap-1 text-destructive"
-                                            disabled={bulkValidating || validatingId === pay.id}
-                                            onClick={() => { setRejectDialog(pay); setRejectReason(""); }}
-                                          >
-                                            <XCircle className="h-3.5 w-3.5" /> {tuitionT("reject")}
-                                          </Button>
-                                        </>
-                                      )}
-                                    </>
-                                  )}
-                                  {!f.is_paid && !pendingValidation && (
-                                    <>
-                                      {(!isParent || usarAnexoEncarregado) && (
-                                        <Button size="sm" variant="outline" className="gap-2" onClick={() => openRecordForEnrollment(f)}>
-                                          <Upload className="h-3.5 w-3.5" /> {isParent ? tuitionT("attach_proof") : tuitionT("record_payment")}
-                                        </Button>
-                                      )}
-                                      {isParent && !usarAnexoEncarregado && (
-                                        <span className="rounded-md border border-muted bg-muted/30 px-2 py-1.5 text-xs text-muted-foreground">
-                                          {tuitionT("in_person_payment_hint")}
-                                        </span>
-                                      )}
-                                      {!isParent && (
-                                        <Button size="sm" variant="outline" className="gap-2" onClick={() => sendEnrollmentReminder(f)} disabled={remindingEnFeeId === f.id || !f.student?.parent_id}>
-                                          {remindingEnFeeId === f.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bell className="h-3.5 w-3.5" />}
-                                          {tuitionT("charge_single")}
-                                        </Button>
-                                      )}
-                                    </>
-                                  )}
-                                  <Button size="sm" variant="outline" className="gap-1" onClick={() => openDetailsForEnrollment(f, pay)}>
-                                    <FileText className="h-3.5 w-3.5" /> {embeddedT("view_details")}
-                                  </Button>
-                                  {!isParent && (
-                                    <DropdownMenu>
-                                      <DropdownMenuTrigger asChild>
-                                        <Button size="sm" variant="outline" className="h-8 w-8 p-0" aria-label={embeddedT("charge_actions")}>
-                                          <MoreVertical className="h-3.5 w-3.5" />
-                                        </Button>
-                                      </DropdownMenuTrigger>
-                                      <DropdownMenuContent align="end" className="w-52">
-                                        <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => openStatusChangeForEnrollment(f, pay)}>
-                                          <Pencil className="h-3.5 w-3.5" /> {embeddedT("change_status")}
-                                        </DropdownMenuItem>
-                                        {!f.is_paid && (
-                                          <>
-                                            <DropdownMenuItem className="gap-2 cursor-pointer" onClick={() => openEditCharge("enrollment", f)}>
-                                              <Wallet className="h-3.5 w-3.5" /> {embeddedT("edit_charge")}
-                                            </DropdownMenuItem>
-                                            <DropdownMenuSeparator />
-                                            <DropdownMenuItem className="gap-2 cursor-pointer text-destructive focus:text-destructive" onClick={() => openDeleteCharge("enrollment", f)}>
-                                              <Trash2 className="h-3.5 w-3.5" /> {embeddedT("delete_charge")}
-                                            </DropdownMenuItem>
-                                          </>
-                                        )}
-                                      </DropdownMenuContent>
-                                    </DropdownMenu>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                    <ListPaginationFooter
-                      pageFrom={enPage.pageFrom} pageTo={enPage.pageTo} total={filteredEnrollmentFees.length}
-                      currentPage={enPage.page} totalPages={enPage.totalPages}
-                      onPrev={enPage.goPrev} onNext={enPage.goNext} canPrev={enPage.canPrev} canNext={enPage.canNext}
-                    />
-                  </div>
+                  <ChargesList
+                    labels={chargeListLabels}
+                    showBulkColumn={!isParent && canValidatePaymentProofs && filteredUnpaidEnrollmentFeesForBulk.length > 0}
+                    bulkAllChecked={
+                      filteredUnpaidEnrollmentFeesForBulk.length > 0 &&
+                      filteredUnpaidEnrollmentFeesForBulk.every((f) => bulkSelectedEnrollmentFeeIds.has(f.id))
+                    }
+                    bulkDisabled={bulkValidating}
+                    onBulkToggleAll={(checked) => {
+                      setBulkSelectedEnrollmentFeeIds((prev) => {
+                        const next = new Set(prev);
+                        if (checked) filteredUnpaidEnrollmentFeesForBulk.forEach((f) => next.add(f.id));
+                        else filteredUnpaidEnrollmentFeesForBulk.forEach((f) => next.delete(f.id));
+                        return next;
+                      });
+                    }}
+                    rows={enPage.paged.map((f): ChargeListRow => {
+                      const pay = latestPaymentByEnrollmentFee.get(f.id);
+                      const inv =
+                        (pay?.id ? invoiceByPaymentId[pay.id] : undefined) ||
+                        invoiceByFeeId[f.id] ||
+                        (f.invoice_id ? { invoiceId: f.invoice_id, documentNumber: "FT", invoiceStatus: "N" as const } : undefined);
+                      const pendingValidation = !!pay && pay.status === "pendente";
+                      const { status, label: statusLabel } = chargeStatusOf(f.is_paid, pay, f.due_date);
+                      const subtitle = [f.fee_type === "RENEWAL" ? "Renovação" : "Matrícula", f.academic_year?.label].filter(Boolean).join(" · ");
+                      const menuItems: ChargeListMenuItem[] = [
+                        {
+                          key: "details",
+                          label: embeddedT("view_details"),
+                          icon: <FileText className="h-3.5 w-3.5" />,
+                          onClick: () => openDetailsForEnrollment(f, pay ?? null),
+                        },
+                      ];
+                      if (!isParent) {
+                        menuItems.push({
+                          key: "status",
+                          label: embeddedT("change_status"),
+                          icon: <Pencil className="h-3.5 w-3.5" />,
+                          onClick: () => openStatusChangeForEnrollment(f, pay ?? null),
+                        });
+                      }
+                      if (pendingValidation && pay) {
+                        if (pay.proof_url) {
+                          menuItems.push({
+                            key: "proof",
+                            label: isParent ? tuitionT("view_proof") : tuitionT("view"),
+                            icon: <Eye className="h-3.5 w-3.5" />,
+                            onClick: () => viewProof(pay.proof_url!),
+                          });
+                        }
+                        if (!isParent && canValidatePaymentProofs) {
+                          menuItems.push({
+                            key: "reject",
+                            label: tuitionT("reject"),
+                            icon: <XCircle className="h-3.5 w-3.5" />,
+                            destructive: true,
+                            disabled: bulkValidating || validatingId === pay.id,
+                            onClick: () => {
+                              setRejectDialog(pay);
+                              setRejectReason("");
+                            },
+                          });
+                        }
+                      }
+                      if (!isParent && !f.is_paid && !pendingValidation) {
+                        menuItems.push({
+                          key: "remind",
+                          label: tuitionT("charge_single"),
+                          icon: <Bell className="h-3.5 w-3.5" />,
+                          disabled: remindingEnFeeId === f.id,
+                          onClick: () => void sendEnrollmentReminder(f),
+                        });
+                      }
+                      if (!f.is_paid && !pendingValidation && (!isParent || usarAnexoEncarregado)) {
+                        menuItems.push({
+                          key: "record",
+                          label: isParent ? tuitionT("attach_proof") : tuitionT("record_payment"),
+                          icon: <Upload className="h-3.5 w-3.5" />,
+                          onClick: () => void openRecordForEnrollment(f),
+                        });
+                      }
+                      if (!isParent && !f.is_paid) {
+                        menuItems.push(
+                          {
+                            key: "edit",
+                            label: embeddedT("edit_charge"),
+                            icon: <Wallet className="h-3.5 w-3.5" />,
+                            onClick: () => openEditCharge("enrollment", f),
+                          },
+                          {
+                            key: "delete",
+                            label: embeddedT("delete_charge"),
+                            icon: <Trash2 className="h-3.5 w-3.5" />,
+                            destructive: true,
+                            separatorBefore: true,
+                            onClick: () => openDeleteCharge("enrollment", f),
+                          },
+                        );
+                      }
+                      let primaryAction: ChargeListRow["primaryAction"] = null;
+                      if (pendingValidation && pay && !isParent && canValidatePaymentProofs) {
+                        primaryAction = {
+                          label: tuitionT("validate"),
+                          kind: "validate",
+                          loading: validatingId === pay.id,
+                          disabled: bulkValidating || validatingId === pay.id,
+                          onClick: () => void validateEnrollmentPayment(f, pay),
+                        };
+                      } else if (pendingValidation && pay && isParent && pay.proof_url) {
+                        primaryAction = {
+                          label: tuitionT("view_proof"),
+                          kind: "eye",
+                          onClick: () => viewProof(pay.proof_url!),
+                        };
+                      }
+                      const invoiceSlot = invoiceActionsForValidatedPayment(!!f.is_paid, pay, f, "enrollment");
+                      return {
+                        id: f.id,
+                        studentName: f.student?.full_name ?? "—",
+                        subtitle,
+                        dueDateLabel: new Date(f.due_date).toLocaleDateString(dateLocaleTag),
+                        amount: Number(f.amount_due),
+                        amountDueBase: Number(f.amount_due) || 0,
+                        status,
+                        statusLabel,
+                        showCheckbox: !f.is_paid,
+                        checkboxChecked: bulkSelectedEnrollmentFeeIds.has(f.id),
+                        checkboxDisabled: bulkValidating || (!!pay && validatingId === pay.id),
+                        onCheckboxChange: (checked) => setBulkEnrollmentFeeChecked(f.id, checked),
+                        hasCreditNote:
+                          pay?.has_credit_note ||
+                          inv?.creditStatus === "FULLY_CREDITED" ||
+                          inv?.creditStatus === "PARTIALLY_CREDITED",
+                        creditNoteNumber: pay?.credit_note_number || inv?.creditNoteNumber,
+                        creditedAmount: pay?.credited_amount || inv?.creditedAmount,
+                        creditStatus: inv?.creditStatus,
+                        primaryAction,
+                        invoiceSlot,
+                        menuItems,
+                      };
+                    })}
+                    footer={
+                      <ListPaginationFooter
+                        pageFrom={enPage.pageFrom}
+                        pageTo={enPage.pageTo}
+                        total={filteredEnrollmentFees.length}
+                        currentPage={enPage.page}
+                        totalPages={enPage.totalPages}
+                        onPrev={enPage.goPrev}
+                        onNext={enPage.goNext}
+                        canPrev={enPage.canPrev}
+                        canNext={enPage.canNext}
+                      />
+                    }
+                  />
                 )}
               </CardContent>
             </Card>
@@ -7647,30 +7637,6 @@ export function PagamentosFinanceHub({
       </>
       )}
 
-      <Dialog open={!!nativeCharge} onOpenChange={(o) => { if (!o) setNativeCharge(null); }}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{nativeCharge?.title}</DialogTitle>
-          </DialogHeader>
-          <div className="flex flex-col gap-2">
-            {nativeCharge?.onValidate && (
-              <Button type="button" onClick={() => { nativeCharge.onValidate?.(); setNativeCharge(null); }}>
-                {tuitionT("validate")}
-              </Button>
-            )}
-            {nativeCharge?.onView && (
-              <Button type="button" variant="outline" onClick={() => { nativeCharge.onView?.(); setNativeCharge(null); }}>
-                {tuitionT("view_proof")}
-              </Button>
-            )}
-            {nativeCharge?.onReject && (
-              <Button type="button" variant="outline" className="text-destructive" onClick={() => { nativeCharge.onReject?.(); setNativeCharge(null); }}>
-                {tuitionT("reject")}
-              </Button>
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
       <Dialog open={!!rejectDialog} onOpenChange={(o) => { if (!o) { setRejectDialog(null); setRejectReason(""); } }}>
         <DialogContent>
           <DialogHeader>
@@ -7722,12 +7688,12 @@ export function PagamentosFinanceHub({
                     <span className="truncate">
                       {f.student?.full_name ?? "Aluno"} · {new Date(f.due_date).toLocaleDateString("pt-PT")}
                     </span>
-                    <span className="shrink-0 font-medium">{fmtAOA(Number(f.amount_due))}</span>
+                    <span className="shrink-0 font-medium">{fmtAOA(feeTotalDue(f))}</span>
                   </li>
                 ))}
               </ul>
               <p className="text-sm font-semibold">
-                Total: {fmtAOA(familyPayAllFees.reduce((s, f) => s + Number(f.amount_due || 0), 0))}
+                Total: {fmtAOA(familyPayAllFees.reduce((s, f) => s + feeTotalDue(f), 0))}
               </p>
               {usarAnexoEncarregado && (
                 <div className="grid gap-2">
@@ -7821,54 +7787,35 @@ export function PagamentosFinanceHub({
               </p>
             )}
             {(() => {
-              const due =
-                recordDialog?.kind === "fee"
-                  ? feeTotalDue(recordDialog.fee)
-                  : Number(recordDialog?.fee.amount_due) || 0;
-              const creditApplied =
-                !isParent && recordApplyCredit && recordCreditBalance > 0
-                  ? Math.min(Number(recordCreditAmount) || recordCreditBalance, recordCreditBalance, due)
-                  : 0;
-              const netDue = Math.round((due - creditApplied) * 100) / 100;
+              const due = recordDialog
+                ? chargeDueForFee(recordDialog.kind, recordDialog.fee)
+                : 0;
+              const lateFee = recordDialog ? lateFeeOf(recordDialog.fee) : 0;
+              const baseDue = Math.max(0, due - lateFee);
               const delivered = Number(recordAmount) || 0;
-              const excess = Math.round((delivered - netDue) * 100) / 100;
+              const excess = Math.round((delivered - due) * 100) / 100;
               return (
                 <>
                   {!isParent && (
-                    <div className="rounded-lg border px-3 py-2 text-sm">
+                    <div className="rounded-lg border px-3 py-2 text-sm space-y-1.5">
                       <div className="flex justify-between gap-2">
-                        <span className="text-muted-foreground">Valor do serviço</span>
-                        <span className="font-medium tabular-nums">{fmtAOA(due)}</span>
+                        <span className="text-muted-foreground">Valor base</span>
+                        <span className="tabular-nums">{fmtAOA(baseDue)}</span>
                       </div>
-                      {recordCreditBalance > 0 && (
-                        <div className="mt-2 space-y-2 border-t pt-2">
-                          <label className="flex items-start gap-2">
-                            <Checkbox
-                              checked={recordApplyCredit}
-                              onCheckedChange={(v) => setRecordApplyCredit(v === true)}
-                            />
-                            <span>
-                              Abater crédito disponível ({fmtAOA(recordCreditBalance)})
-                              <span className="mt-0.5 block text-xs text-muted-foreground">
-                                Referência à FA de adiantamento na FR.
-                              </span>
-                            </span>
-                          </label>
-                          {recordApplyCredit && (
-                            <Input
-                              type="number"
-                              min={0}
-                              max={Math.min(recordCreditBalance, due)}
-                              step="0.01"
-                              value={recordCreditAmount}
-                              onChange={(e) => setRecordCreditAmount(e.target.value)}
-                            />
-                          )}
-                          <div className="flex justify-between gap-2 text-muted-foreground">
-                            <span>Restante a pagar</span>
-                            <span className="font-medium text-foreground tabular-nums">{fmtAOA(netDue)}</span>
-                          </div>
+                      {lateFee > 0 && (
+                        <div className="flex justify-between gap-2 text-amber-700 dark:text-amber-400">
+                          <span>Multa</span>
+                          <span className="tabular-nums">+ {fmtAOA(lateFee)}</span>
                         </div>
+                      )}
+                      <div className="flex justify-between gap-2 border-t pt-1.5 font-medium">
+                        <span>Total da cobrança</span>
+                        <span className="tabular-nums">{fmtAOA(due)}</span>
+                      </div>
+                      {recordCreditBalance > 0.01 && (
+                        <p className="border-t pt-1.5 text-xs text-muted-foreground">
+                          Crédito disponível: {fmtAOA(recordCreditBalance)}. Será perguntado se deseja abater ao confirmar.
+                        </p>
                       )}
                     </div>
                   )}
@@ -7902,7 +7849,7 @@ export function PagamentosFinanceHub({
                         <span>
                           Devolver troco ao encarregado
                           <span className="mt-0.5 block text-xs text-muted-foreground">
-                            Emite 1 FR de {fmtAOA(netDue)}. Caixa líquida = serviço (troco anotado).
+                            Caixa líquida = total da cobrança (troco anotado).
                           </span>
                         </span>
                       </label>
@@ -7917,7 +7864,7 @@ export function PagamentosFinanceHub({
                         <span>
                           Guardar excedente como adiantamento
                           <span className="mt-0.5 block text-xs text-muted-foreground">
-                            Emite FR ({fmtAOA(netDue)}) + FA ({fmtAOA(excess)}) e credita o aluno.
+                            Emite FA de {fmtAOA(excess)} e credita o aluno.
                           </span>
                         </span>
                       </label>
@@ -7943,12 +7890,27 @@ export function PagamentosFinanceHub({
               <Label htmlFor="record-notes">Notas (opcional)</Label>
               <Textarea id="record-notes" rows={2} value={recordNotes} onChange={(e) => setRecordNotes(e.target.value)} placeholder="Ex.: nº do recibo, observações..." />
             </div>
+            {!isParent && (
+              <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-muted/20 px-3 py-2.5">
+                <Checkbox
+                  checked={recordEmitInvoice}
+                  onCheckedChange={(v) => setRecordEmitInvoice(v === true)}
+                  className="mt-0.5"
+                />
+                <span className="text-sm leading-snug">
+                  <span className="font-medium">Emitir fatura/recibo (FR) agora</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">
+                    Sem esta opção, o pagamento fica registado e pode emitir a fatura depois.
+                  </span>
+                </span>
+              </label>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRecordDialog(null)} disabled={recordUploading}>Cancelar</Button>
             <Button onClick={submitStaffPayment} disabled={recordUploading || (recordNeedsFile && !recordFile)} className="gap-2">
               {recordUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-              {isParent ? "Submeter para validação" : "Registar e emitir FR"}
+              {isParent ? "Submeter para validação" : recordEmitInvoice ? "Registar e emitir FR" : "Registar pagamento"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -8141,15 +8103,100 @@ export function PagamentosFinanceHub({
                 </SelectContent>
               </Select>
             </div>
-            {statusChangeDialog && (
-              <>
-                <div className="rounded-lg border bg-muted/30 p-3 text-sm space-y-1">
-                  <div><strong>Aluno:</strong> {statusChangeDialog.fee.student?.full_name ?? "—"}</div>
-                  <div><strong>Estado atual:</strong> {statusChangeDialog.fee.is_paid ? "Pago" : "Pendente"}</div>
-                  <div><strong>Valor:</strong> {fmtAOA(Number(statusChangeDialog.fee.amount_due))}</div>
-                </div>
-              </>
-            )}
+            {statusChangeDialog && (() => {
+              const due = chargeDueForFee(statusChangeDialog.kind, statusChangeDialog.fee);
+              const lateFee = lateFeeOf(statusChangeDialog.fee);
+              const baseDue = Math.max(0, due - lateFee);
+              const creditWanted =
+                statusApplyCredit && statusCreditBalance > 0.01
+                  ? Math.min(
+                      Number(String(statusCreditAmount).replace(",", ".")) || 0,
+                      statusCreditBalance,
+                      due,
+                    )
+                  : 0;
+              const netAfterCredit = Math.max(0, Math.round((due - creditWanted) * 100) / 100);
+              return (
+                <>
+                  <div className="rounded-lg border bg-muted/30 p-3 text-sm space-y-1">
+                    <div><strong>Aluno:</strong> {statusChangeDialog.fee.student?.full_name ?? "—"}</div>
+                    <div><strong>Estado atual:</strong> {statusChangeDialog.fee.is_paid ? "Pago" : "Pendente"}</div>
+                    <div className="flex justify-between gap-2 pt-1">
+                      <span className="text-muted-foreground">Valor base</span>
+                      <span className="tabular-nums">{fmtAOA(baseDue)}</span>
+                    </div>
+                    {lateFee > 0 && (
+                      <div className="flex justify-between gap-2 text-amber-700 dark:text-amber-400">
+                        <span>Multa</span>
+                        <span className="tabular-nums">+ {fmtAOA(lateFee)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between gap-2 border-t pt-1 font-medium">
+                      <span>Total</span>
+                      <span className="tabular-nums">{fmtAOA(due)}</span>
+                    </div>
+                  </div>
+                  {newStatus === "paid" && (
+                    <>
+                      {statusCreditLoading ? (
+                        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" /> A verificar crédito do aluno…
+                        </p>
+                      ) : statusCreditBalance > 0.01 ? (
+                        <div className="space-y-2 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2.5">
+                          <label className="flex cursor-pointer items-start gap-3">
+                            <Checkbox
+                              checked={statusApplyCredit}
+                              onCheckedChange={(v) => setStatusApplyCredit(v === true)}
+                              className="mt-0.5"
+                            />
+                            <span className="text-sm leading-snug">
+                              <span className="font-medium">Abater crédito do aluno</span>
+                              <span className="mt-0.5 block text-xs text-muted-foreground">
+                                Disponível: {fmtAOA(statusCreditBalance)}
+                              </span>
+                            </span>
+                          </label>
+                          {statusApplyCredit && (
+                            <div className="space-y-1.5 pl-7">
+                              <Label htmlFor="status-credit-amount" className="text-xs">
+                                Valor a abater
+                              </Label>
+                              <Input
+                                id="status-credit-amount"
+                                type="number"
+                                min={0}
+                                max={Math.min(statusCreditBalance, due)}
+                                step="0.01"
+                                value={statusCreditAmount}
+                                onChange={(e) => setStatusCreditAmount(e.target.value)}
+                              />
+                              <p className="text-xs text-muted-foreground">
+                                Restante a pagar:{" "}
+                                <strong className="text-foreground tabular-nums">{fmtAOA(netAfterCredit)}</strong>
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      ) : null}
+                      <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-muted/20 px-3 py-2.5">
+                        <Checkbox
+                          checked={statusEmitInvoice}
+                          onCheckedChange={(v) => setStatusEmitInvoice(v === true)}
+                          className="mt-0.5"
+                        />
+                        <span className="text-sm leading-snug">
+                          <span className="font-medium">Emitir fatura agora</span>
+                          <span className="mt-0.5 block text-xs text-muted-foreground">
+                            Sem esta opção, a cobrança fica paga e pode emitir a fatura depois.
+                          </span>
+                        </span>
+                      </label>
+                    </>
+                  )}
+                </>
+              );
+            })()}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setStatusChangeDialog(null)} disabled={statusChanging}>
@@ -8157,7 +8204,7 @@ export function PagamentosFinanceHub({
             </Button>
             <Button onClick={submitStatusChange} disabled={statusChanging} className="gap-2">
               {statusChanging ? <Loader2 className="h-4 w-4 animate-spin" /> : <Pencil className="h-4 w-4" />}
-              Alterar estado
+              {newStatus === "paid" && statusEmitInvoice ? "Confirmar e emitir fatura" : "Confirmar"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -8323,6 +8370,17 @@ export function PagamentosFinanceHub({
           }}
         />
       )}
+
+      <ApplyStudentCreditDialog
+        open={!!creditPrompt}
+        availableCredit={creditPrompt?.available ?? 0}
+        chargeAmount={creditPrompt?.chargeAmount ?? 0}
+        lateFeeAmount={creditPrompt?.lateFeeAmount}
+        studentName={creditPrompt?.studentName}
+        onApply={(amount) => finishCreditPrompt(amount)}
+        onSkip={() => finishCreditPrompt(0)}
+        onDismiss={() => finishCreditPrompt(0)}
+      />
     </>
   );
 };

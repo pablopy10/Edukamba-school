@@ -43,6 +43,7 @@ import Financas from "./pages/Financas.tsx";
 import FinanceiroCobrancas from "./pages/FinanceiroCobrancas.tsx";
 import FinanceiroDocumentos from "./pages/FinanceiroDocumentos.tsx";
 import FinanceiroTesouraria from "./pages/FinanceiroTesouraria.tsx";
+import FinanceiroCredito from "./pages/FinanceiroCredito.tsx";
 import FinanceiroFaturas from "./pages/FinanceiroFaturas.tsx";
 import Relatorios from "./pages/Relatorios.tsx";
 import Perfil from "./pages/Perfil.tsx";
@@ -153,6 +154,13 @@ function GatedFinanceiroTesourariaRoute() {
   return <FinanceiroTesouraria />;
 }
 
+function GatedFinanceiroCreditoRoute() {
+  const { role, loading } = useUserRole();
+  if (loading) return <RouteSpinner />;
+  if (!canOpenFinanceiroPage(role)) return <Navigate to="/dashboard" replace />;
+  return <FinanceiroCredito />;
+}
+
 function GatedFinanceiroFaturasRoute() {
   const { role, loading } = useUserRole();
   if (loading) return <RouteSpinner />;
@@ -247,6 +255,7 @@ const App = () => (
                         <Route path="/financeiro/cobrancas" element={<GatedFinanceiroCobrancasRoute />} />
                         <Route path="/financeiro/documentos" element={<GatedFinanceiroDocumentosRoute />} />
                         <Route path="/financeiro/tesouraria" element={<GatedFinanceiroTesourariaRoute />} />
+                        <Route path="/financeiro/credito" element={<GatedFinanceiroCreditoRoute />} />
                         <Route path="/financeiro/faturas" element={<GatedFinanceiroFaturasRoute />} />
                         <Route path="/financas" element={<Financas />} />
                         <Route path="/relatorios" element={<Relatorios />} />

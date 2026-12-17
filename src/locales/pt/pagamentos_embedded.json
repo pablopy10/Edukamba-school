@@ -59,5 +59,9 @@
   "delete_charge_confirm": "Remover",
   "delete_charge_done": "Cobrança removida",
   "delete_charge_error": "Não foi possível remover a cobrança",
-  "delete_charge_blocked_paid": "Cobranças pagas não podem ser removidas"
+  "delete_charge_blocked_paid": "Cobranças pagas não podem ser removidas",
+  "remove_late_fee": "Remover multa",
+  "remove_late_fee_done": "Multa removida",
+  "remove_late_fee_error": "Não foi possível remover a multa",
+  "remove_late_fee_blocked_paid": "Não é possível remover a multa de uma cobrança já paga"
 }

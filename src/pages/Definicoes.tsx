@@ -398,10 +398,19 @@ const Definicoes = () => {
     late_fee_enabled: false,
     late_fee_type: "fixed" as "fixed" | "percentage",
     late_fee_value: 0,
+    late_fee_scopes: {
+      tuition: true,
+      activity: false,
+      transport: false,
+      meal: false,
+      event: false,
+    },
     enrollment_fee_new: 0,
     enrollment_fee_renewal: 0,
   });
   const [savingAcademicSettings, setSavingAcademicSettings] = useState(false);
+  const [applyingLateFees, setApplyingLateFees] = useState(false);
+  const [clearingLateFees, setClearingLateFees] = useState(false);
 
   /** Emails de destino dos CTAs do site público (schools.settings). */
   const [websiteCtaEmails, setWebsiteCtaEmails] = useState({
@@ -582,18 +591,33 @@ const Definicoes = () => {
           late_fee_enabled?: boolean;
           late_fee_type?: "fixed" | "percentage";
           late_fee_value?: number;
+          late_fee_scopes?: {
+            tuition?: boolean;
+            activity?: boolean;
+            transport?: boolean;
+            meal?: boolean;
+            event?: boolean;
+          };
           enrollment_fee_new?: number;
           enrollment_fee_renewal?: number;
           notify_email_pre_enrollment?: string;
           notify_email_info_request?: string;
           notify_email_visit_request?: string;
         };
+        const scopes = s.late_fee_scopes ?? {};
         setAcademicSettings({
           honor_roll_min_average: typeof s.honor_roll_min_average === "number" ? s.honor_roll_min_average : 14,
           grading_max_score: typeof s.grading_max_score === "number" ? s.grading_max_score : 20,
           late_fee_enabled: typeof s.late_fee_enabled === "boolean" ? s.late_fee_enabled : false,
           late_fee_type: s.late_fee_type === "percentage" ? "percentage" : "fixed",
           late_fee_value: typeof s.late_fee_value === "number" ? s.late_fee_value : 0,
+          late_fee_scopes: {
+            tuition: typeof scopes.tuition === "boolean" ? scopes.tuition : true,
+            activity: typeof scopes.activity === "boolean" ? scopes.activity : false,
+            transport: typeof scopes.transport === "boolean" ? scopes.transport : false,
+            meal: typeof scopes.meal === "boolean" ? scopes.meal : false,
+            event: typeof scopes.event === "boolean" ? scopes.event : false,
+          },
           enrollment_fee_new: typeof s.enrollment_fee_new === "number" ? s.enrollment_fee_new : 0,
           enrollment_fee_renewal: typeof s.enrollment_fee_renewal === "number" ? s.enrollment_fee_renewal : 0,
         });
@@ -951,24 +975,30 @@ const Definicoes = () => {
     showToast("success", tr("toasts.academic_deleted"));
   };
 
-  const handleSaveAcademicSettings = async () => {
-    if (!schoolId) return;
+  const persistAcademicSettings = async (): Promise<boolean> => {
+    if (!schoolId) return false;
     const min = Number(academicSettings.honor_roll_min_average);
     const max = Number(academicSettings.grading_max_score);
     if (Number.isNaN(min) || min < 0 || Number.isNaN(max) || max <= 0 || min > max) {
-      return showToast("error", tr("validation.academic_values"));
+      showToast("error", tr("validation.academic_values"));
+      return false;
     }
     const lateValue = Number(academicSettings.late_fee_value);
+    const scopes = academicSettings.late_fee_scopes;
     if (academicSettings.late_fee_enabled) {
       if (Number.isNaN(lateValue) || lateValue <= 0) {
-        return showToast("error", tr("validation.late_fee_positive"));
+        showToast("error", tr("validation.late_fee_positive"));
+        return false;
       }
       if (academicSettings.late_fee_type === "percentage" && lateValue > 100) {
-        return showToast("error", tr("validation.late_fee_pct_max"));
+        showToast("error", tr("validation.late_fee_pct_max"));
+        return false;
+      }
+      if (!scopes.tuition && !scopes.activity && !scopes.transport && !scopes.meal && !scopes.event) {
+        showToast("error", tr("academico.late_fees.scopes_required"));
+        return false;
       }
     }
-    setSavingAcademicSettings(true);
-    // Merge into existing settings to avoid wiping unrelated keys
     const { data: current } = await supabase
       .from("schools")
       .select("settings")
@@ -981,13 +1011,92 @@ const Definicoes = () => {
       late_fee_enabled: academicSettings.late_fee_enabled,
       late_fee_type: academicSettings.late_fee_type,
       late_fee_value: academicSettings.late_fee_enabled ? lateValue : 0,
+      late_fee_scopes: scopes,
       enrollment_fee_new: Math.max(0, Number(academicSettings.enrollment_fee_new) || 0),
       enrollment_fee_renewal: Math.max(0, Number(academicSettings.enrollment_fee_renewal) || 0),
     };
     const { error } = await supabase.from("schools").update({ settings: merged }).eq("id", schoolId);
-    setSavingAcademicSettings(false);
+    if (error) {
+      showToast("error", error.message);
+      return false;
+    }
+    return true;
+  };
+
+  const handleApplyLateFeesNow = async () => {
+    if (!settingsAdmin || !schoolId) return;
+    if (!academicSettings.late_fee_enabled) {
+      return showToast("error", tr("validation.late_fee_positive"));
+    }
+    const scopes = academicSettings.late_fee_scopes;
+    if (!scopes.tuition && !scopes.activity && !scopes.transport && !scopes.meal && !scopes.event) {
+      return showToast("error", tr("academico.late_fees.scopes_required"));
+    }
+    setApplyingLateFees(true);
+    // Gravar âmbito/valor actual antes de aplicar (a RPC lê settings na BD)
+    const saved = await persistAcademicSettings();
+    if (!saved) {
+      setApplyingLateFees(false);
+      return;
+    }
+    const { data, error } = await supabase.rpc("apply_monthly_late_fees");
+    setApplyingLateFees(false);
     if (error) return showToast("error", error.message);
+    const result = (data ?? {}) as { fees_with_late_charge?: number };
+    const count = Number(result.fees_with_late_charge) || 0;
+    if (count > 0) {
+      showToast("success", tr("toasts.late_fees_applied", { count }));
+    } else {
+      showToast("success", tr("toasts.late_fees_none"));
+    }
+  };
+
+  const handleClearLateFeesNow = async () => {
+    if (!settingsAdmin || !schoolId) return;
+    const scopes = academicSettings.late_fee_scopes;
+    const anyScope =
+      scopes.tuition || scopes.activity || scopes.transport || scopes.meal || scopes.event;
+    if (!anyScope) {
+      return showToast("error", tr("academico.late_fees.scopes_required"));
+    }
+    setClearingLateFees(true);
+    // Guardar âmbitos actuais para a remoção usar a mesma selecção
+    const saved = await persistAcademicSettings();
+    if (!saved) {
+      setClearingLateFees(false);
+      return;
+    }
+    const { data, error } = await supabase.rpc(
+      "clear_school_late_fees" as never,
+      { _scopes: scopes } as never,
+    );
+    setClearingLateFees(false);
+    if (error) return showToast("error", error.message);
+    const count = Number((data as { fees_cleared?: number } | null)?.fees_cleared) || 0;
+    showToast(
+      "success",
+      count > 0 ? tr("toasts.late_fees_cleared", { count }) : tr("toasts.late_fees_cleared_none"),
+    );
+  };
+
+  const handleSaveAcademicSettings = async () => {
+    if (!schoolId) return;
+    setSavingAcademicSettings(true);
+    const ok = await persistAcademicSettings();
+    setSavingAcademicSettings(false);
+    if (!ok) return;
     showToast("success", tr("toasts.academic_settings_saved"));
+    if (academicSettings.late_fee_enabled) {
+      setApplyingLateFees(true);
+      const { data, error } = await supabase.rpc("apply_monthly_late_fees");
+      setApplyingLateFees(false);
+      if (error) return showToast("error", error.message);
+      const count = Number((data as { fees_with_late_charge?: number } | null)?.fees_with_late_charge) || 0;
+      showToast(
+        "success",
+        count > 0 ? tr("toasts.late_fees_applied", { count }) : tr("toasts.late_fees_none"),
+      );
+    }
   };
 
   // ===== Users =====
@@ -1888,11 +1997,84 @@ const Definicoes = () => {
                   />
                 </Field>
               </div>
+              <div className="mt-5">
+                <p className="mb-2 text-sm font-medium text-foreground">
+                  {tr("academico.late_fees.field_scopes")}
+                </p>
+                <div className="flex flex-wrap gap-x-5 gap-y-2">
+                  {(
+                    [
+                      ["tuition", "scope_tuition"],
+                      ["activity", "scope_activity"],
+                      ["transport", "scope_transport"],
+                      ["meal", "scope_meal"],
+                      ["event", "scope_event"],
+                    ] as const
+                  ).map(([key, labelKey]) => (
+                    <label
+                      key={key}
+                      className={cn(
+                        "inline-flex items-center gap-2 text-sm",
+                        !settingsAdmin && "opacity-50",
+                      )}
+                    >
+                      <Checkbox
+                        checked={academicSettings.late_fee_scopes[key]}
+                        disabled={!settingsAdmin}
+                        onCheckedChange={(v) =>
+                          setAcademicSettings((s) => ({
+                            ...s,
+                            late_fee_scopes: { ...s.late_fee_scopes, [key]: v === true },
+                          }))
+                        }
+                      />
+                      {tr(`academico.late_fees.${labelKey}`)}
+                    </label>
+                  ))}
+                </div>
+              </div>
               <p className="mt-3 text-xs text-muted-foreground">
                 {tr("academico.late_fees.help")}
               </p>
-              <div className="mt-5 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-5">
-                <SaveBar onClick={handleSaveAcademicSettings} saving={savingAcademicSettings} canSave={settingsAdmin} />
+              <div className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-5">
+                <button
+                  type="button"
+                  disabled={
+                    !settingsAdmin ||
+                    clearingLateFees ||
+                    applyingLateFees ||
+                    !(
+                      academicSettings.late_fee_scopes.tuition ||
+                      academicSettings.late_fee_scopes.activity ||
+                      academicSettings.late_fee_scopes.transport ||
+                      academicSettings.late_fee_scopes.meal ||
+                      academicSettings.late_fee_scopes.event
+                    )
+                  }
+                  onClick={() => void handleClearLateFeesNow()}
+                  className="flex h-11 items-center gap-2 rounded-full border border-border bg-background px-5 text-sm font-semibold text-foreground shadow-soft transition-[var(--transition-smooth)] hover:bg-muted disabled:pointer-events-none disabled:opacity-50"
+                >
+                  {clearingLateFees ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  {tr("academico.late_fees.btn_remove_now")}
+                </button>
+                <button
+                  type="button"
+                  disabled={!settingsAdmin || !academicSettings.late_fee_enabled || applyingLateFees || clearingLateFees}
+                  onClick={() => void handleApplyLateFeesNow()}
+                  className="flex h-11 items-center gap-2 rounded-full bg-red-100 px-5 text-sm font-semibold text-red-700 shadow-soft transition-[var(--transition-smooth)] hover:bg-red-200 disabled:pointer-events-none disabled:opacity-50"
+                >
+                  {applyingLateFees ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  {tr("academico.late_fees.btn_apply_now")}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveAcademicSettings}
+                  disabled={savingAcademicSettings || !settingsAdmin}
+                  className="flex h-11 items-center gap-2 rounded-full bg-pastel-blue px-5 text-sm font-semibold text-pastel-blue-foreground shadow-soft transition-[var(--transition-smooth)] hover:opacity-90 disabled:opacity-50"
+                >
+                  {savingAcademicSettings ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" strokeWidth={2} />}
+                  {tr("shared.save_changes")}
+                </button>
               </div>
             </SectionCard>
 

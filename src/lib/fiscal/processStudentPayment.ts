@@ -31,6 +31,12 @@ export type ProcessStudentPaymentInput = {
   excessMode?: ExcessMode | null;
   /** Crédito do aluno a abater nesta cobrança */
   creditToApply?: number;
+  /**
+   * Se false, regista o pagamento sem emitir FR.
+   * FA de adiantamento (excedente) continua a ser emitida quando aplicável.
+   * Predefinido: true.
+   */
+  emitFr?: boolean;
   paymentMethod: string;
   method: string;
   notes?: string | null;
@@ -89,7 +95,7 @@ async function markFeePaid(kind: ProcessStudentPaymentKind, feeId: string) {
 
 /**
  * Regista pagamento presencial com tratamento de troco / adiantamento (FA) e abate de crédito.
- * Emite FR (e FA se excesso retido) via issue-fiscal-document.
+ * Emite FR (e FA se excesso retido) via issue-fiscal-document quando emitFr !== false.
  */
 export async function processStudentPayment(
   input: ProcessStudentPaymentInput,
@@ -103,6 +109,7 @@ export async function processStudentPayment(
   const valorServico = round2(input.valorServico);
   const valorEntregue = round2(input.valorEntregue);
   let creditToApply = round2(Math.max(0, input.creditToApply || 0));
+  const emitFr = input.emitFr !== false;
 
   if (!(valorServico > 0)) {
     return { ok: false, error: "O valor do serviço deve ser superior a zero." };
@@ -156,6 +163,9 @@ export async function processStudentPayment(
   }
   if (creditToApply > 0) {
     noteParts.push(`Abate de crédito: ${creditToApply.toLocaleString("pt-PT")} Kz`);
+  }
+  if (!emitFr && netDue > 0.01) {
+    noteParts.push("Sem emissão de FR (a emitir depois)");
   }
 
   const fks = feeFk(input.kind, input.feeId);
@@ -213,55 +223,59 @@ export async function processStudentPayment(
   const clienteNome = (input.clienteNome || "").trim() || "Consumidor Final";
   const clienteNif = (input.clienteNif || "").trim() || "999999999";
 
-  const frRes = await invokeIssueFiscalDocument({
-    school_id: schoolId,
-    doc_type: "FR",
-    payment_id: paymentId,
-    student_id: studentId,
-    parent_profile_id: input.guardianId || null,
-    enrollment_fee_id: input.kind === "enrollment" ? input.feeId : null,
-    cliente_nome: clienteNome,
-    cliente_nif: clienteNif,
-    gross_total: netDue,
-    net_total: netDue,
-    tax_payable: 0,
-    line_description: lineDesc,
-    invoice_date: today,
-    payment_method: input.paymentMethod,
-    payment_date: today,
-    settlement_amount: netDue,
-    original_invoice_id: originalFaId,
-    credit_reason: originalFaDoc ? `Abate de adiantamento ${originalFaDoc}` : null,
-    change_returned: changeReturned,
-    excess_handled_as: excessMode,
-    exemption_code: "M11",
-    exemption_reason: "Isenção no domínio da educação",
-  });
+  let frInvoiceId: string | undefined;
+  let frDocumentNumber: string | undefined;
 
-  if (!frRes.ok || !frRes.invoice_id) {
-    return {
-      ok: false,
-      paymentId,
-      error: frRes.error || frRes.message || "Falha ao emitir Fatura/Recibo (FR).",
-    };
-  }
+  const shouldIssueFr = emitFr && netDue > 0.01;
+  if (shouldIssueFr) {
+    const frRes = await invokeIssueFiscalDocument({
+      school_id: schoolId,
+      doc_type: "FR",
+      payment_id: paymentId,
+      student_id: studentId,
+      parent_profile_id: input.guardianId || null,
+      enrollment_fee_id: input.kind === "enrollment" ? input.feeId : null,
+      cliente_nome: clienteNome,
+      cliente_nif: clienteNif,
+      gross_total: netDue,
+      net_total: netDue,
+      tax_payable: 0,
+      line_description: lineDesc,
+      invoice_date: today,
+      payment_method: input.paymentMethod,
+      payment_date: today,
+      settlement_amount: netDue,
+      original_invoice_id: originalFaId,
+      credit_reason: originalFaDoc ? `Abate de adiantamento ${originalFaDoc}` : null,
+      change_returned: changeReturned,
+      excess_handled_as: excessMode,
+      exemption_code: "M11",
+      exemption_reason: "Isenção no domínio da educação",
+    });
 
-  const frInvoiceId = frRes.invoice_id;
-  const frDocumentNumber = frRes.document_number;
+    if (!frRes.ok || !frRes.invoice_id) {
+      return {
+        ok: false,
+        paymentId,
+        error: frRes.error || frRes.message || "Falha ao emitir Fatura/Recibo (FR).",
+      };
+    }
 
-  if (originalFaId && originalFaDoc) {
-    await supabase
-      .from("invoices")
-      .update({
-        original_invoice_id: originalFaId,
-        original_document_number: originalFaDoc,
-        original_invoice_number: originalFaDoc,
-        credit_reason: `Abate de adiantamento ${originalFaDoc}`,
-      } as never)
-      .eq("id", frInvoiceId);
-  }
+    frInvoiceId = frRes.invoice_id;
+    frDocumentNumber = frRes.document_number;
 
-  if (schoolId && frInvoiceId) {
+    if (originalFaId && originalFaDoc) {
+      await supabase
+        .from("invoices")
+        .update({
+          original_invoice_id: originalFaId,
+          original_document_number: originalFaDoc,
+          original_invoice_number: originalFaDoc,
+          credit_reason: `Abate de adiantamento ${originalFaDoc}`,
+        } as never)
+        .eq("id", frInvoiceId);
+    }
+
     void submitInvoiceToAgtFe(schoolId, frInvoiceId).catch(() => undefined);
   }
 
@@ -274,8 +288,10 @@ export async function processStudentPayment(
       reason: "apply_to_invoice",
       guardianId: input.guardianId,
       sourceInvoiceId: originalFaId,
-      appliedInvoiceId: frInvoiceId,
-      notes: `Abate na FR ${frDocumentNumber || frInvoiceId}`,
+      appliedInvoiceId: frInvoiceId || null,
+      notes: frDocumentNumber
+        ? `Abate na FR ${frDocumentNumber}`
+        : `Abate de crédito no pagamento (sem FR)`,
     });
     if (!debit.ok) {
       return {
@@ -283,7 +299,9 @@ export async function processStudentPayment(
         paymentId,
         frInvoiceId,
         frDocumentNumber,
-        error: `FR emitida mas falha no abate de crédito: ${debit.error}`,
+        error: frInvoiceId
+          ? `FR emitida mas falha no abate de crédito: ${debit.error}`
+          : `Pagamento registado mas falha no abate de crédito: ${debit.error}`,
       };
     }
   }
@@ -320,7 +338,12 @@ export async function processStudentPayment(
         paymentId,
         frInvoiceId,
         frDocumentNumber,
-        error: faRes.error || faRes.message || "FR emitida mas falha ao emitir FA de adiantamento.",
+        error:
+          faRes.error ||
+          faRes.message ||
+          (frInvoiceId
+            ? "FR emitida mas falha ao emitir FA de adiantamento."
+            : "Falha ao emitir FA de adiantamento."),
       };
     }
 
@@ -335,13 +358,15 @@ export async function processStudentPayment(
       } as never)
       .eq("id", paymentId);
 
-    await supabase
-      .from("invoices")
-      .update({
-        advance_invoice_id: faInvoiceId,
-        excess_handled_as: "advance",
-      } as never)
-      .eq("id", frInvoiceId);
+    if (frInvoiceId) {
+      await supabase
+        .from("invoices")
+        .update({
+          advance_invoice_id: faInvoiceId,
+          excess_handled_as: "advance",
+        } as never)
+        .eq("id", frInvoiceId);
+    }
 
     const credit = await postStudentCredit({
       schoolId,
@@ -365,9 +390,7 @@ export async function processStudentPayment(
       };
     }
 
-    if (schoolId && faInvoiceId) {
-      void submitInvoiceToAgtFe(schoolId, faInvoiceId).catch(() => undefined);
-    }
+    void submitInvoiceToAgtFe(schoolId, faInvoiceId).catch(() => undefined);
   }
 
   const creditBalanceAfter = await getStudentCreditBalance(studentId);

@@ -113,6 +113,8 @@ export type Database = {
           enrollment_id: string
           id: string
           is_paid: boolean
+          late_fee_amount: number
+          late_fee_applied_at: string | null
           month_index: number | null
           school_id: string
           student_id: string
@@ -127,6 +129,8 @@ export type Database = {
           enrollment_id: string
           id?: string
           is_paid?: boolean
+          late_fee_amount?: number
+          late_fee_applied_at?: string | null
           month_index?: number | null
           school_id: string
           student_id: string
@@ -141,6 +145,8 @@ export type Database = {
           enrollment_id?: string
           id?: string
           is_paid?: boolean
+          late_fee_amount?: number
+          late_fee_applied_at?: string | null
           month_index?: number | null
           school_id?: string
           student_id?: string
@@ -1537,6 +1543,8 @@ export type Database = {
           event_id: string
           id: string
           is_paid: boolean
+          late_fee_amount: number
+          late_fee_applied_at: string | null
           month_index: number | null
           school_id: string
           student_id: string
@@ -1550,6 +1558,8 @@ export type Database = {
           event_id: string
           id?: string
           is_paid?: boolean
+          late_fee_amount?: number
+          late_fee_applied_at?: string | null
           month_index?: number | null
           school_id: string
           student_id: string
@@ -1563,6 +1573,8 @@ export type Database = {
           event_id?: string
           id?: string
           is_paid?: boolean
+          late_fee_amount?: number
+          late_fee_applied_at?: string | null
           month_index?: number | null
           school_id?: string
           student_id?: string
@@ -4969,6 +4981,8 @@ export type Database = {
           enrollment_id: string
           id: string
           is_paid: boolean
+          late_fee_amount: number
+          late_fee_applied_at: string | null
           meal_program_id: string
           month_index: number | null
           school_id: string
@@ -4983,6 +4997,8 @@ export type Database = {
           enrollment_id: string
           id?: string
           is_paid?: boolean
+          late_fee_amount?: number
+          late_fee_applied_at?: string | null
           meal_program_id: string
           month_index?: number | null
           school_id: string
@@ -4997,6 +5013,8 @@ export type Database = {
           enrollment_id?: string
           id?: string
           is_paid?: boolean
+          late_fee_amount?: number
+          late_fee_applied_at?: string | null
           meal_program_id?: string
           month_index?: number | null
           school_id?: string
@@ -5324,6 +5342,8 @@ export type Database = {
           enrollment_id: string
           id: string
           is_paid: boolean
+          late_fee_amount: number
+          late_fee_applied_at: string | null
           month_index: number | null
           route_id: string
           school_id: string
@@ -5338,6 +5358,8 @@ export type Database = {
           enrollment_id: string
           id?: string
           is_paid?: boolean
+          late_fee_amount?: number
+          late_fee_applied_at?: string | null
           month_index?: number | null
           route_id: string
           school_id: string
@@ -5352,6 +5374,8 @@ export type Database = {
           enrollment_id?: string
           id?: string
           is_paid?: boolean
+          late_fee_amount?: number
+          late_fee_applied_at?: string | null
           month_index?: number | null
           route_id?: string
           school_id?: string
