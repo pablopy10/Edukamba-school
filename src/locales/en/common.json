@@ -381,6 +381,7 @@
     "install_desc": "Faster access with the same app layout.",
     "install_android_hint": "If the install button is not ready yet, open the browser menu and choose “Install app” or “Add to Home Screen”.",
     "install_cta": "Install App",
+    "install_later": "Not now",
     "install_ios_title": "Add to Home Screen",
     "install_ios_step1": "Tap the Share icon",
     "install_ios_step2": "Choose “Add to Home Screen”",

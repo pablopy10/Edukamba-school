@@ -13,8 +13,10 @@ import {
 } from "@/components/ui/dialog";
 import { isMobileAppExperience, isStandalonePwa } from "@/lib/nativeApp";
 
-const DISMISS_KEY = "edukamba_pwa_install_dismissed_at";
-const DISMISS_MS = 7 * 24 * 60 * 60 * 1000;
+/** Por sessão de browser — volta a aparecer na próxima visita ao site. */
+const DISMISS_SESSION_KEY = "edukamba_pwa_install_dismissed_session";
+/** Chave antiga (7 dias) — limpar para o diálogo voltar a aparecer. */
+const LEGACY_DISMISS_KEY = "edukamba_pwa_install_dismissed_at";
 
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -35,27 +37,23 @@ function isMobileBrowser(): boolean {
   return /Android/i.test(navigator.userAgent);
 }
 
-function wasDismissedRecently(): boolean {
+function wasDismissedThisSession(): boolean {
   try {
-    const raw = localStorage.getItem(DISMISS_KEY);
-    if (!raw) return false;
-    const at = Number(raw);
-    if (!Number.isFinite(at)) return false;
-    return Date.now() - at < DISMISS_MS;
+    return sessionStorage.getItem(DISMISS_SESSION_KEY) === "1";
   } catch {
     return false;
   }
 }
 
-function markDismissed() {
+function markDismissedThisSession() {
   try {
-    localStorage.setItem(DISMISS_KEY, String(Date.now()));
+    sessionStorage.setItem(DISMISS_SESSION_KEY, "1");
   } catch {
     /* ignore */
   }
 }
 
-/** Diálogo de instalação ao entrar no site pelo telemóvel. */
+/** Diálogo de instalação ao entrar no site pelo telemóvel (cada nova sessão). */
 export function InstallPwaBanner() {
   const { t } = useTranslation("common");
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
@@ -66,13 +64,23 @@ export function InstallPwaBanner() {
     if (Capacitor.isNativePlatform()) return;
     if (!isMobileBrowser()) return;
     if (isMobileAppExperience() || isStandalonePwa()) return;
-    if (wasDismissedRecently()) return;
+
+    try {
+      localStorage.removeItem(LEGACY_DISMISS_KEY);
+    } catch {
+      /* ignore */
+    }
+    if (wasDismissedThisSession()) return;
 
     const onIos = isIosDevice();
     setIos(onIos);
-    setOpen(true);
 
-    if (onIos) return;
+    // Pequeno atraso para a página montar antes do modal (Radix + mobile browsers).
+    const openTimer = window.setTimeout(() => setOpen(true), 400);
+
+    if (onIos) {
+      return () => window.clearTimeout(openTimer);
+    }
 
     const onBip = (event: Event) => {
       event.preventDefault();
@@ -80,11 +88,14 @@ export function InstallPwaBanner() {
       setOpen(true);
     };
     window.addEventListener("beforeinstallprompt", onBip);
-    return () => window.removeEventListener("beforeinstallprompt", onBip);
+    return () => {
+      window.clearTimeout(openTimer);
+      window.removeEventListener("beforeinstallprompt", onBip);
+    };
   }, []);
 
   const dismiss = useCallback(() => {
-    markDismissed();
+    markDismissedThisSession();
     setOpen(false);
   }, []);
 
@@ -108,7 +119,7 @@ export function InstallPwaBanner() {
         if (!next) dismiss();
       }}
     >
-      <DialogContent className="max-w-[min(100%-1.5rem,24rem)] rounded-2xl">
+      <DialogContent className="max-w-[min(100%-1.5rem,24rem)] rounded-2xl z-[200]">
         <DialogHeader>
           <DialogTitle>{ios ? t("pwa.install_ios_title") : t("pwa.install_title")}</DialogTitle>
           <DialogDescription>
@@ -135,18 +146,22 @@ export function InstallPwaBanner() {
               </span>
             </li>
           </ol>
-        ) : (
-          <DialogFooter className="sm:flex-col sm:items-stretch sm:space-x-0">
-            {deferred ? (
-              <Button type="button" className="gap-1.5" onClick={() => void installAndroid()}>
-                <Download className="h-4 w-4" />
-                {t("pwa.install_cta")}
-              </Button>
-            ) : (
-              <p className="text-sm text-muted-foreground">{t("pwa.install_android_hint")}</p>
-            )}
-          </DialogFooter>
-        )}
+        ) : null}
+
+        <DialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
+          {!ios && deferred ? (
+            <Button type="button" className="w-full gap-1.5" onClick={() => void installAndroid()}>
+              <Download className="h-4 w-4" />
+              {t("pwa.install_cta")}
+            </Button>
+          ) : null}
+          {!ios && !deferred ? (
+            <p className="text-left text-sm text-muted-foreground">{t("pwa.install_android_hint")}</p>
+          ) : null}
+          <Button type="button" variant="outline" className="w-full" onClick={dismiss}>
+            {t("pwa.install_later")}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

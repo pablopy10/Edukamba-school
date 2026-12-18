@@ -25,9 +25,13 @@ export function OneSignalWebBridge() {
 
       const handleClick = (event: any) => {
         const data = event?.notification?.additionalData;
-        const path = resolveNotificationPath(
-          typeof data?.link === "string" ? data.link : null,
-        );
+        const fromData = typeof data?.link === "string" ? data.link : null;
+        // Cold start / OS launch: OneSignal pode expor a URL em launchURL em vez de additionalData.
+        const launchUrl =
+          (typeof event?.notification?.launchURL === "string" && event.notification.launchURL) ||
+          (typeof event?.result?.url === "string" && event.result.url) ||
+          null;
+        const path = resolveNotificationPath(fromData || launchUrl);
         if (path) navigate(path);
       };
 
