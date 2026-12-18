@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
-import { Download, Share, X } from "lucide-react";
+import { Download, Share } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { isMobileAppExperience, isStandalonePwa } from "@/lib/nativeApp";
-import { cn } from "@/lib/utils";
 
 const DISMISS_KEY = "edukamba_pwa_install_dismissed_at";
 const DISMISS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -14,17 +21,18 @@ type BeforeInstallPromptEvent = Event & {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
 
-function isMobileBrowser(): boolean {
-  if (typeof navigator === "undefined") return false;
-  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-}
-
-function isIosSafari(): boolean {
+function isIosDevice(): boolean {
   if (typeof navigator === "undefined") return false;
   const ua = navigator.userAgent;
-  const iOS = /iphone|ipad|ipod/i.test(ua);
-  const safari = /safari/i.test(ua) && !/crios|fxios|edgios|opt/i.test(ua);
-  return iOS && safari;
+  if (/iphone|ipad|ipod/i.test(ua)) return true;
+  return navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+}
+
+/** Telefone ou tablet. O Chrome no desktop também dispara beforeinstallprompt. */
+function isMobileBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  if (isIosDevice()) return true;
+  return /Android/i.test(navigator.userAgent);
 }
 
 function wasDismissedRecently(): boolean {
@@ -47,31 +55,29 @@ function markDismissed() {
   }
 }
 
-/** Prompt de instalação PWA: Android nativo + guia iOS em 2 passos. */
+/** Diálogo de instalação ao entrar no site pelo telemóvel. */
 export function InstallPwaBanner() {
   const { t } = useTranslation("common");
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
-  const [showIos, setShowIos] = useState(false);
-  const [visible, setVisible] = useState(false);
+  const [ios, setIos] = useState(false);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     if (Capacitor.isNativePlatform()) return;
-    // Só mobile — nunca no desktop (Chrome desktop também dispara beforeinstallprompt)
     if (!isMobileBrowser()) return;
     if (isMobileAppExperience() || isStandalonePwa()) return;
     if (wasDismissedRecently()) return;
 
-    if (isIosSafari()) {
-      setShowIos(true);
-      setVisible(true);
-      return;
-    }
+    const onIos = isIosDevice();
+    setIos(onIos);
+    setOpen(true);
 
-    const onBip = (e: Event) => {
-      e.preventDefault();
-      if (!isMobileBrowser()) return;
-      setDeferred(e as BeforeInstallPromptEvent);
-      setVisible(true);
+    if (onIos) return;
+
+    const onBip = (event: Event) => {
+      event.preventDefault();
+      setDeferred(event as BeforeInstallPromptEvent);
+      setOpen(true);
     };
     window.addEventListener("beforeinstallprompt", onBip);
     return () => window.removeEventListener("beforeinstallprompt", onBip);
@@ -79,9 +85,7 @@ export function InstallPwaBanner() {
 
   const dismiss = useCallback(() => {
     markDismissed();
-    setVisible(false);
-    setDeferred(null);
-    setShowIos(false);
+    setOpen(false);
   }, []);
 
   const installAndroid = useCallback(async () => {
@@ -95,24 +99,24 @@ export function InstallPwaBanner() {
     dismiss();
   }, [deferred, dismiss]);
 
-  if (!visible || Capacitor.isNativePlatform() || isStandalonePwa()) return null;
+  if (Capacitor.isNativePlatform() || isStandalonePwa()) return null;
 
-  if (showIos) {
-    return (
-      <div
-        className="fixed inset-x-0 bottom-0 z-[9997] mx-auto max-w-lg p-3"
-        style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom, 0px))" }}
-      >
-        <div className="rounded-2xl border bg-background p-4 shadow-lg">
-          <div className="mb-3 flex items-start justify-between gap-2">
-            <div>
-              <p className="text-sm font-semibold">{t("pwa.install_ios_title")}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{t("pwa.install_ios_push_hint")}</p>
-            </div>
-            <button type="button" onClick={dismiss} className="rounded-md p-1 text-muted-foreground hover:bg-muted" aria-label={t("pwa.dismiss")}>
-              <X className="h-4 w-4" />
-            </button>
-          </div>
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) dismiss();
+      }}
+    >
+      <DialogContent className="max-w-[min(100%-1.5rem,24rem)] rounded-2xl">
+        <DialogHeader>
+          <DialogTitle>{ios ? t("pwa.install_ios_title") : t("pwa.install_title")}</DialogTitle>
+          <DialogDescription>
+            {ios ? t("pwa.install_ios_push_hint") : t("pwa.install_desc")}
+          </DialogDescription>
+        </DialogHeader>
+
+        {ios ? (
           <ol className="space-y-3 text-sm">
             <li className="flex items-start gap-3">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted">
@@ -131,31 +135,19 @@ export function InstallPwaBanner() {
               </span>
             </li>
           </ol>
-        </div>
-      </div>
-    );
-  }
-
-  if (!deferred) return null;
-
-  return (
-    <div
-      className={cn(
-        "fixed inset-x-0 bottom-0 z-[9997] mx-auto flex max-w-lg items-center gap-3 border-t bg-background/95 px-4 py-3 shadow-lg backdrop-blur",
-      )}
-      style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom, 0px))" }}
-    >
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold">{t("pwa.install_title")}</p>
-        <p className="text-xs text-muted-foreground">{t("pwa.install_desc")}</p>
-      </div>
-      <Button type="button" size="sm" className="shrink-0 gap-1.5" onClick={() => void installAndroid()}>
-        <Download className="h-3.5 w-3.5" />
-        {t("pwa.install_cta")}
-      </Button>
-      <button type="button" onClick={dismiss} className="rounded-md p-1 text-muted-foreground hover:bg-muted" aria-label={t("pwa.dismiss")}>
-        <X className="h-4 w-4" />
-      </button>
-    </div>
+        ) : (
+          <DialogFooter className="sm:flex-col sm:items-stretch sm:space-x-0">
+            {deferred ? (
+              <Button type="button" className="gap-1.5" onClick={() => void installAndroid()}>
+                <Download className="h-4 w-4" />
+                {t("pwa.install_cta")}
+              </Button>
+            ) : (
+              <p className="text-sm text-muted-foreground">{t("pwa.install_android_hint")}</p>
+            )}
+          </DialogFooter>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -871,7 +871,35 @@ const Notas = () => {
               ) : filtered.length === 0 ? (
                 <p className="py-16 text-center text-sm text-muted-foreground">{t("empty")}</p>
               ) : (
-                <div className="table-scroll overflow-x-auto">
+                <>
+                <ul className="flex flex-col gap-3 p-3 lg:hidden">
+                  {pagedFiltered.map((r) => (
+                    <li key={r.id} className="rounded-2xl border border-border bg-background p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-foreground">{r.assessmentTitle}</p>
+                          {showStudentColumn && (
+                            <p className="mt-0.5 truncate text-sm font-medium text-foreground">{r.studentName}</p>
+                          )}
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {formatGradeDate(r.date)} · {r.classroomName}
+                          </p>
+                        </div>
+                        <p className="shrink-0 text-lg font-semibold tabular-nums text-foreground">
+                          {Number(r.score).toFixed(1)}
+                          <span className="text-xs font-normal text-muted-foreground">{t("grade_out_of_short")}</span>
+                        </p>
+                      </div>
+                      <span className="mt-3 inline-flex rounded-full bg-pastel-blue/40 px-2.5 py-0.5 text-xs font-medium text-pastel-blue-foreground">
+                        {r.subjectName}
+                      </span>
+                      {r.teacher_comment ? (
+                        <p className="mt-3 text-sm text-muted-foreground">{r.teacher_comment}</p>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+                <div className="table-scroll hidden overflow-x-auto lg:block">
                   <table className="w-full min-w-[640px] text-left text-sm">
                     <thead>
                       <tr className="border-b border-border bg-muted/50 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -908,6 +936,7 @@ const Notas = () => {
                     </tbody>
                   </table>
                 </div>
+                </>
               )}
               {!tableLoading && filtered.length > 0 && (
                 <ListPaginationFooter
@@ -958,7 +987,31 @@ const Notas = () => {
                     {t("at_risk_empty")}
                   </p>
                 ) : (
-                  <div className="overflow-x-auto">
+                  <>
+                  <ul className="flex flex-col gap-3 lg:hidden">
+                    {pagedAtRisk.map((s) => (
+                      <li key={s.studentId} className="rounded-2xl border border-border p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="font-medium text-foreground">{s.studentName}</p>
+                            <p className="mt-0.5 text-xs text-muted-foreground">{s.classroomName}</p>
+                          </div>
+                          <p className="shrink-0 font-semibold tabular-nums text-pastel-pink-foreground">
+                            {s.overallAvg.toFixed(1)}
+                            <span className="text-xs font-normal text-muted-foreground">{t("grade_out_of_short")}</span>
+                          </p>
+                        </div>
+                        <div className="mt-3 flex flex-wrap gap-1">
+                          {s.reasons.map((reason, idx) => (
+                            <span key={`${s.studentId}-${idx}`} className="rounded-full bg-pastel-pink/60 px-2 py-0.5 text-xs text-pastel-pink-foreground">
+                              {reason}
+                            </span>
+                          ))}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="hidden overflow-x-auto lg:block">
                     <table className="w-full min-w-[480px] text-left text-sm">
                       <thead>
                         <tr className="border-b border-border text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -991,6 +1044,7 @@ const Notas = () => {
                       </tbody>
                     </table>
                   </div>
+                  </>
                 )}
                 {!atRiskLoading && atRiskStudents.length > 0 && (
                   <ListPaginationFooter

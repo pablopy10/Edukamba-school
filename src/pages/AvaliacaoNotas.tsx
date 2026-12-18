@@ -463,7 +463,74 @@ const AvaliacaoNotas = () => {
                 {filteredStudents.length} de {students.length}
               </span>
             </div>
-            <div className="overflow-x-auto">
+            <ul className="flex flex-col gap-3 p-3 lg:hidden">
+              {paged.map((s, idx) => {
+                const r = rows[s.id];
+                const parsed = parseFloat(r?.score ?? "");
+                const valid = !isNaN(parsed);
+                const passed = valid && parsed >= 10;
+                const failed = valid && parsed < 10;
+                const initials = s.full_name
+                  .split(" ")
+                  .slice(0, 2)
+                  .map((n) => n[0])
+                  .join("")
+                  .toUpperCase();
+                return (
+                  <li key={s.id} className="rounded-2xl border border-border bg-background p-4">
+                    <div className="flex items-center gap-3">
+                      <span
+                        className={cn(
+                          "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold",
+                          avatarClass(s.avatar_color),
+                        )}
+                      >
+                        {initials}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-semibold text-foreground">{s.full_name}</p>
+                        <p className="text-xs text-muted-foreground">Nº {s.enrollment_number ?? "—"}</p>
+                      </div>
+                      <span className="text-xs text-muted-foreground">{pageFrom + idx}</span>
+                    </div>
+                    <label className="mt-3 block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Nota (0-20)
+                      <input
+                        type="number"
+                        min={0}
+                        max={20}
+                        step={0.1}
+                        inputMode="decimal"
+                        value={r?.score ?? ""}
+                        onChange={(e) => updateRow(s.id, { score: e.target.value })}
+                        placeholder="—"
+                        readOnly={readOnly}
+                        disabled={readOnly}
+                        className={cn(
+                          "mt-1 h-11 w-full rounded-xl border bg-background px-4 text-center text-base font-semibold text-foreground focus:outline-none focus:ring-2",
+                          passed && "border-pastel-green-foreground/40 bg-pastel-green/30 focus:ring-pastel-green-foreground/40",
+                          failed && "border-pastel-pink-foreground/40 bg-pastel-pink/30 focus:ring-pastel-pink-foreground/40",
+                          !valid && "border-border focus:ring-pastel-blue/40",
+                        )}
+                      />
+                    </label>
+                    <label className="mt-3 block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Comentário
+                      <input
+                        type="text"
+                        value={r?.teacher_comment ?? ""}
+                        onChange={(e) => updateRow(s.id, { teacher_comment: e.target.value })}
+                        placeholder="Comentário (opcional)"
+                        readOnly={readOnly}
+                        disabled={readOnly}
+                        className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-pastel-blue/40"
+                      />
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="hidden overflow-x-auto lg:block">
               <table className="w-full min-w-[700px]">
                 <thead>
                   <tr className="border-b border-border bg-muted/30 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">

@@ -379,6 +379,7 @@
     "offline_retry": "Tentar novamente",
     "install_title": "Instalar Edukamba",
     "install_desc": "Aceda mais depressa, com o mesmo layout da app.",
+    "install_android_hint": "Se o botão de instalar ainda não aparecer, abra o menu do browser e escolha «Instalar aplicação» ou «Adicionar ao ecrã principal».",
     "install_cta": "Instalar App",
     "install_ios_title": "Adicionar ao ecrã principal",
     "install_ios_step1": "Toque no ícone de Partilhar",
