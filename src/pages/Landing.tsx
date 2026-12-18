@@ -5,14 +5,17 @@ import { Button } from "@/components/ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import {
   ArrowRight,
+  Bell,
   Bus,
   CalendarDays,
   Check,
   Cloud,
+  Download,
   FileStack,
   Link2,
   Mail,
   MessagesSquare,
+  Share,
   Shield,
   Smartphone,
   Wallet,
@@ -21,16 +24,42 @@ import {
 import heroImage from "@/assets/landing-hero.jpg";
 import { cn } from "@/lib/utils";
 import { DemoRequestDialog, type LandingLeadKind } from "@/components/landing/DemoRequestDialog";
+import { usePwaInstall } from "@/hooks/usePwaInstall";
+import { toast } from "@/hooks/use-toast";
 
 const Landing = () => {
   const { t } = useTranslation("pages");
   const { t: tc } = useTranslation("common");
   const [leadOpen, setLeadOpen] = useState(false);
   const [leadKind, setLeadKind] = useState<LandingLeadKind>("demo");
+  const [showIosGuide, setShowIosGuide] = useState(false);
+  const { canPrompt, ios, alreadyInstalled, promptInstall } = usePwaInstall();
 
   const openLead = (kind: LandingLeadKind) => {
     setLeadKind(kind);
     setLeadOpen(true);
+  };
+
+  const onInstallApp = async () => {
+    if (alreadyInstalled) {
+      toast({ title: t("landing.pwa_already_installed") });
+      return;
+    }
+    if (ios) {
+      setShowIosGuide(true);
+      return;
+    }
+    const outcome = await promptInstall();
+    if (outcome === "unavailable") {
+      toast({
+        title: t("landing.pwa_install_manual_title"),
+        description: t("landing.pwa_install_manual_body"),
+      });
+      return;
+    }
+    if (outcome === "accepted") {
+      toast({ title: t("landing.pwa_install_ok") });
+    }
   };
 
   const pillars = useMemo(
@@ -119,6 +148,9 @@ const Landing = () => {
             </a>
             <a href="#porque" className="transition-colors hover:text-foreground">
               {t("landing.nav_why")}
+            </a>
+            <a href="#app" className="transition-colors hover:text-foreground">
+              {t("landing.nav_app")}
             </a>
             <a href="#faq" className="transition-colors hover:text-foreground">
               {t("landing.nav_faq")}
@@ -379,6 +411,89 @@ const Landing = () => {
         </div>
       </section>
 
+      {/* App PWA */}
+      <section id="app" className="relative overflow-hidden border-y border-border/40 bg-gradient-to-br from-pastel-blue/35 via-background to-pastel-green/25 py-20 lg:py-28">
+        <div className="container">
+          <div className="mx-auto grid max-w-5xl items-center gap-10 lg:grid-cols-[1.1fr_0.9fr]">
+            <div>
+              <p className="text-sm font-semibold uppercase tracking-[0.18em] text-pastel-blue-foreground">
+                {t("landing.pwa_kicker")}
+              </p>
+              <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">{t("landing.pwa_title")}</h2>
+              <p className="mt-4 text-muted-foreground sm:text-lg">{t("landing.pwa_body")}</p>
+              <ul className="mt-6 space-y-3">
+                {[t("landing.pwa_b1"), t("landing.pwa_b2"), t("landing.pwa_b3")].map((item) => (
+                  <li key={item} className="flex items-start gap-3 text-sm text-foreground/90">
+                    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-pastel-green text-pastel-green-foreground">
+                      <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
+                    </span>
+                    {item}
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                {!alreadyInstalled ? (
+                  <Button
+                    type="button"
+                    size="lg"
+                    className="rounded-full bg-pastel-blue-foreground px-6 text-primary-foreground shadow-soft hover:bg-pastel-blue-foreground/90"
+                    onClick={() => void onInstallApp()}
+                  >
+                    <Download className="mr-2 h-4 w-4" />
+                    {ios ? t("landing.pwa_cta_ios") : t("landing.pwa_cta")}
+                  </Button>
+                ) : (
+                  <Button type="button" size="lg" className="rounded-full" disabled>
+                    {t("landing.pwa_already_installed")}
+                  </Button>
+                )}
+                <Button type="button" variant="outline" size="lg" className="rounded-full" asChild>
+                  <a href="#faq">{t("landing.pwa_cta_faq")}</a>
+                </Button>
+              </div>
+              {showIosGuide ? (
+                <ol className="mt-6 space-y-3 rounded-2xl border border-border/60 bg-background/80 p-4 text-sm shadow-soft">
+                  <li className="flex items-start gap-3">
+                    <Share className="mt-0.5 h-4 w-4 shrink-0 text-pastel-blue-foreground" />
+                    <span>
+                      <span className="font-semibold">1. </span>
+                      {tc("pwa.install_ios_step1")}
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center text-xs font-bold text-pastel-blue-foreground">＋</span>
+                    <span>
+                      <span className="font-semibold">2. </span>
+                      {tc("pwa.install_ios_step2")}
+                    </span>
+                  </li>
+                </ol>
+              ) : null}
+              {!ios && !canPrompt && !alreadyInstalled ? (
+                <p className="mt-4 text-sm text-muted-foreground">{t("landing.pwa_install_manual_body")}</p>
+              ) : null}
+            </div>
+            <div className="relative overflow-hidden rounded-[1.75rem] border border-pastel-blue-foreground/15 bg-background/70 p-6 shadow-soft sm:p-8">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-pastel-blue text-pastel-blue-foreground">
+                <Smartphone className="h-7 w-7" strokeWidth={1.75} />
+              </div>
+              <p className="mt-5 text-lg font-semibold text-foreground">{t("landing.pwa_card_title")}</p>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{t("landing.pwa_card_body")}</p>
+              <div className="mt-6 grid gap-3">
+                <div className="flex items-center gap-3 rounded-xl bg-muted/50 px-3 py-2.5 text-sm">
+                  <Bell className="h-4 w-4 text-pastel-blue-foreground" />
+                  {t("landing.pwa_card_push")}
+                </div>
+                <div className="flex items-center gap-3 rounded-xl bg-muted/50 px-3 py-2.5 text-sm">
+                  <Cloud className="h-4 w-4 text-pastel-green-foreground" />
+                  {t("landing.pwa_card_offline")}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* FAQ */}
       <section id="faq" className="relative overflow-hidden border-y border-border/50 bg-gradient-to-b from-pastel-lilac/25 to-background py-20 lg:py-28">
         <div className="container mx-auto max-w-2xl">
@@ -459,6 +574,9 @@ const Landing = () => {
           <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
             <a href="#funcionalidades" className="hover:text-foreground">
               {t("landing.footer_features")}
+            </a>
+            <a href="#app" className="hover:text-foreground">
+              {t("landing.nav_app")}
             </a>
             <a href="#legado" className="hover:text-foreground">
               {t("landing.footer_integration")}
