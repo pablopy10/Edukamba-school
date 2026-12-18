@@ -59,6 +59,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
 import { showPageKpiCards, isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
+import { useCardListLayout } from "@/hooks/use-mobile";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "react-i18next";
 
@@ -127,6 +128,7 @@ function resolveCurrentTermIdFromList(terms: Term[]): string | null {
 const Avaliacoes = () => {
   const navigate = useNavigate();
   const native = isMobileAppExperience();
+  const cardLayout = useCardListLayout();
   const { selectedYearId: ctxYearId, schoolId: ctxSchoolId } = useAcademicYear();
   const { data: persistedTeacherSession } = useTeacherSessionScope();
   const persistRestoring = useIsRestoring();
@@ -625,7 +627,7 @@ const Avaliacoes = () => {
           )}
         </div>
 
-        {!native && (
+        {!cardLayout && (
           <div className="inline-flex h-11 w-fit items-center rounded-full border border-border bg-card p-1 shadow-soft">
             <button
               onClick={() => setView("calendario")}
@@ -764,7 +766,7 @@ const Avaliacoes = () => {
           <div className="flex items-center justify-center rounded-2xl bg-card py-16 shadow-card">
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
           </div>
-        ) : native ? (
+        ) : cardLayout ? (
           <AssessmentsCardsView
             resetKey={paginationResetKey}
             evaluations={filtered}

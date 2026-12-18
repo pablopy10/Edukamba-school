@@ -17,6 +17,7 @@ import { useParentChildren } from "@/hooks/useParentChildren";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { showPageKpiCards } from "@/lib/nativeApp";
+import { useCardListLayout } from "@/hooks/use-mobile";
 import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { PublishResultsDialog } from "@/components/matriculas/PublishResultsDialog";
@@ -143,6 +144,7 @@ const Notas = () => {
   const formatGradeDate = (iso: string) =>
     new Date(iso + "T12:00:00").toLocaleDateString(dateLocaleTag, { day: "2-digit", month: "short", year: "numeric" });
 
+  const cardLayout = useCardListLayout();
   const persistRestoring = useIsRestoring();
   const { user } = useAuth();
   const { role, loading: roleLoading } = useUserRole();
@@ -871,8 +873,8 @@ const Notas = () => {
               ) : filtered.length === 0 ? (
                 <p className="py-16 text-center text-sm text-muted-foreground">{t("empty")}</p>
               ) : (
-                <>
-                <ul className="flex flex-col gap-3 p-3 lg:hidden">
+                cardLayout ? (
+                <ul className="flex flex-col gap-3 p-3">
                   {pagedFiltered.map((r) => (
                     <li key={r.id} className="rounded-2xl border border-border bg-background p-4">
                       <div className="flex items-start justify-between gap-3">
@@ -899,7 +901,8 @@ const Notas = () => {
                     </li>
                   ))}
                 </ul>
-                <div className="table-scroll hidden overflow-x-auto lg:block">
+                ) : (
+                <div className="table-scroll overflow-x-auto">
                   <table className="w-full min-w-[640px] text-left text-sm">
                     <thead>
                       <tr className="border-b border-border bg-muted/50 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -909,7 +912,7 @@ const Notas = () => {
                         <th className="whitespace-nowrap px-4 py-3">{t("col_subject")}</th>
                         <th className="min-w-[140px] px-4 py-3">{t("col_assessment")}</th>
                         <th className="whitespace-nowrap px-4 py-3 text-right">{t("col_grade")}</th>
-                        <th className="hidden min-w-[120px] px-4 py-3 lg:table-cell">{t("col_comment")}</th>
+                        <th className="min-w-[120px] px-4 py-3">{t("col_comment")}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
@@ -928,7 +931,7 @@ const Notas = () => {
                             {Number(r.score).toFixed(1)}
                             <span className="text-xs font-normal text-muted-foreground">{t("grade_out_of_short")}</span>
                           </td>
-                          <td className="hidden max-w-[220px] truncate px-4 py-3 text-muted-foreground lg:table-cell">
+                          <td className="max-w-[220px] truncate px-4 py-3 text-muted-foreground">
                             {r.teacher_comment ?? t("em_dash")}
                           </td>
                         </tr>
@@ -936,7 +939,7 @@ const Notas = () => {
                     </tbody>
                   </table>
                 </div>
-                </>
+                )
               )}
               {!tableLoading && filtered.length > 0 && (
                 <ListPaginationFooter
@@ -987,8 +990,8 @@ const Notas = () => {
                     {t("at_risk_empty")}
                   </p>
                 ) : (
-                  <>
-                  <ul className="flex flex-col gap-3 lg:hidden">
+                  cardLayout ? (
+                  <ul className="flex flex-col gap-3">
                     {pagedAtRisk.map((s) => (
                       <li key={s.studentId} className="rounded-2xl border border-border p-4">
                         <div className="flex items-start justify-between gap-3">
@@ -1011,7 +1014,8 @@ const Notas = () => {
                       </li>
                     ))}
                   </ul>
-                  <div className="hidden overflow-x-auto lg:block">
+                  ) : (
+                  <div className="overflow-x-auto">
                     <table className="w-full min-w-[480px] text-left text-sm">
                       <thead>
                         <tr className="border-b border-border text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -1044,7 +1048,7 @@ const Notas = () => {
                       </tbody>
                     </table>
                   </div>
-                  </>
+                  )
                 )}
                 {!atRiskLoading && atRiskStudents.length > 0 && (
                   <ListPaginationFooter

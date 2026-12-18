@@ -12,6 +12,7 @@ import { useStudentSelf } from "@/hooks/useStudentSelf";
 import { OFFLINE_SYNC_FLUSH_EVENT, useOfflineSync } from "@/hooks/useOfflineSync";
 import { supabaseRestTable } from "@/lib/supabaseRestUrls";
 import { showPageKpiCards } from "@/lib/nativeApp";
+import { useCardListLayout } from "@/hooks/use-mobile";
 import { QUERY_DAY_MS } from "@/lib/queryClient";
 import {
   avaliacaoNotasPackQueryKey,
@@ -118,6 +119,7 @@ const AvaliacaoNotas = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const persistRestoring = useIsRestoring();
+  const cardLayout = useCardListLayout();
   const { role } = useUserRole();
   const { isStudent, studentId } = useStudentSelf();
   const { isOnline, enqueuePendingSync } = useOfflineSync();
@@ -463,7 +465,8 @@ const AvaliacaoNotas = () => {
                 {filteredStudents.length} de {students.length}
               </span>
             </div>
-            <ul className="flex flex-col gap-3 p-3 lg:hidden">
+            {cardLayout ? (
+            <ul className="flex flex-col gap-3 p-3">
               {paged.map((s, idx) => {
                 const r = rows[s.id];
                 const parsed = parseFloat(r?.score ?? "");
@@ -530,7 +533,8 @@ const AvaliacaoNotas = () => {
                 );
               })}
             </ul>
-            <div className="hidden overflow-x-auto lg:block">
+            ) : (
+            <div className="overflow-x-auto">
               <table className="w-full min-w-[700px]">
                 <thead>
                   <tr className="border-b border-border bg-muted/30 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -607,6 +611,7 @@ const AvaliacaoNotas = () => {
                 </tbody>
               </table>
             </div>
+            )}
             <ListPaginationFooter
               pageFrom={pageFrom}
               pageTo={pageTo}
