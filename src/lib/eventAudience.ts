@@ -85,8 +85,8 @@ export function formatEventAudienceSummary(
   if (p.mode === "all") return "Todos";
   if (p.mode === "educators") {
     const names = p.classroomIds.map((id) => classroomNames?.[id] ?? "").filter(Boolean);
-    if (names.length === 0) return "Educadores (encarregados)";
-    return `Educadores — ${names.join(", ")}`;
+    if (names.length === 0) return "Encarregados";
+    return `Encarregados — ${names.join(", ")}`;
   }
   if (p.mode === "students") {
     const names = p.classroomIds.map((id) => classroomNames?.[id] ?? "").filter(Boolean);
@@ -121,7 +121,7 @@ export function roleIsSchoolStaffExcludedParentStudent(role: string | null | und
   return !!role && role !== "PARENT" && role !== "STUDENT";
 }
 
-/** Encarregado abrangido por público Educadores nas turmas indicadas. */
+/** Encarregado abrangido por público Encarregados nas turmas indicadas. */
 export function guardianInEducatorsAudience(
   p: ParsedEventAudience,
   childClassroomIds: (string | null | undefined)[],

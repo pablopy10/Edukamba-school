@@ -62,9 +62,9 @@ const ROUTE_MODULES = {
     fr: { label: "Matières", desc: "Matières enseignées dans chaque cours." },
   },
   educadores: {
-    pt: { label: "Educadores", desc: "Pessoal de apoio educativo." },
-    en: { label: "Educators", desc: "Educational support staff." },
-    fr: { label: "Éducateurs", desc: "Personnel d’accompagnement éducatif." },
+    pt: { label: "Encarregados", desc: "Encarregados de educação ligados aos alunos." },
+    en: { label: "Guardians", desc: "Parents and guardians linked to students." },
+    fr: { label: "Responsables légaux", desc: "Responsables légaux liés aux élèves." },
   },
   presencas: {
     pt: { label: "Presenças", desc: "Registo diário de presenças dos alunos." },
@@ -784,7 +784,7 @@ function buildCore() {
   put(
     "billing.family_card_desc",
     T(
-      "Quando um educador tem vários filhos na escola, aplica-se um desconto.",
+      "Quando um encarregado tem vários filhos na escola, aplica-se um desconto.",
       "When a guardian has several children at the school, a discount applies.",
       "Lorsqu’un responsable a plusieurs enfants dans l’école, une remise s’applique.",
     ),
@@ -812,7 +812,7 @@ function buildCore() {
   put("billing.th_reason", T("Motivo", "Reason", "Motif"));
   put("billing.dialog_family_edit", T("Editar regra", "Edit rule", "Modifier la règle"));
   put("billing.dialog_family_new", T("Nova regra de família", "New family rule", "Nouvelle règle familiale"));
-  put("billing.dialog_family_desc", T("Aplica-se a alunos com o mesmo educador.", "Applies to pupils with the same guardian.", "S’applique aux élèves ayant le même responsable."));
+  put("billing.dialog_family_desc", T("Aplica-se a alunos com o mesmo encarregado.", "Applies to pupils with the same guardian.", "S’applique aux élèves ayant le même responsable."));
   put("billing.field_from_sibling", T("A partir do … familiar", "From sibling no.", "À partir du … membre"));
   put("billing.field_from_sibling_help", T("2 = aplicar ao 2º filho em diante; 3 = só ao 3º em diante; etc.", "2 = from 2nd child onward; 3 = from 3rd onward; etc.", "2 = à partir du 2e enfant ; 3 = à partir du 3e ; etc."));
   put("billing.field_discount_pct", T("Desconto (%)", "Discount (%)", "Remise (%)"));

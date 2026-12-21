@@ -23,7 +23,7 @@ export type TeacherRow = {
   field_of_study: string | null;
   birth_date: string | null;
   profiles: { full_name: string; phone: string | null; email?: string | null } | null;
-  /** Só modo educador: professor é diretor de turma do(s) turma(s) do educando. */
+  /** Só modo diretor de turma: professor é diretor de turma do(s) turma(s) do educando. */
   isHomeroomDirector?: boolean;
   /** Diretor só em perfil (sem linha teachers), lista sintética. */
   isSyntheticParentRow?: boolean;

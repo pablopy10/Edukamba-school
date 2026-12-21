@@ -430,8 +430,8 @@
       "label": "Documents"
     },
     "educadores": {
-      "desc": "Personnel d’accompagnement éducatif.",
-      "label": "Éducateurs"
+      "desc": "Responsables légaux liés aux élèves.",
+      "label": "Responsables légaux"
     },
     "eventos": {
       "desc": "Événements scolaires et calendrier institutionnel.",

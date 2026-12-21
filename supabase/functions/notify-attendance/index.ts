@@ -1,5 +1,5 @@
 /**
- * notify-attendance — Envia email + push ao educador quando o professor regista
+ * notify-attendance — Envia email + push ao encarregado quando o professor regista
  * uma falta (ABSENT), atraso (LATE) ou ocorrência disciplinar (DISCIPLINARY).
  *
  * Auth: JWT de utilizador autenticado (professor/admin da escola).
@@ -183,7 +183,7 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ ok: true, skipped: "sem_educador" }), { status: 200 });
   }
 
-  // Buscar email e nome do educador
+  // Buscar email e nome do encarregado
   const { data: parentProfile } = await admin
     .from("profiles")
     .select("full_name, email")
@@ -194,7 +194,7 @@ Deno.serve(async (req) => {
   const parentEmail = parentProfile?.email ?? parentAuth?.user?.email;
 
   if (!parentEmail) {
-    console.warn("notify-attendance: educador sem email", student.parent_id);
+    console.warn("notify-attendance: encarregado sem email", student.parent_id);
     return new Response(JSON.stringify({ ok: true, skipped: "sem_email_educador" }), { status: 200 });
   }
 
@@ -216,7 +216,7 @@ Deno.serve(async (req) => {
   const statusEmoji = STATUS_EMOJI[status] ?? "📋";
   const statusColor = STATUS_COLOR[status] ?? "#3b82f6";
   const studentName = student.full_name ?? "Aluno(a)";
-  const recipientName = parentProfile?.full_name ?? "Educador(a)";
+  const recipientName = parentProfile?.full_name ?? "Encarregado(a)";
   const classroomName = classroom?.name ?? "—";
   const schoolName = school?.name ?? "Edukamba";
 

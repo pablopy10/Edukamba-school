@@ -225,7 +225,7 @@ const Avaliacoes = () => {
   const displayTerms = isTeacher ? teacherTermsPack : terms;
   const displayHolidays = isTeacher ? teacherHolidaysPack : holidays;
 
-  /** Aluno ou educador: uma única turma fixa, sem alterar o filtro. */
+  /** Aluno ou encarregado: uma única turma fixa, sem alterar o filtro. */
   const lockedClassroomId = useMemo(() => {
     if (isStudent && studentClassroomId) return studentClassroomId;
     if (isParent && selectedChild?.classroom_id) return selectedChild.classroom_id;
@@ -669,7 +669,7 @@ const Avaliacoes = () => {
         </div>
         )}
 
-        {/* Filtros: visíveis para todos (web e nativa), com turma fixa para aluno/educador. */}
+        {/* Filtros: visíveis para todos (web e nativa), com turma fixa para aluno/encarregado. */}
         <div className="flex flex-col gap-3 rounded-2xl bg-card p-4 shadow-card">
           <div className={cn("flex flex-col gap-3", !native && "sm:flex-row sm:items-center sm:justify-between")}>
             <div className="relative w-full sm:max-w-sm">

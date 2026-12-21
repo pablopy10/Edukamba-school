@@ -430,8 +430,8 @@
       "label": "Documents"
     },
     "educadores": {
-      "desc": "Educational support staff.",
-      "label": "Educators"
+      "desc": "Parents and guardians linked to students.",
+      "label": "Guardians"
     },
     "eventos": {
       "desc": "School events and institutional calendar.",

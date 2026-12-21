@@ -1658,7 +1658,7 @@
       },
       "educadores": {
         "label": "Responsables légaux",
-        "description": "Personnel d’accompagnement éducatif."
+        "description": "Responsables légaux liés aux élèves."
       },
       "presencas": {
         "label": "Présences",

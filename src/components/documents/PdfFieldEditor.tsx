@@ -345,7 +345,7 @@ export function PdfFieldEditor({ pdfUrl, initialFields, onSave, onCancel }: Prop
               />
             </div>
             <p className="hidden text-xs text-muted-foreground sm:block">
-              A etiqueta aparece como título do campo quando o educador assina
+              A etiqueta aparece como título do campo quando o encarregado assina
             </p>
           </div>
         );

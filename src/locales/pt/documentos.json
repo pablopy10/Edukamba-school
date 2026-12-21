@@ -12,7 +12,7 @@
     "informativo": "Informativo"
   },
   "target": {
-    "PARENT": "Educadores",
+    "PARENT": "Encarregados",
     "TEACHER": "Professores",
     "ALL": "Todos"
   },

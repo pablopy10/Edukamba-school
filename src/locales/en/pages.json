@@ -1638,7 +1638,7 @@
       "cursos": { "label": "Courses", "description": "Catalogue of courses offered." },
       "turmas": { "label": "Classes", "description": "Classes organised by year and course." },
       "disciplinas": { "label": "Subjects", "description": "Subjects taught in each course." },
-      "educadores": { "label": "Guardians", "description": "Educational support staff." },
+      "educadores": { "label": "Guardians", "description": "Parents and guardians linked to students." },
       "presencas": { "label": "Attendance", "description": "Daily attendance records." },
       "horario": { "label": "Timetable", "description": "Timetables for classes and teachers." },
       "avaliacoes": { "label": "Assessments", "description": "Tests, exams and graded work." },

@@ -122,7 +122,7 @@ Deno.serve(async (req) => {
 
       const html = buildDocumentSignHtml({
         locale,
-        recipientName: recipient.full_name ?? "Educador(a)",
+        recipientName: recipient.full_name ?? "Encarregado(a)",
         schoolName,
         documentTitle: doc?.title ?? "Documento",
         documentCategory: doc?.category ?? "assinatura",

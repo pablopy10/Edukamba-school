@@ -78,7 +78,7 @@
     "footer_terms": "Termos de utilização",
     "back_home": "← Voltar à página inicial",
     "tagline": "Educação com propósito, em todo o lado",
-    "hero_title": "Feito para educadores",
+    "hero_title": "Feito para a escola",
     "hero_subtitle": "Um painel administrativo claro e intuitivo, pensado para o dia a dia na escola.",
     "preparing_title": "A preparar o seu ambiente…",
     "preparing_desc": "A descarregar turmas, alunos e dados para o telemóvel. Pode trabalhar offline depois deste passo.",
@@ -135,7 +135,7 @@
     "STOCK_MANAGER": "Gestor de stock",
     "RECEPTIONIST": "Rececionista",
     "TEACHER": "Professor",
-    "PARENT": "Educador",
+    "PARENT": "Encarregado",
     "STUDENT": "Aluno"
   },
   "topbar": {
@@ -325,7 +325,7 @@
       "STOCK_MANAGER": "Gestor de stock",
       "RECEPTIONIST": "Rececionista",
       "TEACHER": "Professor",
-      "PARENT": "Educador",
+      "PARENT": "Encarregado",
       "STUDENT": "Aluno"
     },
     "validation": {

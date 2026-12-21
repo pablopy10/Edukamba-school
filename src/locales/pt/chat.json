@@ -1,8 +1,8 @@
 {
   "title": "Chat",
-  "subtitle": "Mensagens entre administradores, professores e educadores.",
+  "subtitle": "Mensagens entre administradores, professores e encarregados.",
   "student_lockout_title": "Chat indisponível",
-  "student_lockout_desc": "O chat não está disponível para a conta de aluno. Contacte um administrador ou educador para qualquer assunto.",
+  "student_lockout_desc": "O chat não está disponível para a conta de aluno. Contacte um administrador ou encarregado para qualquer assunto.",
   "conversations": "Conversas",
   "new_chat_aria": "Nova conversa",
   "search_placeholder": "Pesquisar…",
@@ -54,7 +54,7 @@
     "STOCK_MANAGER": "Gestor de stock",
     "RECEPTIONIST": "Rececionista",
     "TEACHER": "Professor",
-    "PARENT": "Educador",
+    "PARENT": "Encarregado",
     "STUDENT": "Aluno"
   }
 }
