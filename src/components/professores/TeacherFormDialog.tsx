@@ -10,6 +10,7 @@ import { toast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
 import { ACADEMIC_DEGREE_OPTIONS } from "@/lib/teacherAcademic";
 import { invokeAdminUpdateUserEmail } from "@/lib/admin/invokeAdminUpdateUserEmail";
+import { invokeAdminUpdateUserPassword } from "@/lib/admin/invokeAdminUpdateUserPassword";
 
 export type TeacherRow = {
   id: string;
@@ -72,6 +73,7 @@ export const TeacherFormDialog = ({ open, onOpenChange, subjects, teacher, onSav
         setFieldOfStudy(teacher.field_of_study ?? "");
         setBirthDate(teacher.birth_date ?? "");
         setAvatarColor(teacher.avatar_color ?? "blue");
+        setPassword("");
       } else {
         setFullName(""); setEmail(""); setPhone(""); setSubjectId("");
         setEmployeeId(""); setHireDate(""); setAvatarColor("blue");
@@ -96,6 +98,10 @@ export const TeacherFormDialog = ({ open, onOpenChange, subjects, teacher, onSav
         });
         return;
       }
+      if (password.length > 0 && password.length < 6) {
+        toast({ title: t("professores.form.toast_password_short"), variant: "destructive" });
+        return;
+      }
     }
     setLoading(true);
     try {
@@ -107,6 +113,14 @@ export const TeacherFormDialog = ({ open, onOpenChange, subjects, teacher, onSav
           const fx = await invokeAdminUpdateUserEmail(teacher.profile_id, nextMail);
           if (!fx.ok) {
             toast({ title: t("professores.form.toast_login_email_failed"), description: fx.message, variant: "destructive" });
+            setLoading(false);
+            return;
+          }
+        }
+        if (teacher.profile_id && password.length >= 6) {
+          const px = await invokeAdminUpdateUserPassword(teacher.profile_id, password);
+          if (!px.ok) {
+            toast({ title: t("professores.form.toast_password_update_failed"), description: px.message, variant: "destructive" });
             setLoading(false);
             return;
           }
@@ -295,17 +309,22 @@ export const TeacherFormDialog = ({ open, onOpenChange, subjects, teacher, onSav
             </div>
           </div>
 
-          {!isEdit && (
+          {(!isEdit || !!teacher?.profile_id) && (
             <div className="sm:col-span-2 space-y-1.5">
-              <Label htmlFor="pw">{t("professores.form.password_initial")}</Label>
+              <Label htmlFor="pw">
+                {isEdit ? t("professores.form.password_new") : t("professores.form.password_initial")}
+              </Label>
               <Input
                 id="pw"
                 type="text"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={t("professores.form.placeholder_password")}
+                autoComplete="new-password"
               />
-              <p className="text-xs text-muted-foreground">{t("professores.form.password_hint_email")}</p>
+              <p className="text-xs text-muted-foreground">
+                {isEdit ? t("professores.form.password_hint_edit") : t("professores.form.password_hint_email")}
+              </p>
             </div>
           )}
         </div>

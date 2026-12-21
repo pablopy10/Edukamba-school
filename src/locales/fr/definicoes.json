@@ -383,6 +383,9 @@
       "field_email": "E-mail (connexion)",
       "field_name": "Nom complet",
       "field_phone": "Téléphone",
+      "field_password": "Nouveau mot de passe",
+      "password_placeholder": "Au moins 6 caractères",
+      "password_help": "Laissez vide pour conserver le mot de passe actuel.",
       "title": "Modifier l’utilisateur"
     },
     "proof": {
@@ -764,6 +767,7 @@
     "student_required": "Sélectionnez un élève",
     "terms_fields": "Remplissez tous les champs du trimestre.",
     "update_email_failed": "Impossible de mettre à jour l’e-mail de connexion.",
+    "update_password_failed": "Impossible de mettre à jour le mot de passe.",
     "users_required_for_notif": "Aucun utilisateur pour cette fonction.",
     "website_cta_email_invalid": "Indiquez un e-mail valide dans chaque champ rempli.",
     "wizard_dates": "Dates invalides",

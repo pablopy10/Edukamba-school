@@ -10,6 +10,7 @@ import { toast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
 import { sortByName } from "@/lib/utils";
 import { invokeAdminUpdateUserEmail } from "@/lib/admin/invokeAdminUpdateUserEmail";
+import { invokeAdminUpdateUserPassword } from "@/lib/admin/invokeAdminUpdateUserPassword";
 
 export type StudentRow = {
   id: string;
@@ -56,6 +57,7 @@ export const StudentFormDialog = ({ open, onOpenChange, classrooms, student, onS
   const [enrollmentNumber, setEnrollmentNumber] = useState("");
   const [classroomId, setClassroomId] = useState<string>("");
   const [avatarColor, setAvatarColor] = useState("blue");
+  const [password, setPassword] = useState("");
 
   useEffect(() => {
     if (open) {
@@ -69,9 +71,11 @@ export const StudentFormDialog = ({ open, onOpenChange, classrooms, student, onS
         setEnrollmentNumber(student.enrollment_number ?? "");
         setClassroomId(student.classroom_id ?? "");
         setAvatarColor(student.avatar_color ?? "blue");
+        setPassword("");
       } else {
         setFullName(""); setEmail(""); setPhone(""); setTaxId(""); setBirthDate("");
         setGender(""); setEnrollmentNumber(""); setClassroomId(""); setAvatarColor("blue");
+        setPassword("");
       }
     }
   }, [open, student]);
@@ -99,6 +103,19 @@ export const StudentFormDialog = ({ open, onOpenChange, classrooms, student, onS
             const fx = await invokeAdminUpdateUserEmail(student.user_id, nextMailTrim);
             if (!fx.ok) {
               toast({ title: t("alunos.form.toast_login_email_failed"), description: fx.message, variant: "destructive" });
+              setLoading(false);
+              return;
+            }
+          }
+          if (password.length > 0) {
+            if (password.length < 6) {
+              toast({ title: t("alunos.form.toast_password_short"), variant: "destructive" });
+              setLoading(false);
+              return;
+            }
+            const px = await invokeAdminUpdateUserPassword(student.user_id, password);
+            if (!px.ok) {
+              toast({ title: t("alunos.form.toast_password_update_failed"), description: px.message, variant: "destructive" });
               setLoading(false);
               return;
             }
@@ -176,6 +193,20 @@ export const StudentFormDialog = ({ open, onOpenChange, classrooms, student, onS
             </Label>
             <Input id="em" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t("alunos.form.placeholder_email")} />
           </div>
+          {isEdit && student?.user_id ? (
+            <div className="sm:col-span-2 space-y-1.5">
+              <Label htmlFor="spw">{t("alunos.form.password_new")}</Label>
+              <Input
+                id="spw"
+                type="text"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={t("alunos.form.password_placeholder")}
+                autoComplete="new-password"
+              />
+              <p className="text-xs text-muted-foreground">{t("alunos.form.password_hint_edit")}</p>
+            </div>
+          ) : null}
           <div>
             <Label htmlFor="ph">{t("alunos.form.phone")}</Label>
             <Input id="ph" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={t("alunos.form.placeholder_phone")} />

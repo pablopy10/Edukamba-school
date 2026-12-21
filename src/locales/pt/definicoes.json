@@ -391,6 +391,9 @@
       "field_email": "Email (início de sessão)",
       "field_name": "Nome completo",
       "field_phone": "Telefone",
+      "field_password": "Nova palavra-passe",
+      "password_placeholder": "Mínimo 6 caracteres",
+      "password_help": "Deixe em branco para manter a palavra-passe actual.",
       "title": "Editar Utilizador"
     },
     "proof": {
@@ -772,6 +775,7 @@
     "student_required": "Selecciona um aluno",
     "terms_fields": "Preencha todos os campos do trimestre.",
     "update_email_failed": "Não foi possível actualizar o email de login.",
+    "update_password_failed": "Não foi possível actualizar a palavra-passe.",
     "users_required_for_notif": "Sem utilizadores nesta função.",
     "website_cta_email_invalid": "Indique um email válido em cada campo preenchido.",
     "wizard_dates": "Datas inválidas",

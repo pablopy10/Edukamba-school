@@ -383,6 +383,9 @@
       "field_email": "Email (sign-in)",
       "field_name": "Full name",
       "field_phone": "Phone",
+      "field_password": "New password",
+      "password_placeholder": "At least 6 characters",
+      "password_help": "Leave blank to keep the current password.",
       "title": "Edit user"
     },
     "proof": {
@@ -764,6 +767,7 @@
     "student_required": "Select a student",
     "terms_fields": "Fill in all term fields.",
     "update_email_failed": "Could not update the login email.",
+    "update_password_failed": "Could not update the password.",
     "users_required_for_notif": "No users in this role.",
     "website_cta_email_invalid": "Enter a valid email in each filled field.",
     "wizard_dates": "Invalid dates",

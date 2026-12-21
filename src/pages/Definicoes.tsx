@@ -22,6 +22,7 @@ import {
   Trash2,
   Pencil,
   Mail,
+  Key,
   Phone,
   MapPin,
   Hash,
@@ -57,6 +58,7 @@ import { FiscalSeriesPanel } from "@/components/fiscal/FiscalSeriesPanel";
 import { isSchoolSettingsAdmin } from "@/lib/schoolStaffRoles";
 import { isDefinicoesTabAllowed } from "@/lib/staffNavAccess";
 import { invokeAdminUpdateUserEmail } from "@/lib/admin/invokeAdminUpdateUserEmail";
+import { invokeAdminUpdateUserPassword } from "@/lib/admin/invokeAdminUpdateUserPassword";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
@@ -433,6 +435,7 @@ const Definicoes = () => {
   const [users, setUsers] = useState<UserRow[]>([]);
   const [usersSearchQuery, setUsersSearchQuery] = useState("");
   const [editUser, setEditUser] = useState<UserRow | null>(null);
+  const [editUserPassword, setEditUserPassword] = useState("");
   const [removeId, setRemoveId] = useState<string | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
 
@@ -1129,6 +1132,18 @@ const Definicoes = () => {
         return showToast("error", fx.message ?? tr("validation.update_email_failed"));
       }
     }
+    const nextPassword = editUserPassword.trim();
+    if (nextPassword.length > 0) {
+      if (nextPassword.length < 6) {
+        setSaving(false);
+        return showToast("error", tr("validation.invite_password"));
+      }
+      const px = await invokeAdminUpdateUserPassword(editUser.id, nextPassword);
+      if (!px.ok) {
+        setSaving(false);
+        return showToast("error", px.message ?? tr("validation.update_password_failed"));
+      }
+    }
     const { error } = await supabase
       .from("profiles")
       .update({
@@ -1143,6 +1158,7 @@ const Definicoes = () => {
       prev.map((u) => (u.id === editUser.id ? { ...editUser, email: nextMail } : u)),
     );
     setEditUser(null);
+    setEditUserPassword("");
     showToast("success", tr("toasts.user_updated"));
   };
 
@@ -2231,7 +2247,10 @@ const Definicoes = () => {
                           <button
                             title={tr("utilizadores.action_edit_title")}
                             disabled={!operationsAdmin}
-                            onClick={() => setEditUser(u)}
+                            onClick={() => {
+                              setEditUser(u);
+                              setEditUserPassword("");
+                            }}
                             className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-pastel-yellow/50 hover:text-pastel-yellow-foreground disabled:opacity-50"
                           >
                             <Pencil className="h-4 w-4" strokeWidth={1.75} />
@@ -2891,7 +2910,10 @@ const Definicoes = () => {
         {editUser && (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-            onClick={() => setEditUser(null)}
+            onClick={() => {
+              setEditUser(null);
+              setEditUserPassword("");
+            }}
           >
             <div
               className="w-full max-w-md rounded-2xl bg-card p-6 shadow-card"
@@ -2925,10 +2947,26 @@ const Definicoes = () => {
                     onChange={(e) => setEditUser({ ...editUser, phone: e.target.value })}
                   />
                 </Field>
+                <Field label={tr("modals.edit_user.field_password")} icon={Key}>
+                  <input
+                    className={inputCls(false)}
+                    type="text"
+                    autoComplete="new-password"
+                    value={editUserPassword}
+                    onChange={(e) => setEditUserPassword(e.target.value)}
+                    placeholder={tr("modals.edit_user.password_placeholder")}
+                  />
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {tr("modals.edit_user.password_help")}
+                  </p>
+                </Field>
               </div>
               <div className="mt-6 flex justify-end gap-2">
                 <button
-                  onClick={() => setEditUser(null)}
+                  onClick={() => {
+                    setEditUser(null);
+                    setEditUserPassword("");
+                  }}
                   className="h-10 rounded-full border border-border px-4 text-sm font-medium text-foreground hover:bg-muted"
                 >
                   {tr("shared.cancel")}

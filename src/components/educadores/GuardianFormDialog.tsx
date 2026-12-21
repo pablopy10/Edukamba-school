@@ -8,6 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
 import { invokeAdminUpdateUserEmail } from "@/lib/admin/invokeAdminUpdateUserEmail";
+import { invokeAdminUpdateUserPassword } from "@/lib/admin/invokeAdminUpdateUserPassword";
 import { useTranslation } from "react-i18next";
 
 export type GuardianRow = {
@@ -52,6 +53,7 @@ export const GuardianFormDialog = ({ open, onOpenChange, students, guardian, onS
         setPhone(guardian.phone ?? "");
         setTaxId(guardian.tax_id ?? "");
         setStudentIds(guardian.student_ids ?? []);
+        setPassword("");
       } else {
         setFullName(""); setEmail(""); setPhone(""); setTaxId("");
         setStudentIds([]);
@@ -83,6 +85,19 @@ export const GuardianFormDialog = ({ open, onOpenChange, students, guardian, onS
           const fx = await invokeAdminUpdateUserEmail(guardian.profile_id, nextEmail);
           if (!fx.ok) {
             toast({ title: t("toast_email_update_fail"), description: fx.message, variant: "destructive" });
+            setLoading(false);
+            return;
+          }
+        }
+        if (password.length > 0) {
+          if (password.length < 6) {
+            toast({ title: t("toast_password_short"), variant: "destructive" });
+            setLoading(false);
+            return;
+          }
+          const px = await invokeAdminUpdateUserPassword(guardian.profile_id, password);
+          if (!px.ok) {
+            toast({ title: t("toast_password_update_fail"), description: px.message, variant: "destructive" });
             setLoading(false);
             return;
           }
@@ -210,13 +225,18 @@ export const GuardianFormDialog = ({ open, onOpenChange, students, guardian, onS
             </div>
           </div>
 
-          {!isEdit && (
-            <div className="sm:col-span-2 space-y-1.5">
-              <Label htmlFor="gpw">{t("password_label")}</Label>
-              <Input id="gpw" type="text" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("password_placeholder")} />
-              <p className="text-xs text-muted-foreground">{t("password_hint")}</p>
-            </div>
-          )}
+          <div className="sm:col-span-2 space-y-1.5">
+            <Label htmlFor="gpw">{isEdit ? t("password_new") : t("password_label")}</Label>
+            <Input
+              id="gpw"
+              type="text"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder={t("password_placeholder")}
+              autoComplete="new-password"
+            />
+            <p className="text-xs text-muted-foreground">{isEdit ? t("password_hint_edit") : t("password_hint")}</p>
+          </div>
         </div>
 
         <DialogFooter>
