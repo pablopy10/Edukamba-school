@@ -98,14 +98,6 @@ function useSchoolEventStrings() {
     [localeTag],
   );
 
-  const monthLabelsShort = useMemo(
-    () =>
-      Array.from({ length: 12 }, (_, m) =>
-        new Intl.DateTimeFormat(localeTag, { month: "short" }).format(new Date(2020, m, 15)),
-      ),
-    [localeTag],
-  );
-
   const weekdayLabelsMon = useMemo(() => {
     const monday = new Date(2024, 0, 1);
     return Array.from({ length: 7 }, (_, i) => {
@@ -126,8 +118,44 @@ function useSchoolEventStrings() {
     [t],
   );
 
-  return { t, formatDateLong, formatMonthYear, monthLabelsShort, weekdayLabelsMon, typeMeta };
+  const formatWeekRange = useCallback(
+    (weekDays: Date[]) => {
+      const opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
+      return `${new Intl.DateTimeFormat(localeTag, opts).format(weekDays[0])} – ${new Intl.DateTimeFormat(localeTag, opts).format(weekDays[6])}`;
+    },
+    [localeTag],
+  );
+
+  const formatWeekdayShort = useCallback(
+    (d: Date) => new Intl.DateTimeFormat(localeTag, { weekday: "short" }).format(d),
+    [localeTag],
+  );
+
+  return { t, formatDateLong, formatMonthYear, weekdayLabelsMon, formatWeekRange, formatWeekdayShort, typeMeta };
 }
+
+const fmtISO = (d: Date) => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
+
+/** Segunda a domingo da semana que contém `d`. */
+const getWeekDaysMonSun = (d: Date) => {
+  const copy = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const day = copy.getDay();
+  const diff = day === 0 ? -6 : 1 - day;
+  copy.setDate(copy.getDate() + diff);
+  return Array.from({ length: 7 }, (_, i) => {
+    const x = new Date(copy.getFullYear(), copy.getMonth(), copy.getDate());
+    x.setDate(copy.getDate() + i);
+    return x;
+  });
+};
+
+const sameCalendarDay = (a: Date, b: Date) =>
+  a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
 const formatTime = (t: string | null) => (t ? t.slice(0, 5) : "");
 
@@ -136,7 +164,7 @@ type RsvpResponse = "presente" | "ausente" | "unset";
 const makeRsvpKey = (eventId: string, studentId: string) => `${eventId}::${studentId}`;
 
 const Eventos = () => {
-  const { t, formatDateLong, monthLabelsShort, weekdayLabelsMon, typeMeta } = useSchoolEventStrings();
+  const { t, formatDateLong, formatWeekRange, formatWeekdayShort, typeMeta } = useSchoolEventStrings();
   const { t: tRules } = useTranslation("pages", { keyPrefix: "domain_charge_rules" });
   const native = isMobileAppExperience();
   const rulesPanelRef = useRef<DomainChargeRulesPanelHandle>(null);
@@ -149,9 +177,13 @@ const Eventos = () => {
   const [view, setView] = useState<View>("calendario");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [search, setSearch] = useState("");
-  const [monthFilter, setMonthFilter] = useState<number>(() => new Date().getMonth());
   const [cursor, setCursor] = useState(() => new Date());
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string | null>(() => fmtISO(new Date()));
+  const [nativeSelectedDay, setNativeSelectedDay] = useState(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return today;
+  });
 
   const [events, setEvents] = useState<EventRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -528,12 +560,28 @@ const Eventos = () => {
     upsertPresence,
   ]);
 
+  const nativeWeekDays = useMemo(() => getWeekDaysMonSun(nativeSelectedDay), [nativeSelectedDay]);
+  const nativeSelectedIso = fmtISO(nativeSelectedDay);
+
+  const pickNativeDay = (day: Date) => {
+    const normalized = new Date(day.getFullYear(), day.getMonth(), day.getDate());
+    normalized.setHours(0, 0, 0, 0);
+    setNativeSelectedDay(normalized);
+    setSelectedDate(fmtISO(normalized));
+  };
+
+  const shiftNativeWeek = (deltaWeeks: number) => {
+    setNativeSelectedDay((prev) => {
+      const next = new Date(prev.getFullYear(), prev.getMonth(), prev.getDate());
+      next.setDate(next.getDate() + deltaWeeks * 7);
+      next.setHours(0, 0, 0, 0);
+      setSelectedDate(fmtISO(next));
+      return next;
+    });
+  };
+
   const filtered = useMemo(() => {
     return events.filter((e) => {
-      if (native) {
-        const m = new Date(e.event_date + "T00:00:00").getMonth();
-        if (m !== monthFilter) return false;
-      }
       const matchesType = typeFilter === "all" || e.type === typeFilter;
       const q = search.trim().toLowerCase();
       const matchesSearch =
@@ -545,7 +593,19 @@ const Eventos = () => {
         (e.location ?? "").toLowerCase().includes(q);
       return matchesType && matchesSearch;
     });
-  }, [events, typeFilter, search, native, monthFilter, audienceRoomNames]);
+  }, [events, typeFilter, search, audienceRoomNames]);
+
+  const nativeEventsByDate = useMemo(() => {
+    const map = new Map<string, EventRow[]>();
+    filtered.forEach((e) => {
+      const arr = map.get(e.event_date) ?? [];
+      arr.push(e);
+      map.set(e.event_date, arr);
+    });
+    return map;
+  }, [filtered]);
+
+  const nativeDayEvents = nativeEventsByDate.get(nativeSelectedIso) ?? [];
 
   const stats = useMemo(() => ({
     total: filtered.length,
@@ -630,35 +690,91 @@ const Eventos = () => {
         </div>
         )}
 
-        <div className={cn("flex flex-col gap-3 rounded-2xl bg-card p-4 shadow-card", !native && "sm:flex-row sm:items-center sm:justify-between")}>
+        {native ? (
+          <section className="space-y-4">
+            <div className="min-w-0">
+              <span className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+                {t("page_title")}
+              </span>
+              <h2 className="text-xl font-semibold tracking-tight text-foreground">
+                {formatWeekRange(nativeWeekDays)}
+              </h2>
+              <p className="mt-1 text-xs text-muted-foreground">{t("subtitle_native")}</p>
+            </div>
+
+            <div className="flex w-full max-w-full items-stretch gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-auto min-h-[5.25rem] w-10 shrink-0 rounded-2xl border-border/80 shadow-card"
+                aria-label={t("week_prev_aria")}
+                onClick={() => shiftNativeWeek(-1)}
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </Button>
+              <div className="flex min-w-0 flex-1 gap-1">
+                {nativeWeekDays.map((d) => {
+                  const selected = sameCalendarDay(d, nativeSelectedDay);
+                  const hasEvents = (nativeEventsByDate.get(fmtISO(d)) ?? []).length > 0;
+                  return (
+                    <button
+                      key={fmtISO(d)}
+                      type="button"
+                      onClick={() => pickNativeDay(d)}
+                      className={cn(
+                        "flex min-h-[5.25rem] min-w-0 flex-1 flex-col items-center justify-center rounded-2xl border px-0.5 py-1 transition-all active:scale-[0.98]",
+                        selected
+                          ? "border-primary bg-primary text-primary-foreground shadow-md ring-2 ring-primary/15"
+                          : "border-border/80 bg-card text-foreground shadow-card",
+                      )}
+                    >
+                      <span className={cn("truncate text-[10px] font-semibold uppercase leading-tight sm:text-[11px]", selected ? "text-primary-foreground/85" : "text-muted-foreground")}>
+                        {formatWeekdayShort(d)}
+                      </span>
+                      <span className="mt-0.5 text-base font-semibold tabular-nums sm:text-lg">{d.getDate()}</span>
+                      <span
+                        className={cn(
+                          "mt-1 h-1.5 w-1.5 rounded-full",
+                          hasEvents ? (selected ? "bg-primary-foreground" : "bg-primary") : "bg-transparent",
+                        )}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-auto min-h-[5.25rem] w-10 shrink-0 rounded-2xl border-border/80 shadow-card"
+                aria-label={t("week_next_aria")}
+                onClick={() => shiftNativeWeek(1)}
+              >
+                <ChevronRight className="h-5 w-5" />
+              </Button>
+            </div>
+          </section>
+        ) : null}
+
+        <div className={cn(
+          native ? "flex flex-col gap-3" : "flex flex-col gap-3 rounded-2xl bg-card p-4 shadow-card sm:flex-row sm:items-center sm:justify-between",
+        )}>
           <div className="relative w-full sm:max-w-sm">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.75} />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t("search_placeholder")}
-              className="h-10 w-full rounded-full border border-border bg-background pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-pastel-blue/40"
+              className={cn(
+                "w-full rounded-full pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none",
+                native
+                  ? "h-12 border-0 bg-card shadow-card focus-visible:ring-2 focus-visible:ring-primary/25"
+                  : "h-10 border border-border bg-background focus:ring-2 focus:ring-pastel-blue/40",
+              )}
             />
           </div>
-          {native && (
-            <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 scrollbar-none">
-              {monthLabelsShort.map((name, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => setMonthFilter(idx)}
-                  className={cn(
-                    "shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors",
-                    monthFilter === idx
-                      ? "bg-pastel-blue text-pastel-blue-foreground"
-                      : "bg-muted text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className={cn("flex items-center gap-2", native ? "-mx-1 overflow-x-auto px-1 pb-1 scrollbar-none" : "flex-wrap")}>
             <TypeChip active={typeFilter === "all"} onClick={() => setTypeFilter("all")} className="bg-muted text-foreground">
               {t("filter_all_types")}
             </TypeChip>
@@ -681,7 +797,9 @@ const Eventos = () => {
           </div>
         ) : native ? (
           <EventsCardsView
-            events={filtered}
+            events={nativeDayEvents}
+            heading={formatDateLong(nativeSelectedIso)}
+            emptyLabel={t("no_events_day")}
             audienceRoomNames={audienceRoomNames}
             canMutateEvent={canMutateEvent}
             onEdit={handleEdit}
@@ -724,7 +842,7 @@ const Eventos = () => {
   return (
     <>
       <div className="flex flex-col gap-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className={cn("flex flex-wrap items-end justify-between gap-4", native && "hidden")}>
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("page_title")}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{t("page_subtitle")}</p>
@@ -1036,7 +1154,7 @@ const TypeChip = ({
   <button
     onClick={onClick}
     className={cn(
-      "rounded-full px-3 py-1.5 text-xs font-medium transition-all",
+      "shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-all",
       active ? cn(className, "ring-2 ring-foreground/20 ring-offset-2 ring-offset-card") : "bg-muted text-muted-foreground hover:text-foreground",
     )}
   >
@@ -1046,6 +1164,8 @@ const TypeChip = ({
 
 const EventsCardsView = ({
   events: items,
+  heading,
+  emptyLabel,
   audienceRoomNames,
   canMutateEvent,
   onEdit,
@@ -1055,6 +1175,8 @@ const EventsCardsView = ({
   staffAttendance,
 }: {
   events: EventRow[];
+  heading?: string;
+  emptyLabel?: string;
   audienceRoomNames: Record<string, string>;
   canMutateEvent: (e: EventRow) => boolean;
   onEdit: (e: EventRow) => void;
@@ -1064,28 +1186,30 @@ const EventsCardsView = ({
   staffAttendance?: StaffAttendanceBundle;
 }) => {
   const { t, formatDateLong, typeMeta } = useSchoolEventStrings();
-  const sorted = [...items].sort((a, b) => b.event_date.localeCompare(a.event_date));
+  const sorted = [...items].sort((a, b) => a.event_date.localeCompare(b.event_date) || (a.start_time ?? "").localeCompare(b.start_time ?? ""));
 
   return (
     <div className="overflow-hidden rounded-2xl bg-card shadow-card">
       <div className="flex items-center justify-between border-b border-border px-4 py-4 sm:px-6">
-        <h2 className="text-base font-bold text-foreground">{t("page_title")}</h2>
+        <h2 className="text-base font-bold text-foreground">{heading ?? t("page_title")}</h2>
         <span className="text-xs text-muted-foreground">
           {t("results_count", { count: sorted.length })}
         </span>
       </div>
       <div className="flex flex-col gap-3 p-4">
         {sorted.length === 0 ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">{t("empty_filtered")}</p>
+          <p className="py-10 text-center text-sm text-muted-foreground">{emptyLabel ?? t("empty_filtered")}</p>
         ) : (
           sorted.map((e) => {
             const meta = typeMeta[e.type as EventType] ?? typeMeta.academico;
             const Icon = meta.icon;
             return (
               <div key={e.id} className="rounded-xl border border-border bg-background p-3 shadow-soft">
+                {!heading && (
                 <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                   {formatDateLong(e.event_date)}
                 </p>
+                )}
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className={cn("flex h-8 w-8 items-center justify-center rounded-full", meta.color)}>
