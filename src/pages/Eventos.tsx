@@ -521,7 +521,7 @@ const Eventos = () => {
     void (async () => {
       const { data, error } = await supabase
         .from("event_profile_rsvp")
-        .select("event_id, profile_id, response, profiles(full_name)")
+        .select("event_id, profile_id, response, profiles!event_profile_rsvp_profile_id_fkey(full_name)")
         .in("event_id", eventIds);
       if (cancelled) return;
       if (error) {
@@ -531,7 +531,11 @@ const Eventos = () => {
       const byEvent: Record<string, ProfileRsvpRow[]> = {};
       for (const row of data ?? []) {
         const rid = row.event_id as string;
-        const prof = row.profiles as unknown as { full_name: string | null } | null;
+        const rawProf = row.profiles as unknown as
+          | { full_name: string | null }
+          | { full_name: string | null }[]
+          | null;
+        const prof = Array.isArray(rawProf) ? rawProf[0] ?? null : rawProf;
         const r = row.response as RsvpResponse;
         const norm: RsvpResponse =
           r === "presente" || r === "ausente" || r === "unset" ? r : "unset";
