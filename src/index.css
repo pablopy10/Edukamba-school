@@ -196,9 +196,11 @@ All colors MUST be HSL.
   --sab-r: env(safe-area-inset-bottom, 0px);
   /* Soft keyboard height (px); set by nativeShell Keyboard listeners. */
   --keyboard-inset: 0px;
-  /* Approximate chrome heights for native outlet (Topbar + bottom nav). */
+  /* Approximate chrome heights for native outlet (Topbar + floating bottom nav). */
   --native-topbar-h: 3.25rem;
-  --native-bottom-nav-h: 4.25rem;
+  --mobile-bottom-nav-h: 3.65rem;
+  --mobile-bottom-nav-gap: 1rem;
+  --native-bottom-nav-h: calc(var(--mobile-bottom-nav-h) + var(--mobile-bottom-nav-gap));
 }
 
 html.capacitor-native {

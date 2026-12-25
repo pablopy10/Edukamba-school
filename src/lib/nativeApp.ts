@@ -48,7 +48,7 @@ export function showPageKpiCards(): boolean {
  */
 /** Usa `--sab-r` / `--sar-r` (mesmo contrato que bottom nav / main padding). */
 export const NATIVE_MOBILE_FAB_BUTTON_CLASSNAME =
-  "fixed bottom-[calc(5.25rem+var(--sab-r)+0.75rem)] right-[max(1.25rem,var(--sar-r))] z-[90] size-14 shrink-0 rounded-2xl bg-primary text-primary-foreground shadow-lg hover:bg-primary/90";
+  "fixed bottom-[calc(var(--mobile-bottom-nav-h)+max(1rem,var(--sab-r))+0.85rem)] right-[max(1.25rem,var(--sar-r))] z-[90] size-14 shrink-0 rounded-2xl bg-primary text-primary-foreground shadow-lg hover:bg-primary/90";
 
 /** Rotas do dashboard não disponíveis no shell app para quem não é gestor (menu + acesso directo). */
 export const NATIVE_BLOCKED_ROUTE_PREFIXES = [

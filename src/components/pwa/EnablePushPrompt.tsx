@@ -160,7 +160,7 @@ export function EnablePushPrompt() {
     <div
       className={cn(
         // Acima do InstallPwaBanner quando ambos existem (Android)
-        "fixed inset-x-0 bottom-20 z-[9996] mx-auto max-w-lg p-3 sm:bottom-24",
+        "fixed inset-x-0 bottom-[calc(var(--mobile-bottom-nav-h)+max(1rem,var(--sab-r)))] z-[9996] mx-auto max-w-lg p-3",
       )}
       style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom, 0px))" }}
     >

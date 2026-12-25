@@ -15,7 +15,7 @@ export const DashboardLayout = ({ children }: { children: ReactNode }) => {
       <TeacherSessionPrefetch />
       <Sidebar />
       <SidebarMobileDrawer open={mobileMenuOpen} onOpenChange={setMobileMenuOpen} />
-      <main className="flex-1 overflow-x-hidden pb-[calc(5.25rem+var(--sab-r))] [padding-top:var(--sat-r)] lg:pb-0">
+      <main className="flex-1 overflow-x-hidden pb-[calc(var(--mobile-bottom-nav-h)+max(1rem,var(--sab-r))+0.85rem)] [padding-top:var(--sat-r)] lg:pb-0">
         <div className="flex w-full flex-col gap-6 p-5 lg:p-7">
           <Topbar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
           <OfflineSyncStatusBar />

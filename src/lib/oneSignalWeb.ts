@@ -14,14 +14,29 @@ import { registerPushSubscription } from "@/lib/pushSubscriptionRegistry";
 const SW_PATH = "sw.js";
 const SW_SCOPE = "/";
 
+/** Origem exacta configurada no painel OneSignal (Site URL). */
+const DEFAULT_ONESIGNAL_WEB_ORIGIN = "https://www.edukamba.com";
+
 export function onesignalWebAppIdConfigured(): boolean {
   return !!import.meta.env.VITE_ONESIGNAL_APP_ID?.trim();
+}
+
+export function onesignalWebOrigin(): string {
+  const fromEnv = (import.meta.env.VITE_ONESIGNAL_WEB_ORIGIN as string | undefined)?.trim();
+  return (fromEnv || DEFAULT_ONESIGNAL_WEB_ORIGIN).replace(/\/$/, "");
+}
+
+/** O SDK recusa qualquer origem diferente do Site URL (localhost incluído). */
+export function isOneSignalWebOrigin(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.location.origin === onesignalWebOrigin();
 }
 
 export function shouldInitializeOneSignalWeb(): boolean {
   if (typeof window === "undefined") return false;
   if (Capacitor.isNativePlatform()) return false;
-  return onesignalWebAppIdConfigured();
+  if (!onesignalWebAppIdConfigured()) return false;
+  return isOneSignalWebOrigin();
 }
 
 function safariWebId(): string | undefined {
@@ -32,10 +47,19 @@ function safariWebId(): string | undefined {
 
 let initPromise: Promise<void> | null = null;
 let lastInitError: string | null = null;
+let pushChangeListenerAttached = false;
 
 /** Mensagem do último `OneSignal.init` falhado (ex.: app sem plataforma Web configurada). */
 export function getOneSignalWebInitError(): string | null {
   return lastInitError;
+}
+
+function initErrorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function isAlreadyInitializedError(err: unknown): boolean {
+  return /already initialized/i.test(initErrorMessage(err));
 }
 
 export function initOneSignalWeb(): Promise<void> {
@@ -46,23 +70,31 @@ export function initOneSignalWeb(): Promise<void> {
   const p = (async () => {
     const [{ default: OneSignal }] = await Promise.all([import("react-onesignal")]);
 
-    await OneSignal.init({
-      appId: import.meta.env.VITE_ONESIGNAL_APP_ID as string,
-      allowLocalhostAsSecureOrigin: import.meta.env.DEV,
-      autoRegister: false,
-      serviceWorkerPath: SW_PATH,
-      serviceWorkerParam: { scope: SW_SCOPE },
-      ...(safariWebId() ? { safari_web_id: safariWebId() } : {}),
-    });
+    try {
+      await OneSignal.init({
+        appId: import.meta.env.VITE_ONESIGNAL_APP_ID as string,
+        allowLocalhostAsSecureOrigin: false,
+        autoRegister: false,
+        serviceWorkerPath: SW_PATH,
+        serviceWorkerParam: { scope: SW_SCOPE },
+        ...(safariWebId() ? { safari_web_id: safariWebId() } : {}),
+      });
+    } catch (err) {
+      // Um segundo init (HMR / retry) não deve voltar a falhar o fluxo de push.
+      if (!isAlreadyInitializedError(err)) throw err;
+    }
     lastInitError = null;
 
-    OneSignal.User.PushSubscription.addEventListener("change", (event) => {
-      const id = event?.current?.id;
-      if (id && event.current.optedIn) void registerPushSubscription(id, "web");
-    });
+    if (!pushChangeListenerAttached) {
+      pushChangeListenerAttached = true;
+      OneSignal.User.PushSubscription.addEventListener("change", (event) => {
+        const id = event?.current?.id;
+        if (id && event.current.optedIn) void registerPushSubscription(id, "web");
+      });
+    }
   })().catch((err) => {
-    initPromise = null;
-    lastInitError = err instanceof Error ? err.message : String(err);
+    // Manter a promise rejeitada: o SDK fica a meio e um novo init rebenta com "already initialized".
+    lastInitError = initErrorMessage(err);
     console.error("[OneSignal web] init failed", err);
     throw err;
   });
@@ -165,7 +197,8 @@ export async function applyWebPushPreference(
   wantPush: boolean,
   authUserId?: string | null,
 ): Promise<boolean> {
-  if (!shouldInitializeOneSignalWeb()) return true;
+  if (!onesignalWebAppIdConfigured() || Capacitor.isNativePlatform()) return true;
+  if (!isOneSignalWebOrigin()) return !wantPush;
 
   if (!wantPush) {
     try {

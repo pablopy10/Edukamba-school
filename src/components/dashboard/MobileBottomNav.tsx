@@ -117,6 +117,12 @@ function routeActive(pathname: string, itemPath: string): boolean {
   return pathname === itemPath || pathname.startsWith(`${itemPath}/`);
 }
 
+const NAV_SHELL_CLASS =
+  "pointer-events-none fixed inset-x-0 bottom-0 z-[100] flex justify-center px-4 lg:hidden";
+
+const NAV_PILL_CLASS =
+  "pointer-events-auto flex h-[3.65rem] w-full max-w-md items-center rounded-full bg-white px-2.5 shadow-[0_10px_30px_rgba(79,70,229,0.10),0_2px_8px_rgba(15,23,42,0.05)]";
+
 export const MobileBottomNav = () => {
   const { t } = useTranslation("common");
   const location = useLocation();
@@ -128,14 +134,13 @@ export const MobileBottomNav = () => {
     return (
       <nav
         aria-hidden="true"
-        className="pointer-events-auto fixed bottom-0 left-0 right-0 z-[100] border-t border-border bg-card/95 backdrop-blur-md lg:hidden"
-        style={{ paddingBottom: "max(0.4rem, var(--sab-r))" }}
+        className={NAV_SHELL_CLASS}
+        style={{ paddingBottom: "max(1rem, var(--sab-r))" }}
       >
-        <div className="flex justify-around px-1 pb-2 pt-3">
+        <div className={NAV_PILL_CLASS}>
           {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="flex flex-col items-center gap-1">
-              <div className="h-9 w-9 animate-pulse rounded-xl bg-muted" />
-              <div className="h-2 w-10 animate-pulse rounded bg-muted" />
+            <div key={i} className="flex flex-1 items-center justify-center">
+              <div className="h-11 w-11 animate-pulse rounded-full bg-muted" />
             </div>
           ))}
         </div>
@@ -167,33 +172,33 @@ export const MobileBottomNav = () => {
 
   return (
     <nav
-      className="pointer-events-auto fixed bottom-0 left-0 right-0 z-[100] border-t border-border bg-card/95 shadow-[0_-4px_24px_rgba(15,23,42,0.06)] backdrop-blur-md lg:hidden"
-      style={{ paddingBottom: "max(0.3rem, var(--sab-r))" }}
+      className={NAV_SHELL_CLASS}
+      style={{ paddingBottom: "max(1rem, var(--sab-r))" }}
       aria-label={t("nav.mobile_nav_label")}
     >
-      <div className="mx-auto flex w-full justify-evenly gap-0 px-0 pb-1 pt-1">
+      <div className={NAV_PILL_CLASS}>
         {visible.map((item) => {
           const Icon = item.icon;
           const active = routeActive(location.pathname, item.to);
+          const label = t(item.labelKey);
           return (
             <Link
               key={item.to}
               to={item.to}
-              className={cn(
-                "relative z-[1] flex min-h-[52px] min-w-0 flex-1 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-2 transition-[var(--transition-smooth)] active:opacity-90",
-                active ? "text-pastel-blue-foreground" : "text-muted-foreground hover:text-foreground",
-              )}
+              aria-label={label}
+              title={label}
+              aria-current={active ? "page" : undefined}
+              className="relative z-[1] flex min-h-11 min-w-0 flex-1 touch-manipulation items-center justify-center"
             >
               <span
                 className={cn(
-                  "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-[var(--transition-smooth)]",
-                  active ? "bg-pastel-blue text-pastel-blue-foreground shadow-soft" : "bg-transparent",
+                  "flex h-11 w-11 items-center justify-center rounded-full transition-[var(--transition-smooth)]",
+                  active
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-transparent text-[#8e97a8] hover:text-foreground",
                 )}
               >
-                <Icon className="h-5 w-5" strokeWidth={active ? 2 : 1.75} />
-              </span>
-              <span className="max-w-full truncate px-0.5 text-center text-[10px] font-semibold leading-tight sm:text-[11px]">
-                {t(item.labelKey)}
+                <Icon className="h-[1.4rem] w-[1.4rem]" strokeWidth={active ? 2.2 : 1.9} />
               </span>
             </Link>
           );

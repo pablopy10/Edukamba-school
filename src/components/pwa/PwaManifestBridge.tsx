@@ -23,6 +23,11 @@ function setManifestHref(href: string) {
   link.href = href;
 }
 
+/** Manifest em blob: URLs relativas (`/`, `/pwa/...`) são inválidas — o browser exige absolutas. */
+function absoluteUrl(pathOrUrl: string): string {
+  return new URL(pathOrUrl, window.location.origin).href;
+}
+
 function setThemeColor(color: string) {
   let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (!meta) {
@@ -95,22 +100,22 @@ export function PwaManifestBridge() {
       const shortName = brand.name.length > 12 ? brand.name.slice(0, 12) : brand.name;
       const icons = brand.logo_url
         ? [
-            { src: brand.logo_url, sizes: "192x192", type: "image/png", purpose: "any" },
-            { src: brand.logo_url, sizes: "512x512", type: "image/png", purpose: "any" },
-            { src: "/pwa/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+            { src: absoluteUrl(brand.logo_url), sizes: "192x192", type: "image/png", purpose: "any" },
+            { src: absoluteUrl(brand.logo_url), sizes: "512x512", type: "image/png", purpose: "any" },
+            { src: absoluteUrl("/pwa/icon-maskable-512.png"), sizes: "512x512", type: "image/png", purpose: "maskable" },
           ]
         : [
-            { src: "/pwa/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-            { src: "/pwa/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-            { src: "/pwa/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+            { src: absoluteUrl("/pwa/icon-192.png"), sizes: "192x192", type: "image/png", purpose: "any" },
+            { src: absoluteUrl("/pwa/icon-512.png"), sizes: "512x512", type: "image/png", purpose: "any" },
+            { src: absoluteUrl("/pwa/icon-maskable-512.png"), sizes: "512x512", type: "image/png", purpose: "maskable" },
           ];
 
       const manifest = {
         name: brand.name,
         short_name: shortName,
         description: `${brand.name} — gestão escolar Edukamba`,
-        start_url: "/",
-        scope: "/",
+        start_url: absoluteUrl("/"),
+        scope: absoluteUrl("/"),
         display: "standalone",
         orientation: "portrait",
         background_color: "#ffffff",
