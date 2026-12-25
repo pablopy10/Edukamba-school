@@ -9,18 +9,26 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
+const corsHeaders: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function corsJson(body: Record<string, unknown>, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
-    return new Response(null, {
-      headers: {
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Headers": "authorization, content-type",
-      },
-    });
+    return new Response(null, { status: 204, headers: corsHeaders });
   }
 
   if (req.method !== "POST") {
-    return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405 });
+    return corsJson({ error: "Method not allowed" }, 405);
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -30,11 +38,11 @@ Deno.serve(async (req) => {
   const onesignalRestKey = Deno.env.get("ONESIGNAL_REST_API_KEY");
 
   if (!supabaseUrl || !supabaseAnonKey || !serviceRole) {
-    return new Response(JSON.stringify({ error: "Servidor mal configurado" }), { status: 500 });
+    return corsJson({ error: "Servidor mal configurado" }, 500);
   }
   if (!onesignalAppId || !onesignalRestKey) {
     console.warn("register-push-token: ONESIGNAL_APP_ID ou ONESIGNAL_REST_API_KEY não configurados");
-    return new Response(JSON.stringify({ ok: true, skipped: "onesignal_not_configured" }), { status: 200 });
+    return corsJson({ ok: true, skipped: "onesignal_not_configured" });
   }
 
   // Autenticar utilizador
@@ -44,19 +52,19 @@ Deno.serve(async (req) => {
   });
   const { data: { user }, error: authErr } = await userClient.auth.getUser();
   if (authErr || !user) {
-    return new Response(JSON.stringify({ error: "Não autenticado" }), { status: 401 });
+    return corsJson({ error: "Não autenticado" }, 401);
   }
 
   let body: { token: string; platform: "ios" | "android" };
   try {
     body = await req.json();
   } catch {
-    return new Response(JSON.stringify({ error: "JSON inválido" }), { status: 400 });
+    return corsJson({ error: "JSON inválido" }, 400);
   }
 
   const { token, platform } = body;
   if (!token || !platform) {
-    return new Response(JSON.stringify({ error: "token e platform são obrigatórios" }), { status: 400 });
+    return corsJson({ error: "token e platform são obrigatórios" }, 400);
   }
 
   // Registar token no OneSignal via User Model API (v2)
@@ -85,15 +93,9 @@ Deno.serve(async (req) => {
   if (!osRes.ok) {
     const osText = await osRes.text();
     console.error("register-push-token: OneSignal rejeitou", osRes.status, osText);
-    return new Response(
-      JSON.stringify({ ok: false, warning: "OneSignal recusou", status: osRes.status }),
-      { status: 200 },
-    );
+    return corsJson({ ok: false, warning: "OneSignal recusou", status: osRes.status });
   }
 
   console.log(`register-push-token: token ${platform} registado para user ${user.id}`);
-  return new Response(JSON.stringify({ ok: true }), {
-    status: 200,
-    headers: { "Content-Type": "application/json" },
-  });
+  return corsJson({ ok: true });
 });

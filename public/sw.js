@@ -1,7 +1,14 @@
 /* Edukamba PWA service worker — offline shell + OneSignal web push (mesmo scope `/`). */
+/* O listener `message` tem de existir na avaliação inicial do worker. */
+self.addEventListener("message", (event) => {
+  if (event.data === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
+});
+
 importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js");
 
-const CACHE_VERSION = "edukamba-pwa-v2";
+const CACHE_VERSION = "edukamba-pwa-v3";
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const ASSET_CACHE = `${CACHE_VERSION}-assets`;
 const API_CACHE = `${CACHE_VERSION}-api`;
@@ -130,11 +137,5 @@ self.addEventListener("fetch", (event) => {
         () => new Response(JSON.stringify({ error: "offline" }), { status: 503, headers: { "Content-Type": "application/json" } }),
       ),
     );
-  }
-});
-
-self.addEventListener("message", (event) => {
-  if (event.data === "SKIP_WAITING") {
-    self.skipWaiting();
   }
 });

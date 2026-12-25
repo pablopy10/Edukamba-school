@@ -108,18 +108,26 @@ function buildEmailHtml(opts: {
 </html>`;
 }
 
+const corsHeaders: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function corsJson(body: Record<string, unknown>, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
-    return new Response(null, {
-      headers: {
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Headers": "authorization, content-type",
-      },
-    });
+    return new Response(null, { status: 204, headers: corsHeaders });
   }
 
   if (req.method !== "POST") {
-    return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405 });
+    return corsJson({ error: "Method not allowed" }, 405);
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -132,7 +140,7 @@ Deno.serve(async (req) => {
   const onesignalRestKey = Deno.env.get("ONESIGNAL_REST_API_KEY");
 
   if (!supabaseUrl || !supabaseAnonKey || !serviceRole) {
-    return new Response(JSON.stringify({ error: "Servidor mal configurado" }), { status: 500 });
+    return corsJson({ error: "Servidor mal configurado" }, 500);
   }
 
   // Autenticar utilizador (professor/admin)
@@ -142,27 +150,24 @@ Deno.serve(async (req) => {
   });
   const { data: { user }, error: authErr } = await userClient.auth.getUser();
   if (authErr || !user) {
-    return new Response(JSON.stringify({ error: "Não autenticado" }), { status: 401 });
+    return corsJson({ error: "Não autenticado" }, 401);
   }
 
   let body: { student_id: string; status: string; date: string };
   try {
     body = await req.json();
   } catch {
-    return new Response(JSON.stringify({ error: "JSON inválido" }), { status: 400 });
+    return corsJson({ error: "JSON inválido" }, 400);
   }
 
   const { student_id, status, date } = body;
   if (!student_id || !status || !date) {
-    return new Response(
-      JSON.stringify({ error: "student_id, status e date são obrigatórios" }),
-      { status: 400 },
-    );
+    return corsJson({ error: "student_id, status e date são obrigatórios" }, 400);
   }
 
   const validStatuses = ["ABSENT", "LATE", "DISCIPLINARY"];
   if (!validStatuses.includes(status)) {
-    return new Response(JSON.stringify({ ok: true, skipped: "status_nao_notificavel" }), { status: 200 });
+    return corsJson({ ok: true, skipped: "status_nao_notificavel" });
   }
 
   const admin = createClient(supabaseUrl, serviceRole);
@@ -176,11 +181,11 @@ Deno.serve(async (req) => {
 
   if (sErr || !student) {
     console.error("notify-attendance: aluno não encontrado", sErr);
-    return new Response(JSON.stringify({ ok: true, skipped: "aluno_nao_encontrado" }), { status: 200 });
+    return corsJson({ ok: true, skipped: "aluno_nao_encontrado" });
   }
 
   if (!student.parent_id) {
-    return new Response(JSON.stringify({ ok: true, skipped: "sem_educador" }), { status: 200 });
+    return corsJson({ ok: true, skipped: "sem_educador" });
   }
 
   // Buscar email e nome do encarregado
@@ -195,7 +200,7 @@ Deno.serve(async (req) => {
 
   if (!parentEmail) {
     console.warn("notify-attendance: encarregado sem email", student.parent_id);
-    return new Response(JSON.stringify({ ok: true, skipped: "sem_email_educador" }), { status: 200 });
+    return corsJson({ ok: true, skipped: "sem_email_educador" });
   }
 
   // Buscar nome da turma
@@ -311,8 +316,5 @@ Deno.serve(async (req) => {
     results.push = { skipped: "onesignal_nao_configurado" };
   }
 
-  return new Response(JSON.stringify({ ok: true, results }), {
-    status: 200,
-    headers: { "Content-Type": "application/json" },
-  });
+  return corsJson({ ok: true, results });
 });
