@@ -107,7 +107,11 @@ const Notificacoes = () => {
     } else {
       const mapped: Notification[] = (data ?? []).map((n: any) => ({
         id: n.id,
-        category: (allowedCategories.includes(n.category) ? n.category : "sistema") as Category,
+        category: (n.category === "evento_rsvp"
+          ? "evento"
+          : allowedCategories.includes(n.category)
+            ? n.category
+            : "sistema") as Category,
         title: n.title,
         description: n.description ?? "",
         status: (allowedStatuses.includes(n.status) ? n.status : "unread") as Status,

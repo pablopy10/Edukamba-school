@@ -281,6 +281,14 @@ Deno.serve(async (req) => {
     });
   }
 
+  // Resposta de presença no evento: só push para o criador.
+  if (category === "evento_rsvp") {
+    return new Response(JSON.stringify({ ok: true, skipped: "event_rsvp_push_only" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
   // Portal-only website CTA copies (one email goes via delivery_email on a separate row).
   if (category === "website_cta_portal") {
     return new Response(JSON.stringify({ ok: true, skipped: "website_cta_portal_push_only" }), {

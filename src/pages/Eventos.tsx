@@ -301,6 +301,28 @@ const Eventos = () => {
     };
   }, [schoolId, selectedYearId]);
 
+  const notifyEventCreatorOfRsvp = useCallback(
+    async (eventId: string, response: RsvpResponse, subjectName: string) => {
+      if (response !== "presente" && response !== "ausente") return;
+      const ev = events.find((item) => item.id === eventId);
+      const creatorId = ev?.created_by ?? null;
+      if (!ev || !creatorId || creatorId === userId) return;
+      const presence = response === "presente" ? "estará presente" : "não estará presente";
+      const { error } = await supabase.from("notifications").insert({
+        recipient_id: creatorId,
+        school_id: ev.school_id ?? schoolId,
+        title: "Resposta de presença",
+        description: `${subjectName} indicou que ${presence} no evento «${ev.title}».`,
+        category: "evento_rsvp",
+        link: "/eventos",
+      });
+      if (error) {
+        console.warn("[eventos] falha ao notificar o criador do evento", error.message);
+      }
+    },
+    [events, schoolId, userId],
+  );
+
   const upsertPresence = useCallback(
     async (eventId: string, studentId: string, response: RsvpResponse) => {
       if (!userId) {
@@ -326,10 +348,14 @@ const Eventos = () => {
       if (error) {
         setRsvpMap((m) => ({ ...m, [k]: prev }));
         toast.error(`${t("toast_presence_save_error_prefix")} ${error.message}`);
+      } else if (prev !== response) {
+        const childName =
+          parentChildrenList.find((child) => child.id === studentId)?.full_name ?? "Aluno";
+        void notifyEventCreatorOfRsvp(eventId, response, childName);
       }
       setRsvpSavingKey(null);
     },
-    [userId, t],
+    [userId, t, parentChildrenList, notifyEventCreatorOfRsvp],
   );
 
   const upsertProfileSelfRsvp = useCallback(
@@ -357,10 +383,13 @@ const Eventos = () => {
       if (error) {
         setProfileSelfRsvpMap((m) => ({ ...m, [eventId]: prev }));
         toast.error(`${t("toast_presence_save_error_prefix")} ${error.message}`);
+      } else if (prev !== response) {
+        const { data: me } = await supabase.from("profiles").select("full_name").eq("id", userId).maybeSingle();
+        void notifyEventCreatorOfRsvp(eventId, response, me?.full_name?.trim() || "Participante");
       }
       setProfileRsvpSavingKey(null);
     },
-    [userId, t],
+    [userId, t, notifyEventCreatorOfRsvp],
   );
 
   useEffect(() => {
