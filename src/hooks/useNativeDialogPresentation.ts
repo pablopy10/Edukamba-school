@@ -1,0 +1,50 @@
+import { useLayoutEffect, useState } from "react";
+import { isMobileAppExperience } from "@/lib/nativeApp";
+import {
+  nativeDialogForcesFullScreen,
+  nativeDialogIntrinsicHeight,
+  nativeDialogModeForHeight,
+  type NativeDialogMode,
+} from "@/lib/nativeDialogPresentation";
+
+export function useNativeDialogPresentation(className?: string): {
+  native: boolean;
+  mode: NativeDialogMode;
+  setContentNode: (node: HTMLElement | null) => void;
+} {
+  const native = isMobileAppExperience();
+  const forceFull = native && nativeDialogForcesFullScreen(className);
+  const [node, setNode] = useState<HTMLElement | null>(null);
+  const [mode, setMode] = useState<NativeDialogMode>(forceFull ? "full" : "sheet");
+
+  useLayoutEffect(() => {
+    if (!native) return;
+    if (forceFull) {
+      setMode("full");
+      return;
+    }
+    if (!node) return;
+
+    const measure = () => {
+      const next = nativeDialogModeForHeight(
+        nativeDialogIntrinsicHeight(node),
+        window.innerHeight,
+      );
+      setMode((prev) => (prev === next ? prev : next));
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    for (const child of Array.from(node.children)) {
+      if (child instanceof HTMLElement) observer.observe(child);
+    }
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [native, forceFull, node, className]);
+
+  return { native, mode: native ? mode : "sheet", setContentNode: setNode };
+}
