@@ -5,6 +5,7 @@ import { AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { intlLocaleTagFromLng } from "@/lib/intlLocale";
+import { isMobileAppExperience } from "@/lib/nativeApp";
 
 interface ComplaintRow {
   id: string;
@@ -33,6 +34,7 @@ const severityClass: Record<ComplaintRow["severity"], string> = {
 export const ComplaintsCard = ({ studentScopeId }: { studentScopeId?: string | null } = {}) => {
   const { t, i18n } = useTranslation("common");
   const localeTag = intlLocaleTagFromLng(i18n.language);
+  const native = isMobileAppExperience();
   const [rows, setRows] = useState<ComplaintRow[]>([]);
 
   useEffect(() => {
@@ -87,6 +89,37 @@ export const ComplaintsCard = ({ studentScopeId }: { studentScopeId?: string | n
         <p className="rounded-xl bg-muted/50 p-4 text-center text-xs text-muted-foreground">
           {t("dashboard.complaints.empty")}
         </p>
+      ) : native ? (
+        <div className="flex flex-col gap-3">
+          {rows.map((r) => {
+            const targetName =
+              r.target_type === "STUDENT"
+                ? r.target_student?.full_name
+                : r.target_profile?.full_name;
+            return (
+              <div
+                key={r.id}
+                className="rounded-2xl border border-border bg-background p-4 shadow-soft"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <p className={cn("min-w-0 font-semibold", severityClass[r.severity])}>{r.subject}</p>
+                  <span
+                    className={cn(
+                      "inline-flex shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                      statusClass[r.status],
+                    )}
+                  >
+                    {statusLabel(r.status)}
+                  </span>
+                </div>
+                <p className="mt-2 text-sm text-foreground">{targetName ?? "—"}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {targetLabel(r.target_type)} · {new Date(r.created_at).toLocaleDateString(localeTag)}
+                </p>
+              </div>
+            );
+          })}
+        </div>
       ) : (
         <div className="overflow-hidden rounded-xl border border-border">
           <table className="w-full text-left text-xs">
