@@ -53,7 +53,7 @@ const initialsOf = (name: string) =>
     .join("") || "?";
 
 const nativeIconBtn =
-  "flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-soft transition-[var(--transition-smooth)] hover:bg-accent active:scale-[0.98] [&_svg]:h-[1.15rem] [&_svg]:w-[1.15rem]";
+  "flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-soft transition-[var(--transition-smooth)] hover:bg-accent active:scale-[0.98] max-[359px]:h-8 max-[359px]:w-8 [&_svg]:h-[1.05rem] [&_svg]:w-[1.05rem]";
 
 function TopbarConnectivity({ variant }: { variant: "native" | "desktop" }) {
   const { t } = useTranslation("common");
@@ -68,7 +68,7 @@ function TopbarConnectivity({ variant }: { variant: "native" | "desktop" }) {
 
   const ringBase =
     variant === "native"
-      ? "relative flex h-10 w-10 shrink-0 touch-manipulation items-center justify-center rounded-full shadow-soft ring-2 ring-offset-2 ring-offset-background"
+      ? "relative flex h-9 w-9 shrink-0 touch-manipulation items-center justify-center rounded-full border shadow-soft max-[359px]:h-8 max-[359px]:w-8"
       : "relative flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full shadow-soft ring-2 ring-offset-2 ring-offset-background";
 
   const connectivityTitle = !networkAvailableForSync
@@ -146,20 +146,26 @@ function TopbarConnectivity({ variant }: { variant: "native" | "desktop" }) {
             ringBase,
             "transition-[color,background-color]",
             !networkAvailableForSync &&
-              "bg-destructive/15 text-destructive ring-destructive/35 dark:bg-destructive/25 dark:text-destructive dark:ring-destructive/40",
+              (variant === "native"
+                ? "border-destructive/30 bg-destructive/15 text-destructive"
+                : "bg-destructive/15 text-destructive ring-destructive/35 dark:bg-destructive/25 dark:text-destructive dark:ring-destructive/40"),
             networkAvailableForSync &&
               pendingCount > 0 &&
-              "bg-pastel-yellow text-pastel-yellow-foreground ring-pastel-yellow/40",
+              (variant === "native"
+                ? "border-pastel-yellow/50 bg-pastel-yellow text-pastel-yellow-foreground"
+                : "bg-pastel-yellow text-pastel-yellow-foreground ring-pastel-yellow/40"),
             networkAvailableForSync &&
               pendingCount === 0 &&
-              "bg-emerald-500/15 text-emerald-700 ring-emerald-500/25 dark:bg-emerald-500/20 dark:text-emerald-400 dark:ring-emerald-500/35",
+              (variant === "native"
+                ? "border-emerald-500/25 bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400"
+                : "bg-emerald-500/15 text-emerald-700 ring-emerald-500/25 dark:bg-emerald-500/20 dark:text-emerald-400 dark:ring-emerald-500/35"),
           )}
         >
           {variant === "native" ? (
             !networkAvailableForSync ? (
-              <WifiOff className="h-[1.15rem] w-[1.15rem]" strokeWidth={1.75} aria-hidden />
+              <WifiOff className="h-[1.05rem] w-[1.05rem]" strokeWidth={1.75} aria-hidden />
             ) : (
-              <Wifi className="h-[1.15rem] w-[1.15rem]" strokeWidth={1.75} aria-hidden />
+              <Wifi className="h-[1.05rem] w-[1.05rem]" strokeWidth={1.75} aria-hidden />
             )
           ) : !networkAvailableForSync ? (
             <WifiOff className="h-5 w-5" strokeWidth={1.75} aria-hidden />
@@ -364,9 +370,9 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
 
   if (native) {
     return (
-      <header className="flex flex-col gap-4">
-        <div className="flex w-full items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
+      <header className="flex flex-col gap-3">
+        <div className="flex w-full items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {!!onOpenMobileMenu && (
               <button
                 type="button"
@@ -379,14 +385,14 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
             )}
             <Link
               to="/dashboard"
-              className="min-w-0 shrink touch-manipulation"
+              className="shrink-0 touch-manipulation"
               aria-label={t("topbar.wordmark_aria")}
             >
-              <EdukambaWordmark className="block truncate leading-none" />
+              <EdukambaWordmark className="block whitespace-nowrap text-[1.35rem] leading-none max-[359px]:text-[1.15rem]" />
             </Link>
           </div>
 
-          <div className="flex max-w-[min(100%,22rem)] shrink-0 flex-nowrap items-center justify-end gap-1">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               className={cn(nativeIconBtn)}
@@ -403,7 +409,7 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
             >
               <Bell strokeWidth={1.75} />
               {unreadCount > 0 && (
-                <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground ring-2 ring-card">
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-bold text-destructive-foreground ring-2 ring-card">
                   {unreadCount > 9 ? "9+" : unreadCount}
                 </span>
               )}
@@ -421,14 +427,14 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
                   <img
                     src={avatarUrl}
                     alt=""
-                    className="h-10 w-10 rounded-full border border-border object-cover shadow-soft"
+                    className="h-9 w-9 rounded-full border border-border object-cover shadow-soft max-[359px]:h-8 max-[359px]:w-8"
                   />
                 ) : (
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-gradient-lilac text-sm font-bold text-pastel-lilac-foreground shadow-soft">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-gradient-lilac text-xs font-bold text-pastel-lilac-foreground shadow-soft max-[359px]:h-8 max-[359px]:w-8">
                     {initialsOf(displayName)}
                   </div>
                 )}
-                <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-card bg-success" />
+                <span className="absolute bottom-0 right-0 h-2 w-2 rounded-full border-2 border-card bg-success" />
               </div>
             </Link>
           </div>
