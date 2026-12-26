@@ -516,6 +516,82 @@ const Refeicoes = () => {
             </div>
             {loading ? (
               <p className="text-muted-foreground">{t("loading")}</p>
+            ) : native ? (
+              <div className="space-y-4">
+                <div className="grid gap-4">
+                  {visibleEnrollments.length === 0 ? (
+                    <Card className="p-8 text-center text-muted-foreground">{t("no_enrollments")}</Card>
+                  ) : (
+                    enrollPage.paged.map((e) => {
+                      const feeSt = enrollmentFeeStatus[e.id] ?? "none";
+                      return (
+                        <Card key={e.id} className="flex flex-col gap-3 p-4">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <h3 className="text-lg font-semibold">{e.student?.full_name ?? t("em_dash")}</h3>
+                              <p className="text-sm text-muted-foreground">{e.meal_program?.name ?? t("em_dash")}</p>
+                            </div>
+                            <div className="flex shrink-0 flex-col items-end gap-1">
+                              <Badge variant={e.status === "ACTIVE" ? "default" : "secondary"}>
+                                {e.status === "ACTIVE" ? t("status_active") : e.status}
+                              </Badge>
+                              <Badge
+                                variant="outline"
+                                className={cn(
+                                  feeSt === "paid" && "border-pastel-green text-pastel-green-foreground",
+                                  feeSt === "pending" && "border-pastel-yellow text-pastel-yellow-foreground",
+                                )}
+                              >
+                                {feeSt === "paid" ? t("fee_paid") : feeSt === "pending" ? t("fee_pending") : t("fee_none")}
+                              </Badge>
+                            </div>
+                          </div>
+                          <p className="text-sm">
+                            <span className="text-muted-foreground">{t("col_start")}: </span>
+                            {e.start_date}
+                          </p>
+                          <div className="mt-1 flex flex-wrap justify-end gap-2 border-t border-border pt-3">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="gap-1"
+                              onClick={() => changeMealTab("cobrancas")}
+                            >
+                              <Wallet className="h-4 w-4" />
+                              {t("view_charges")}
+                            </Button>
+                            {(canManageMealFinance || role === "TEACHER") && (
+                              <Button size="sm" variant="outline" onClick={() => openEditEnroll(e)} title={t("enrollment_dialog_edit")}>
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                            )}
+                            {canDeleteEnrollment && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="text-destructive"
+                                onClick={() => setDeleteEnrollId(e.id)}
+                                title={t("confirm_delete_enrollment_title")}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            )}
+                          </div>
+                        </Card>
+                      );
+                    })
+                  )}
+                </div>
+                {visibleEnrollments.length > 0 && (
+                  <Card>
+                    <ListPaginationFooter
+                      pageFrom={enrollPage.pageFrom} pageTo={enrollPage.pageTo} total={visibleEnrollments.length}
+                      currentPage={enrollPage.page} totalPages={enrollPage.totalPages}
+                      onPrev={enrollPage.goPrev} onNext={enrollPage.goNext} canPrev={enrollPage.canPrev} canNext={enrollPage.canNext}
+                    />
+                  </Card>
+                )}
+              </div>
             ) : (
               <Card>
                 <Table>
