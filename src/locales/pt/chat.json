@@ -36,6 +36,7 @@
   "dialog_new_desc": "Escolha uma pessoa da sua escola para iniciar uma conversa.",
   "dialog_search_placeholder": "Pesquisar pessoa…",
   "dialog_no_contacts": "Nenhum contacto disponível.",
+  "dialog_no_results": "Nenhuma pessoa encontrada com essa pesquisa.",
   "close": "Fechar",
   "toast_send_error": "Erro a enviar",
   "toast_select_conversation": "Selecione uma conversa primeiro",

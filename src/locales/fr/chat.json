@@ -36,6 +36,7 @@
   "dialog_new_desc": "Choisissez une personne de votre école pour démarrer une conversation.",
   "dialog_search_placeholder": "Rechercher une personne…",
   "dialog_no_contacts": "Aucun contact disponible.",
+  "dialog_no_results": "Aucune personne ne correspond à cette recherche.",
   "close": "Fermer",
   "toast_send_error": "Échec de l’envoi",
   "toast_select_conversation": "Sélectionnez d’abord une conversation",

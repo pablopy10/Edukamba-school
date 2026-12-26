@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { dateLocaleTag } from "@/lib/i18nDateLocale";
 import {
   Search, Send, Paperclip, Smile, MoreVertical, Check, CheckCheck, Loader2,
-  Plus, X, FileText, ImageIcon, Download, Ban, ArrowLeft,
+  Plus, X, FileText, ImageIcon, Download, Ban, ArrowLeft, ChevronRight,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
@@ -273,6 +273,48 @@ const Chat = () => {
   );
 
   const active = activeId ? contacts.find((c) => c.id === activeId) ?? null : null;
+
+  const newChatCandidates = useMemo(() => {
+    const existingIds = new Set(conversations.map((c) => c.contactId));
+    const q = newChatSearch.toLowerCase();
+    return contacts
+      .filter((c) => !existingIds.has(c.id))
+      .filter((c) => !q || c.full_name.toLowerCase().includes(q) || roleLabel(c.role).toLowerCase().includes(q));
+  }, [contacts, conversations, newChatSearch, roleLabel]);
+
+  const newChatGroups = useMemo(() => {
+    const order = [
+      "TEACHER",
+      "PARENT",
+      "ADMIN",
+      "DIRECTOR",
+      "SECRETARY",
+      "TREASURER",
+      "LIBRARIAN",
+      "STOCK_MANAGER",
+      "RECEPTIONIST",
+      "SUPER_ADMIN",
+      "STUDENT",
+    ];
+    const buckets = new Map<string, Contact[]>();
+    for (const contact of newChatCandidates) {
+      const key = contact.role ?? "MEMBER";
+      const list = buckets.get(key) ?? [];
+      list.push(contact);
+      buckets.set(key, list);
+    }
+    return [...buckets.entries()]
+      .sort(([a], [b]) => {
+        const ai = order.indexOf(a);
+        const bi = order.indexOf(b);
+        return (ai === -1 ? order.length : ai) - (bi === -1 ? order.length : bi);
+      })
+      .map(([role, people]) => ({
+        role,
+        label: roleLabel(role as Role),
+        people: [...people].sort((a, b) => a.full_name.localeCompare(b.full_name, i18n.language)),
+      }));
+  }, [newChatCandidates, roleLabel, i18n.language]);
   const thread = useMemo(() => {
     if (!user || !activeId) return [] as DBMessage[];
     return allMessages.filter(
@@ -472,14 +514,12 @@ const Chat = () => {
     );
   }
 
-  // contacts available for "new chat" (exclude those already in conversations)
-  const existingIds = new Set(conversations.map((c) => c.contactId));
-  const newChatCandidates = contacts
-    .filter((c) => !existingIds.has(c.id))
-    .filter((c) => {
-      const q = newChatSearch.toLowerCase();
-      return !q || c.full_name.toLowerCase().includes(q) || roleLabel(c.role).toLowerCase().includes(q);
-    });
+  const startNewChat = (contactId: string) => {
+    setDraft("");
+    setActiveId(contactId);
+    setShowNewChat(false);
+    setNewChatSearch("");
+  };
 
   const triggerImagePick = () => {
     setShowAttachMenu(false);
@@ -1028,55 +1068,111 @@ const Chat = () => {
       )}
 
       {/* New chat dialog */}
-      <Dialog open={showNewChat} onOpenChange={setShowNewChat}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
+      <Dialog
+        open={showNewChat}
+        onOpenChange={(open) => {
+          setShowNewChat(open);
+          if (!open) setNewChatSearch("");
+        }}
+      >
+        <DialogContent
+          className={
+            native
+              ? "fixed inset-0 z-[150] flex h-[100dvh] min-h-0 w-full max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 [transform:none]"
+              : "max-w-md"
+          }
+        >
+          <DialogHeader
+            className={
+              native
+                ? "shrink-0 space-y-1 border-b border-border px-4 pb-3 pt-[max(1rem,var(--sat-r))] pr-14 text-left"
+                : undefined
+            }
+          >
             <DialogTitle>{t("dialog_new_title")}</DialogTitle>
             <DialogDescription>
               {t("dialog_new_desc")}
             </DialogDescription>
           </DialogHeader>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <div className={cn("relative", native && "shrink-0 px-4 py-3")}>
+            <Search className={cn(
+              "pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground",
+              native ? "left-7" : "left-3",
+            )} />
             <input
               value={newChatSearch}
               onChange={(e) => setNewChatSearch(e.target.value)}
-              type="text"
+              type="search"
               placeholder={t("dialog_search_placeholder")}
-              className="h-10 w-full rounded-full border border-border bg-card pl-10 pr-4 text-sm shadow-soft outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+              className="h-11 w-full rounded-full border border-border bg-card pl-10 pr-4 text-sm shadow-soft outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
           </div>
-          <ul className="flex max-h-80 flex-col overflow-y-auto sidebar-scroll">
-            {newChatCandidates.length === 0 && (
-              <li className="p-6 text-center text-xs text-muted-foreground">
-                {t("dialog_no_contacts")}
-              </li>
-            )}
-            {newChatCandidates.map((c) => (
-              <li key={c.id}>
-                <button
-                  onClick={() => {
-                    setDraft("");
-                    setActiveId(c.id);
-                    setShowNewChat(false);
-                    setNewChatSearch("");
-                  }}
-                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-muted/60"
-                >
-                  <div className={cn("flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold", colorFor(c.id))}>
-                    {initialsOf(c.full_name)}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-foreground">{c.full_name}</p>
-                    <p className="text-xs text-muted-foreground">{roleLabel(c.role)}</p>
-                  </div>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <div className="flex justify-end">
-            <Button variant="ghost" onClick={() => setShowNewChat(false)}>{t("close")}</Button>
-          </div>
+          {native ? (
+            <div className="sidebar-scroll min-h-0 flex-1 overflow-y-auto pb-[max(1rem,var(--sab-r))]">
+              {newChatCandidates.length === 0 ? (
+                <p className="px-6 py-10 text-center text-sm text-muted-foreground">
+                  {newChatSearch.trim() ? t("dialog_no_results") : t("dialog_no_contacts")}
+                </p>
+              ) : (
+                newChatGroups.map((group) => (
+                  <section key={group.role} className="pb-2">
+                    <h3 className="sticky top-0 z-[1] bg-background/95 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground backdrop-blur">
+                      {group.label}
+                    </h3>
+                    <ul className="flex flex-col">
+                      {group.people.map((c) => (
+                        <li key={c.id}>
+                          <button
+                            type="button"
+                            onClick={() => startNewChat(c.id)}
+                            className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-muted/70"
+                          >
+                            <div className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold", colorFor(c.id))}>
+                              {initialsOf(c.full_name)}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-[15px] font-semibold text-foreground">{c.full_name}</p>
+                              <p className="text-xs text-muted-foreground">{roleLabel(c.role)}</p>
+                            </div>
+                            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))
+              )}
+            </div>
+          ) : (
+            <>
+              <ul className="flex max-h-80 flex-col overflow-y-auto sidebar-scroll">
+                {newChatCandidates.length === 0 && (
+                  <li className="p-6 text-center text-xs text-muted-foreground">
+                    {newChatSearch.trim() ? t("dialog_no_results") : t("dialog_no_contacts")}
+                  </li>
+                )}
+                {newChatCandidates.map((c) => (
+                  <li key={c.id}>
+                    <button
+                      onClick={() => startNewChat(c.id)}
+                      className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-muted/60"
+                    >
+                      <div className={cn("flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold", colorFor(c.id))}>
+                        {initialsOf(c.full_name)}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-foreground">{c.full_name}</p>
+                        <p className="text-xs text-muted-foreground">{roleLabel(c.role)}</p>
+                      </div>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex justify-end">
+                <Button variant="ghost" onClick={() => setShowNewChat(false)}>{t("close")}</Button>
+              </div>
+            </>
+          )}
         </DialogContent>
       </Dialog>
 
