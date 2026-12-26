@@ -9,6 +9,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { Button } from "@/components/ui/button";
 import { academicDegreeLabel } from "@/lib/teacherAcademic";
 import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
+import { isMobileAppExperience } from "@/lib/nativeApp";
 
 type AvatarColor = "lilac" | "blue" | "yellow" | "green" | "pink";
 
@@ -107,6 +108,7 @@ const ProfessorPerfil = () => {
   const navigate = useNavigate();
   const { role } = useUserRole();
   const isParent = role === "PARENT";
+  const native = isMobileAppExperience();
   const { profileId, id: teacherTableId } = useParams<{ profileId?: string; id?: string }>();
   const [loading, setLoading] = useState(true);
   const [teacher, setTeacher] = useState<TeacherRow | null>(null);
@@ -559,6 +561,33 @@ const ProfessorPerfil = () => {
           </div>
           {assessments.length === 0 ? (
             <p className="p-8 text-center text-sm text-muted-foreground">Sem avaliações criadas.</p>
+          ) : native ? (
+            <div className="flex flex-col gap-3 p-4">
+              {assessments.map((a) => (
+                <div
+                  key={a.id}
+                  className="rounded-2xl border border-border bg-background p-4 shadow-soft"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="min-w-0 font-semibold text-foreground">{a.title}</p>
+                    <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground">
+                      {a.type ?? "Avaliação"}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground">
+                      {a.subjects?.name ?? "—"}
+                    </span>
+                    <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground">
+                      Turma {a.classrooms?.name ?? "—"}
+                    </span>
+                    <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
+                      {formatDate(a.date)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
