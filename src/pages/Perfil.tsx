@@ -108,7 +108,7 @@ const Perfil = () => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { isOnline, enqueuePendingSync } = useOfflineSync();
+  const { isOnline, networkAvailableForSync, enqueuePendingSync } = useOfflineSync();
   const { data: perfilDb, isLoading: perfilFetching } = usePerfilProfileQuery(user?.id);
   const loading = !!user?.id && perfilFetching;
   const [activeTab, setActiveTab] = useState<Tab>("pessoal");
@@ -236,7 +236,7 @@ const Perfil = () => {
       language: locale,
     };
 
-    if (!isOnline) {
+    if (!networkAvailableForSync) {
       const profilesUrl = `${supabaseRestTable("profiles")}?id=eq.${encodeURIComponent(user.id)}`;
       enqueuePendingSync({
         url: profilesUrl,

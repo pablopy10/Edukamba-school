@@ -20,6 +20,7 @@ import {
   savePendingSync,
   type PendingSyncEntry,
 } from "@/lib/pendingSyncStorage";
+import { dropUnsyncablePendingEntries } from "@/lib/offlineSyncQueue";
 
 const OFFLINE_SYNC_MODE_KEY = "edukamba_offline_sync_mode";
 
@@ -51,6 +52,10 @@ type OfflineSyncContextValue = {
   syncNow: () => Promise<OfflineFlushResult>;
   /** Enfileira um pedido REST PostgREST (URL completa, método, body JSON ou null). */
   enqueuePendingSync: (entry: Pick<PendingSyncEntry, "url" | "method" | "body">) => void;
+  /** Substitui ou reescreve a fila (ex.: fundir alterações offline no POST ainda não enviado). */
+  replacePendingSync: (
+    next: PendingSyncEntry[] | ((current: PendingSyncEntry[]) => PendingSyncEntry[]),
+  ) => void;
 };
 
 const OfflineSyncContext = createContext<OfflineSyncContextValue | null>(null);
@@ -103,6 +108,11 @@ type RunFlushOnceResult = {
 
 /** Processa pedidos FIFO: remove da fila após OK; em HTTP 409 (recurso já existe) também remove este pedido e segue para o seguinte; 401 re-tenta sessão uma vez. */
 async function runFlushOnce(): Promise<RunFlushOnceResult> {
+  await loadPendingSyncAsync();
+  const sanitized = dropUnsyncablePendingEntries(loadPendingSync());
+  if (sanitized.length !== loadPendingSync().length) {
+    savePendingSync(sanitized);
+  }
   if (loadPendingSync().length === 0) return { succeeded: 0 };
 
   await refreshAuthForSync();
@@ -222,6 +232,20 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
 
   /** Última vez que um flush automático iniciou — evita tempestades em visibility + rede. */
   const lastFlushStartRef = useRef(0);
+  /** Serializa leituras/escritas da fila após hidratar Preferences/localStorage. */
+  const queueWriteRef = useRef(Promise.resolve());
+
+  const withQueueWrite = useCallback((fn: () => void) => {
+    const run = queueWriteRef.current.then(async () => {
+      await loadPendingSyncAsync();
+      fn();
+    });
+    queueWriteRef.current = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -247,6 +271,13 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
     }
 
     const execute = async (): Promise<OfflineFlushResult> => {
+      await queueWriteRef.current;
+      await loadPendingSyncAsync();
+      const sanitized = dropUnsyncablePendingEntries(loadPendingSync());
+      if (sanitized.length !== loadPendingSync().length) {
+        savePendingSync(sanitized);
+        setPending(sanitized);
+      }
       const initialRemaining = loadPendingSync().length;
       if (initialRemaining === 0) {
         return { successCount: 0, remainingPending: 0 };
@@ -410,6 +441,7 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
     const tryFlushOnForeground = async () => {
       if (syncMode !== "auto") return;
       if (document.visibilityState !== "visible") return;
+      await loadPendingSyncAsync();
       if (loadPendingSync().length === 0) return;
       const now = Date.now();
       if (now - lastFlushStartRef.current < 800) return;
@@ -451,27 +483,53 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (syncMode !== "auto") return undefined;
     const id = window.setTimeout(() => {
-      if (loadPendingSync().length === 0) return;
-      void flushPendingRef.current?.();
+      void loadPendingSyncAsync().then((entries) => {
+        if (entries.length === 0) return;
+        void flushPendingRef.current?.();
+      });
     }, 900);
     return () => window.clearTimeout(id);
   }, [syncMode]);
 
   const enqueuePendingSync = useCallback(
     (entry: Pick<PendingSyncEntry, "url" | "method" | "body">) => {
-      const next = [...loadPendingSync(), { ...entry, createdAt: Date.now() }].sort(
-        (a, b) => a.createdAt - b.createdAt,
-      );
-      savePendingSync(next);
-      setPending(next);
-      if (
-        syncMode === "auto" &&
-        (isOnlineRef.current || navigatorReportsOnline())
-      ) {
-        void flushPending();
-      }
+      void withQueueWrite(() => {
+        const next = [...loadPendingSync(), { ...entry, createdAt: Date.now() }].sort(
+          (a, b) => a.createdAt - b.createdAt,
+        );
+        savePendingSync(next);
+        setPending(next);
+      }).then(() => {
+        if (
+          syncMode === "auto" &&
+          (isOnlineRef.current || navigatorReportsOnline())
+        ) {
+          void flushPending();
+        }
+      });
     },
-    [flushPending, syncMode],
+    [flushPending, syncMode, withQueueWrite],
+  );
+
+  const replacePendingSync = useCallback(
+    (nextOrUpdater: PendingSyncEntry[] | ((current: PendingSyncEntry[]) => PendingSyncEntry[])) => {
+      void withQueueWrite(() => {
+        const current = loadPendingSync();
+        const resolved = typeof nextOrUpdater === "function" ? nextOrUpdater(current) : nextOrUpdater;
+        const next = dropUnsyncablePendingEntries(resolved).sort((a, b) => a.createdAt - b.createdAt);
+        savePendingSync(next);
+        setPending(next);
+      }).then(() => {
+        if (
+          syncMode === "auto" &&
+          loadPendingSync().length > 0 &&
+          (isOnlineRef.current || navigatorReportsOnline())
+        ) {
+          void flushPending();
+        }
+      });
+    },
+    [flushPending, syncMode, withQueueWrite],
   );
 
   const value = useMemo(
@@ -484,6 +542,7 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
       setSyncMode,
       syncNow,
       enqueuePendingSync,
+      replacePendingSync,
     }),
     [
       isOnline,
@@ -493,6 +552,7 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
       setSyncMode,
       syncNow,
       enqueuePendingSync,
+      replacePendingSync,
     ],
   );
 

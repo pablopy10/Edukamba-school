@@ -50,6 +50,7 @@ import { useTeacherClassrooms } from "@/hooks/useTeacherClassrooms";
 import { useTeacherSessionScope } from "@/hooks/useTeacherSessionScope";
 import { useStudentSelf } from "@/hooks/useStudentSelf";
 import { OFFLINE_SYNC_FLUSH_EVENT, useOfflineSync } from "@/hooks/useOfflineSync";
+import { coalesceAttendancePendingQueue, isLocalTempRowId } from "@/lib/offlineSyncQueue";
 import {
   fetchPresencasAttendance,
   fetchPresencasStudents,
@@ -355,7 +356,8 @@ const Presencas = () => {
     [userRole, isTeacher, persistedTeacherSession?.role],
   );
 
-  const { isOnline, enqueuePendingSync } = useOfflineSync();
+  const { isOnline, networkAvailableForSync, enqueuePendingSync, replacePendingSync } = useOfflineSync();
+  const canReachServer = networkAvailableForSync || isOnline;
 
   const canEdit = isSchoolManagementOrTeacher(roleForAcl) && !isParent && !isStudent;
 
@@ -767,38 +769,64 @@ const Presencas = () => {
         });
       };
 
-      if (!isOnline) {
+      if (!canReachServer) {
+        const dateIso = fmtISO(date);
+        const insertBody = {
+          student_id: student.id,
+          date: dateIso,
+          status: next,
+          school_id: resolvedSchoolId!,
+          classroom_id: student.classroom_id,
+          teacher_id: user?.id ?? null,
+          ...schedulePayload,
+        };
         if (next === null) {
           if (!existing) return "offline";
-          enqueuePendingSync({
-            url: `${attendanceBase}?id=eq.${encodeURIComponent(existing.id)}`,
-            method: "DELETE",
-            body: null,
-          });
+          if (isLocalTempRowId(existing.id)) {
+            replacePendingSync((queue) =>
+              coalesceAttendancePendingQueue(queue, {
+                studentId: student.id,
+                dateIso,
+                tempId: existing.id,
+                nextBody: null,
+                attendanceUrl: attendanceBase,
+              }),
+            );
+          } else {
+            enqueuePendingSync({
+              url: `${attendanceBase}?id=eq.${encodeURIComponent(existing.id)}`,
+              method: "DELETE",
+              body: null,
+            });
+          }
           offlineToast();
           return "offline";
         }
         if (existing) {
-          enqueuePendingSync({
-            url: `${attendanceBase}?id=eq.${encodeURIComponent(existing.id)}`,
-            method: "PATCH",
-            body: JSON.stringify({ status: next }),
-          });
+          if (isLocalTempRowId(existing.id)) {
+            replacePendingSync((queue) =>
+              coalesceAttendancePendingQueue(queue, {
+                studentId: student.id,
+                dateIso,
+                tempId: existing.id,
+                nextBody: insertBody,
+                attendanceUrl: attendanceBase,
+              }),
+            );
+          } else {
+            enqueuePendingSync({
+              url: `${attendanceBase}?id=eq.${encodeURIComponent(existing.id)}`,
+              method: "PATCH",
+              body: JSON.stringify({ status: next }),
+            });
+          }
           offlineToast();
           return "offline";
         }
         enqueuePendingSync({
           url: attendanceBase,
           method: "POST",
-          body: JSON.stringify({
-            student_id: student.id,
-            date: fmtISO(date),
-            status: next,
-            school_id: resolvedSchoolId!,
-            classroom_id: student.classroom_id,
-            teacher_id: user?.id ?? null,
-            ...schedulePayload,
-          }),
+          body: JSON.stringify(insertBody),
         });
         offlineToast();
         return "offline";
@@ -908,7 +936,7 @@ const Presencas = () => {
 
     let optimisticTempId: string | undefined;
     if (next !== null && !existingBefore) {
-      optimisticTempId = !isOnline ? `offline-${crypto.randomUUID()}` : `pending-${crypto.randomUUID()}`;
+      optimisticTempId = !canReachServer ? `offline-${crypto.randomUUID()}` : `pending-${crypto.randomUUID()}`;
     }
 
     applyStatusMutation.mutate({
@@ -973,18 +1001,39 @@ const Presencas = () => {
       const attendanceBase = supabaseRestTable("attendance");
       const mapKey = `${student.id}__${fmtISO(date)}`;
       let fileUrl: string | null = null;
-      if (justifyFile && isOnline) {
+      if (justifyFile && canReachServer) {
         fileUrl = await uploadFileToR2(justifyFile, { prefix: "attendance-justifications" });
       }
 
-      if (!isOnline) {
+      if (!canReachServer) {
         if (row) {
           const newStatus: Status = canEdit ? row.status : "JUSTIFIED";
-          enqueuePendingSync({
-            url: `${attendanceBase}?id=eq.${encodeURIComponent(row.id)}`,
-            method: "PATCH",
-            body: JSON.stringify({ notes: text, status: newStatus }),
-          });
+          if (isLocalTempRowId(row.id)) {
+            replacePendingSync((queue) =>
+              coalesceAttendancePendingQueue(queue, {
+                studentId: student.id,
+                dateIso: fmtISO(date),
+                tempId: row.id,
+                nextBody: {
+                  student_id: student.id,
+                  date: fmtISO(date),
+                  status: newStatus,
+                  notes: text,
+                  school_id: resolvedSchoolId,
+                  classroom_id: student.classroom_id,
+                  teacher_id: user?.id ?? null,
+                  ...(periodScheduleId ? { schedule_id: periodScheduleId } : {}),
+                },
+                attendanceUrl: attendanceBase,
+              }),
+            );
+          } else {
+            enqueuePendingSync({
+              url: `${attendanceBase}?id=eq.${encodeURIComponent(row.id)}`,
+              method: "PATCH",
+              body: JSON.stringify({ notes: text, status: newStatus }),
+            });
+          }
           patchAttendanceMap((prev) => ({
             ...prev,
             [mapKey]: { ...row, notes: text, status: newStatus },

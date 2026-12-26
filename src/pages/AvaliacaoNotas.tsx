@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useStudentSelf } from "@/hooks/useStudentSelf";
 import { OFFLINE_SYNC_FLUSH_EVENT, useOfflineSync } from "@/hooks/useOfflineSync";
+import { coalesceGradePendingQueue, isLocalTempRowId } from "@/lib/offlineSyncQueue";
 import { supabaseRestTable } from "@/lib/supabaseRestUrls";
 import { showPageKpiCards } from "@/lib/nativeApp";
 import { useCardListLayout } from "@/hooks/use-mobile";
@@ -122,7 +123,7 @@ const AvaliacaoNotas = () => {
   const cardLayout = useCardListLayout();
   const { role } = useUserRole();
   const { isStudent, studentId } = useStudentSelf();
-  const { isOnline, enqueuePendingSync } = useOfflineSync();
+  const { networkAvailableForSync, enqueuePendingSync, replacePendingSync } = useOfflineSync();
   const readOnly = isStudent || role === "PARENT";
 
   const [assessment, setAssessment] = useState<AssessmentInfo | null>(null);
@@ -231,7 +232,7 @@ const AvaliacaoNotas = () => {
     }) => {
       const gradesBase = supabaseRestTable("grades");
 
-      if (!isOnline) {
+      if (!networkAvailableForSync) {
         for (const row of toInsert) {
           enqueuePendingSync({
             url: gradesBase,
@@ -240,14 +241,46 @@ const AvaliacaoNotas = () => {
           });
         }
         for (const u of toUpdate) {
-          if (u.id.startsWith("offline-")) continue;
+          if (isLocalTempRowId(u.id)) {
+            const sid = Object.keys(rows).find((k) => rows[k].id === u.id);
+            if (!sid || !assessment) continue;
+            replacePendingSync((queue) =>
+              coalesceGradePendingQueue(queue, {
+                studentId: sid,
+                assessmentId: assessment.id,
+                tempId: u.id,
+                nextBody: {
+                  student_id: sid,
+                  assessment_id: assessment.id,
+                  score: u.score,
+                  teacher_comment: u.teacher_comment,
+                },
+                gradesUrl: gradesBase,
+              }),
+            );
+            continue;
+          }
           enqueuePendingSync({
             url: `${gradesBase}?id=eq.${encodeURIComponent(u.id)}`,
             method: "PATCH",
             body: JSON.stringify({ score: u.score, teacher_comment: u.teacher_comment }),
           });
         }
-        const serverDeletes = toDelete.filter((gid) => !gid.startsWith("offline-"));
+        for (const gid of toDelete) {
+          if (!isLocalTempRowId(gid)) continue;
+          const sid = Object.keys(rows).find((k) => rows[k].id === gid);
+          if (!sid || !assessment) continue;
+          replacePendingSync((queue) =>
+            coalesceGradePendingQueue(queue, {
+              studentId: sid,
+              assessmentId: assessment.id,
+              tempId: gid,
+              nextBody: null,
+              gradesUrl: gradesBase,
+            }),
+          );
+        }
+        const serverDeletes = toDelete.filter((gid) => !isLocalTempRowId(gid));
         if (serverDeletes.length > 0) {
           enqueuePendingSync({
             url: `${gradesBase}?id=in.(${serverDeletes.join(",")})`,

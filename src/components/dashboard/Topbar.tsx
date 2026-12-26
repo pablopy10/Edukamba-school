@@ -38,8 +38,8 @@ import { Switch } from "@/components/ui/switch";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useOfflineSync } from "@/hooks/useOfflineSync";
 import { toast } from "@/hooks/use-toast";
-import { loadPendingSync } from "@/lib/pendingSyncStorage";
 import { cn } from "@/lib/utils";
+import { reportOfflineFlushResult } from "@/lib/reportOfflineFlushResult";
 import { isMobileAppExperience } from "@/lib/nativeApp";
 import { EdukambaWordmark } from "@/components/branding/EdukambaWordmark";
 import { useTranslation } from "react-i18next";
@@ -86,53 +86,12 @@ function TopbarConnectivity({ variant }: { variant: "native" | "desktop" }) {
       });
       return;
     }
-    const beforeLen = loadPendingSync().length;
-    if (beforeLen === 0) {
+    if (pendingCount === 0) {
       toast({ title: t("sync.toast_nothing_pending_title"), description: t("sync.toast_nothing_pending_desc") });
       return;
     }
-    const { successCount, remainingPending, blocked, httpStatus } = await syncNow();
-
-    if (remainingPending === 0) {
-      return;
-    }
-    if (successCount === 0) {
-      if (blocked === "no_session") {
-        toast({
-          title: t("sync.toast_session_title"),
-          description: t("sync.toast_session_desc", { count: remainingPending }),
-          variant: "destructive",
-        });
-        return;
-      }
-      if (blocked === "no_network") {
-        toast({
-          title: t("sync.toast_server_unreachable_title"),
-          description: t("sync.toast_server_unreachable_desc"),
-          variant: "destructive",
-        });
-        return;
-      }
-      const detail =
-        httpStatus === 409
-          ? t("sync.toast_conflict_detail", { count: remainingPending })
-          : httpStatus === 400
-            ? t("sync.toast_bad_request_detail", { count: remainingPending })
-            : httpStatus !== undefined
-              ? t("sync.toast_http_detail", { status: httpStatus, count: remainingPending })
-              : t("sync.toast_generic_detail", { count: remainingPending });
-      toast({
-        title: t("sync.toast_sync_failed_title"),
-        description: detail,
-        variant: "destructive",
-      });
-      return;
-    }
-    toast({
-      title: t("sync.toast_partial_title"),
-      description: t("sync.toast_partial_desc", { success: successCount, remaining: remainingPending }),
-      variant: "destructive",
-    });
+    const result = await syncNow();
+    reportOfflineFlushResult(result, t, toast);
   };
 
   return (
