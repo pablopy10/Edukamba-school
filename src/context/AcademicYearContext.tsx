@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { TENANT_CHANGED_EVENT } from "@/lib/tenantBroadcast";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { fetchSessionProfile } from "@/lib/sessionProfile";
 
 export type AcademicYear = {
   id: string;
@@ -52,12 +53,10 @@ export const AcademicYearProvider = ({ children }: { children: ReactNode }) => {
     setLoading(true);
     setSchoolId(null);
     try {
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("school_id, support_context_school_id")
-        .eq("id", user.id)
-        .maybeSingle();
-      if (profileError) {
+      let profile;
+      try {
+        profile = await fetchSessionProfile(user.id);
+      } catch (profileError) {
         console.error("AcademicYearContext: profile", profileError);
         setYears([]);
         setSelectedYearIdState(null);

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useState, ReactNode } from "react";
-import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { fetchSessionProfile } from "@/lib/sessionProfile";
 
 export type UserRole =
   | "ADMIN"
@@ -80,11 +80,7 @@ const fetchRole = (userId: string, opts?: { force?: boolean }): Promise<UserRole
   const existing = opts?.force ? undefined : inflight.get(userId);
   if (existing) return existing;
   const p = (async () => {
-    const { data } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", userId)
-      .maybeSingle();
+    const data = await fetchSessionProfile(userId);
     const r = (data?.role as UserRole) ?? null;
     roleCache.set(userId, r);
     writePersistedRole(userId, r);

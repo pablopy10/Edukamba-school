@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { fetchSessionProfile } from "@/lib/sessionProfile";
 import { qk } from "./keys";
 
 export type PerfilDbRow = {
@@ -11,13 +11,15 @@ export type PerfilDbRow = {
 };
 
 async function fetchPerfil(userId: string): Promise<PerfilDbRow | null> {
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("full_name, phone, language, role, school_id")
-    .eq("id", userId)
-    .maybeSingle();
-  if (error) throw error;
-  return (data ?? null) as PerfilDbRow | null;
+  const data = await fetchSessionProfile(userId);
+  if (!data) return null;
+  return {
+    full_name: data.full_name,
+    phone: data.phone,
+    language: data.language,
+    role: data.role,
+    school_id: data.school_id,
+  };
 }
 
 export function usePerfilProfileQuery(userId: string | undefined) {

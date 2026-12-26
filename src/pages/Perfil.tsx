@@ -11,6 +11,7 @@ import { useOfflineSync } from "@/hooks/useOfflineSync";
 import { supabaseRestTable } from "@/lib/supabaseRestUrls";
 import { qk } from "@/hooks/queries/keys";
 import { usePerfilProfileQuery } from "@/hooks/queries/usePerfilProfileQuery";
+import { invalidateSessionProfile } from "@/lib/sessionProfile";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -256,6 +257,7 @@ const Perfil = () => {
     setSaving(false);
     if (error) { showToast("error", error.message); return; }
     await syncAppLocale(locale);
+    invalidateSessionProfile(user.id);
     await queryClient.invalidateQueries({ queryKey: qk.perfilProfile(user.id) });
     showToast("success", t("perfil.pessoal.toast_saved"));
   };

@@ -4,6 +4,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import { TENANT_CHANGED_EVENT } from "@/lib/tenantBroadcast";
 import { isProductModuleDisabled } from "@/lib/productDisabledModules";
+import { fetchSessionProfile } from "@/lib/sessionProfile";
 
 export { isProductModuleDisabled, PRODUCT_DISABLED_MODULE_KEYS as PRODUCT_DISABLED_MODULES } from "@/lib/productDisabledModules";
 
@@ -225,11 +226,12 @@ export const ModulesProvider = ({ children }: { children: ReactNode }) => {
     let cancelled = false;
     setPrefsReady(false);
     (async () => {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("school_id, support_context_school_id")
-        .eq("id", user.id)
-        .maybeSingle();
+      let profile;
+      try {
+        profile = await fetchSessionProfile(user.id);
+      } catch {
+        return;
+      }
       if (cancelled || !profile) return;
       const sid = profile.support_context_school_id ?? profile.school_id;
       if (!sid) {
