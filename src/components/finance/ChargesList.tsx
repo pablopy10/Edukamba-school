@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 const fmtAOA = (n: number) =>
   new Intl.NumberFormat("pt-PT", { style: "currency", currency: "AOA", maximumFractionDigits: 0 }).format(n || 0);
 
-export type ChargeListStatus = "paid" | "pending_validation" | "rejected" | "overdue" | "pending";
+export type ChargeListStatus = "paid" | "pending_validation" | "rejected" | "overdue" | "pending" | "missing";
 
 export type ChargeListMenuItem = {
   key: string;
@@ -112,6 +112,11 @@ function StatusBadge({ status, label }: { status: ChargeListStatus; label: strin
   }
   if (status === "overdue") {
     return <Badge variant="destructive">{label}</Badge>;
+  }
+  if (status === "missing") {
+    return (
+      <Badge className="bg-pastel-pink/80 text-pastel-pink-foreground hover:bg-pastel-pink/80">{label}</Badge>
+    );
   }
   return <Badge variant="secondary">{label}</Badge>;
 }

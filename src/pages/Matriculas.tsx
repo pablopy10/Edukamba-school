@@ -78,7 +78,7 @@ const Matriculas = () => {
   const allowEnrollmentMutations = isParent || !enrollmentReadOnly;
   const showEnrollmentRowActions = !isParent && !enrollmentReadOnly;
   const canManageChargeRules = !isParent && canValidateSchoolPaymentProofs(role);
-  const showChargesTab = !isParent && !enrollmentReadOnly;
+  const showChargesTab = isParent || !enrollmentReadOnly;
   const enrollmentTableColSpan = showEnrollmentRowActions ? 8 : 6;
   const [matriculasTab, setMatriculasTab] = useState<MatriculasTab>("lista");
   const [enrollments, setEnrollments] = useState<EnrollmentRow[]>([]);
@@ -321,10 +321,15 @@ const Matriculas = () => {
         <button
           type="button"
           onClick={goToCharges}
-          className="inline-flex items-center rounded-full bg-pastel-yellow/70 px-2.5 py-1 text-xs font-medium text-pastel-yellow-foreground hover:opacity-90"
+          className={cn(
+            "inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium hover:opacity-90",
+            isParent
+              ? "bg-pastel-pink/80 text-pastel-pink-foreground"
+              : "bg-pastel-yellow/70 text-pastel-yellow-foreground",
+          )}
           title={t("matriculas.fee_goto_charges")}
         >
-          {t("matriculas.fee_pending")}
+          {isParent ? t("matriculas.fee_missing") : t("matriculas.fee_pending")}
         </button>
       );
     }
@@ -906,7 +911,9 @@ const Matriculas = () => {
 
           {showChargesTab && (
             <TabsContent value="cobrancas" className="mt-4 border-0 bg-transparent p-0 shadow-none">
-              <p className="mb-4 text-sm text-muted-foreground">{t("matriculas.charges_tab_hint")}</p>
+              <p className="mb-4 text-sm text-muted-foreground">
+                {isParent ? t("matriculas.charges_tab_hint_parent") : t("matriculas.charges_tab_hint")}
+              </p>
               <PagamentosFinanceHub
                 financePage="enrollmentCharges"
                 hidePageChrome

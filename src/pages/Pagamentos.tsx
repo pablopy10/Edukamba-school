@@ -4856,6 +4856,9 @@ export function PagamentosFinanceHub({
     const rejected = !!pay && pay.status === "rejeitado";
     if (isPaid) return { status: "paid", label: tuitionT("status_paid") };
     if (pendingValidation) return { status: "pending_validation", label: tuitionT("status_pending_validation") };
+    if (isParent && enrollmentChargesOnly) {
+      return { status: "missing", label: tuitionT("status_missing_payment") };
+    }
     if (rejected) return { status: "rejected", label: tuitionT("status_rejected") };
     if (overdue) return { status: "overdue", label: tuitionT("status_overdue") };
     return { status: "pending", label: tuitionT("status_pending") };
