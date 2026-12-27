@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  NATIVE_DIALOG_PUSH_CLASSNAME,
   nativeDialogForcesFullScreen,
   nativeDialogModeForHeight,
 } from "@/lib/nativeDialogPresentation";
@@ -23,5 +24,11 @@ describe("nativeDialogPresentation", () => {
     expect(nativeDialogForcesFullScreen(["fixed", "inset-0", false])).toBe(true);
     expect(nativeDialogForcesFullScreen({ "sm:max-w-md": true, "inset-0": false })).toBe(false);
     expect(nativeDialogForcesFullScreen(undefined)).toBe(false);
+  });
+
+  it("pushes the chat conversation in from the right", () => {
+    expect(nativeDialogForcesFullScreen(NATIVE_DIALOG_PUSH_CLASSNAME)).toBe(true);
+    expect(NATIVE_DIALOG_PUSH_CLASSNAME).toContain("slide-in-from-right");
+    expect(NATIVE_DIALOG_PUSH_CLASSNAME).toContain("slide-out-to-right");
   });
 });

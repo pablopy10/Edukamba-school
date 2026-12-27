@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Search,
   MessageSquare,
@@ -307,11 +307,23 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
     };
   }, [user?.id]);
 
-  useEffect(() => {
-    if (!native || !searchOpen) return;
-    const t = window.setTimeout(() => searchInputRef.current?.focus(), 50);
-    return () => window.clearTimeout(t);
-  }, [native, searchOpen]);
+  const focusSearchInput = () => {
+    const input = searchInputRef.current;
+    if (!input) return;
+    input.focus({ preventScroll: true });
+    input.select();
+  };
+
+  useLayoutEffect(() => {
+    if (!searchOpen) return;
+    focusSearchInput();
+    const raf = window.requestAnimationFrame(focusSearchInput);
+    const timer = window.setTimeout(focusSearchInput, 120);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [searchOpen]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -429,7 +441,13 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
         )}
 
         <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
-          <DialogContent className="gap-4 sm:max-w-md">
+          <DialogContent
+            className="gap-4 sm:max-w-md"
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              focusSearchInput();
+            }}
+          >
             <DialogHeader>
               <DialogTitle>{t("topbar.search_dialog_title")}</DialogTitle>
               <DialogDescription>{t("topbar.search_dialog_desc")}</DialogDescription>
@@ -442,6 +460,8 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
                   type="search"
                   enterKeyHint="search"
                   autoCapitalize="sentences"
+                  autoComplete="off"
+                  autoFocus
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
                   placeholder={t("topbar.search_placeholder")}

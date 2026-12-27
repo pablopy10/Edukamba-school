@@ -23,6 +23,8 @@ import { uploadFileToR2, R2UploadError } from "@/lib/r2/uploadFileToR2";
 import { isPublicFileUrl, openFileUrl, resolveFileUrl } from "@/lib/r2/resolveFileUrl";
 import { clearPendingChatTo, readPendingChatTo } from "@/lib/directChat";
 
+const initialDirectChatId = (to: string | null) => to || readPendingChatTo();
+
 type Role = UserRole;
 
 type Contact = {
@@ -119,7 +121,8 @@ const Chat = () => {
   const [myRole, setMyRole] = useState<Role>(null);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [allMessages, setAllMessages] = useState<DBMessage[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(() => initialDirectChatId(searchParams.get("to")));
+  const skipPageEnterRef = useRef(Boolean(initialDirectChatId(searchParams.get("to"))));
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(true);
@@ -252,6 +255,8 @@ const Chat = () => {
       if (contact) {
         setDraft("");
         setActiveId(contact.id);
+      } else {
+        setActiveId((current) => (current === targetId ? null : current));
       }
       clearPendingChatTo();
       if (toParam) {
@@ -625,7 +630,7 @@ const Chat = () => {
           if (f) void onPickFile(f, "image");
         }}
       />
-      <div className="flex flex-col gap-4">
+      <div className={cn("flex flex-col gap-4", !skipPageEnterRef.current && "animate-edu-chat-page-enter motion-reduce:animate-none")}>
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("title")}</h1>
           <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
@@ -723,6 +728,13 @@ const Chat = () => {
 
           {/* Main panel — desktop only */}
           <section className={cn("flex min-h-0 flex-col", isMobileLayout ? "hidden" : "flex")}>
+            <div
+              key={activeId ?? "empty"}
+              className={cn(
+                "flex min-h-0 flex-1 flex-col",
+                activeId && "animate-edu-chat-thread-enter motion-reduce:animate-none",
+              )}
+            >
             <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border p-4">
               {active ? (
                 <>
@@ -739,6 +751,11 @@ const Chat = () => {
                     <MoreVertical className="h-4 w-4" strokeWidth={1.75} />
                   </button>
                 </>
+              ) : activeId && loading ? (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  {t("mobile_conversation_title")}
+                </div>
               ) : (
                 <p className="text-sm text-muted-foreground">{t("select_conversation")}</p>
               )}
@@ -809,7 +826,10 @@ const Chat = () => {
                 {active && thread.length === 0 && (
                   <div className="py-16 text-center text-sm text-muted-foreground">{t("thread_empty")}</div>
                 )}
-                {!active && (
+                {activeId && !active && loading && (
+                  <div className="flex justify-center py-16"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
+                )}
+                {!activeId && (
                   <div className="py-16 text-center text-sm text-muted-foreground">{t("pick_someone")}</div>
                 )}
               </div>
@@ -891,6 +911,7 @@ const Chat = () => {
                 </button>
               </div>
             </div>
+            </div>
           </section>
         </div>
       </div>
@@ -907,7 +928,11 @@ const Chat = () => {
             }
           }}
         >
-          <DialogContent className="fixed inset-0 z-[150] flex h-[100dvh] min-h-0 w-full max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 [transform:none] pl-[max(0.75rem,var(--sal-r))] pr-[max(0.75rem,var(--sar-r))]">
+          <DialogContent
+            nativeMotion="push"
+            overlayClassName="bg-transparent duration-300 data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0"
+            className="fixed inset-0 left-0 top-0 z-[150] flex h-[100dvh] min-h-0 w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 pl-[max(0.75rem,var(--sal-r))] pr-[max(0.75rem,var(--sar-r))] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:zoom-in-100 data-[state=closed]:zoom-out-100 data-[state=open]:slide-in-from-left-0 data-[state=closed]:slide-out-to-left-0 data-[state=open]:slide-in-from-top-0 data-[state=closed]:slide-out-to-top-0 motion-reduce:animate-none [&>button]:hidden"
+          >
             <DialogHeader className="sr-only">
               <DialogTitle>{active?.full_name ?? t("mobile_conversation_title")}</DialogTitle>
               <DialogDescription>{t("mobile_conversation_desc", { name: active?.full_name ?? t("mobile_default_user") })}</DialogDescription>
@@ -922,7 +947,7 @@ const Chat = () => {
               >
                 <ArrowLeft className="h-5 w-5" strokeWidth={1.75} />
               </button>
-              {active && (
+              {active ? (
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <div className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold", colorFor(active.id))}>
                     {initialsOf(active.full_name)}
@@ -931,6 +956,11 @@ const Chat = () => {
                     <p className="truncate text-sm font-semibold text-foreground">{active.full_name}</p>
                     <p className="text-xs text-muted-foreground">{roleLabel(active.role)}</p>
                   </div>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  {t("mobile_conversation_title")}
                 </div>
               )}
             </div>
@@ -999,6 +1029,9 @@ const Chat = () => {
                 })}
                 {active && thread.length === 0 && (
                   <div className="py-16 text-center text-sm text-muted-foreground">{t("thread_empty")}</div>
+                )}
+                {activeId && !active && (
+                  <div className="flex justify-center py-16"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
                 )}
               </div>
             </div>

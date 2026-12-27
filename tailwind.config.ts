@@ -143,6 +143,26 @@ export default {
             opacity: "1",
           },
         },
+        "edu-chat-page-enter": {
+          from: {
+            opacity: "0",
+            transform: "translate3d(0,10px,0)",
+          },
+          to: {
+            opacity: "1",
+            transform: "translate3d(0,0,0)",
+          },
+        },
+        "edu-chat-thread-enter": {
+          from: {
+            opacity: "0",
+            transform: "translate3d(18px,0,0)",
+          },
+          to: {
+            opacity: "1",
+            transform: "translate3d(0,0,0)",
+          },
+        },
         "landing-rise": {
           from: { opacity: "0", transform: "translateY(18px)" },
           to: { opacity: "1", transform: "translateY(0)" },
@@ -166,6 +186,10 @@ export default {
           "edu-page-enter-forward 0.32s cubic-bezier(0.25, 0.82, 0.25, 1) both",
         "edu-page-enter-back":
           "edu-page-enter-back 0.32s cubic-bezier(0.25, 0.82, 0.25, 1) both",
+        "edu-chat-page-enter":
+          "edu-chat-page-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both",
+        "edu-chat-thread-enter":
+          "edu-chat-thread-enter 0.32s cubic-bezier(0.22, 1, 0.36, 1) both",
       },
     },
   },

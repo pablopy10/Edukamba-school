@@ -48,3 +48,7 @@ export const NATIVE_DIALOG_SHEET_CLASSNAME =
 
 export const NATIVE_DIALOG_FULL_CLASSNAME =
   "!fixed !inset-0 !left-0 !top-0 !h-[100dvh] !max-h-[100dvh] !w-full !max-w-none !translate-x-0 !translate-y-0 !rounded-none data-[state=closed]:!slide-out-to-bottom data-[state=open]:!slide-in-from-bottom data-[state=closed]:!zoom-out-100 data-[state=open]:!zoom-in-100 data-[state=closed]:!slide-out-to-left-0 data-[state=open]:!slide-in-from-left-0 data-[state=closed]:!slide-out-to-top-0 data-[state=open]:!slide-in-from-top-0 [&>button]:top-[max(1rem,var(--sat-r))]";
+
+/** Conversa de chat: entra e sai pela direita, como um ecrã empilhado. */
+export const NATIVE_DIALOG_PUSH_CLASSNAME =
+  "!fixed !inset-0 !left-0 !top-0 !h-[100dvh] !max-h-[100dvh] !w-full !max-w-none !translate-x-0 !translate-y-0 !rounded-none duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] data-[state=closed]:!slide-out-to-right data-[state=open]:!slide-in-from-right data-[state=closed]:!zoom-out-100 data-[state=open]:!zoom-in-100 data-[state=closed]:!slide-out-to-bottom-0 data-[state=open]:!slide-in-from-bottom-0 data-[state=closed]:!slide-out-to-left-0 data-[state=open]:!slide-in-from-left-0 data-[state=closed]:!slide-out-to-top-0 data-[state=open]:!slide-in-from-top-0 motion-reduce:!animate-none [&>button]:hidden";
