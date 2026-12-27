@@ -18,4 +18,10 @@ describe("nativeDialogPresentation", () => {
     expect(nativeDialogModeForHeight(200, 800, true)).toBe("full");
     expect(nativeDialogForcesFullScreen("sm:max-w-md")).toBe(false);
   });
+
+  it("accepts non-string className values from cn()", () => {
+    expect(nativeDialogForcesFullScreen(["fixed", "inset-0", false])).toBe(true);
+    expect(nativeDialogForcesFullScreen({ "sm:max-w-md": true, "inset-0": false })).toBe(false);
+    expect(nativeDialogForcesFullScreen(undefined)).toBe(false);
+  });
 });

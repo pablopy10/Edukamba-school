@@ -1,11 +1,19 @@
+import { clsx, type ClassValue } from "clsx";
+
 /** Altura a partir da qual o diálogo nativo passa a ecrã inteiro. */
 export const NATIVE_DIALOG_FULLSCREEN_RATIO = 0.62;
 
 export type NativeDialogMode = "sheet" | "full";
 
-export function nativeDialogForcesFullScreen(className?: string): boolean {
-  if (!className) return false;
-  return className.includes("h-[100dvh]") || className.includes("inset-0");
+/** `className` do React pode ser string, lista ou valor condicional (`cn(...)`). */
+export function nativeDialogClassName(className?: ClassValue): string {
+  return clsx(className);
+}
+
+export function nativeDialogForcesFullScreen(className?: ClassValue): boolean {
+  const value = nativeDialogClassName(className);
+  if (!value) return false;
+  return value.includes("h-[100dvh]") || value.includes("inset-0");
 }
 
 export function nativeDialogIntrinsicHeight(el: HTMLElement): number {
