@@ -19,5 +19,7 @@ export function pathToPermissionModule(pathname: string): PermissionModuleKey | 
     const base = meta.path.replace(/\/$/, "");
     if (p === base || p.startsWith(`${base}/`)) return key;
   }
+  // Tesouraria, crédito e faturas vivem no hub financeiro sem chave própria.
+  if (p === "/financeiro" || p.startsWith("/financeiro/")) return "cobrancas";
   return null;
 }

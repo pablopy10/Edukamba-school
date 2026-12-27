@@ -32,6 +32,7 @@ import {
   LineChart, Line,
 } from "recharts";
 import { SchoolSubscriptionInvoicesPanel } from "@/components/finance/SchoolSubscriptionInvoicesPanel";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 
 type Expense = {
   id: string;
@@ -92,6 +93,7 @@ const Financas = () => {
   );
 
   const native = isMobileAppExperience();
+  const { canWrite, canDelete } = useModuleAccess("financas");
   const [financeTab, setFinanceTab] = useState("expenses");
   const [schoolId, setSchoolId] = useState<string | null>(null);
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -441,13 +443,13 @@ const Financas = () => {
                   {[year + 1, year, year - 1, year - 2].map((y) => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}
                 </SelectContent>
               </Select>
-              {!native && financeTab === "expenses" && (
+              {!native && canWrite && financeTab === "expenses" && (
                 <Button onClick={openNewExp} className="gap-2"><Plus className="h-4 w-4" /> {t("expenses.new")}</Button>
               )}
-              {!native && financeTab === "recurring" && (
+              {!native && canWrite && financeTab === "recurring" && (
                 <Button onClick={openNewRec} className="gap-2"><Plus className="h-4 w-4" /> {t("recurring.new")}</Button>
               )}
-              {!native && financeTab === "categories" && (
+              {!native && canWrite && financeTab === "categories" && (
                 <Button onClick={openNewCat} className="gap-2"><Plus className="h-4 w-4" /> {t("categories.new")}</Button>
               )}
             </div>
@@ -597,8 +599,8 @@ const Financas = () => {
                               ) : <span className="text-muted-foreground">{t("common.em_dash")}</span>}
                             </td>
                             <td className="py-2 px-2 text-right">
-                              <Button size="icon" variant="ghost" onClick={() => openEditExp(e)}><Pencil className="h-4 w-4" /></Button>
-                              <Button size="icon" variant="ghost" onClick={() => setDeleteExp(e.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                              {canWrite && <Button size="icon" variant="ghost" onClick={() => openEditExp(e)}><Pencil className="h-4 w-4" /></Button>}
+                              {canDelete && <Button size="icon" variant="ghost" onClick={() => setDeleteExp(e.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
                             </td>
                           </tr>
                         ))}
@@ -673,6 +675,7 @@ const Financas = () => {
                               <Badge variant={r.is_active ? "default" : "outline"}>{r.is_active ? t("recurring.status_active") : t("recurring.status_paused")}</Badge>
                             </td>
                             <td className="py-2 px-2 text-right">
+                              {canWrite && (
                               <Button
                                 size="icon"
                                 variant="ghost"
@@ -682,11 +685,14 @@ const Financas = () => {
                               >
                                 {generatingId === r.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
                               </Button>
+                              )}
+                              {canWrite && (
                               <Button size="icon" variant="ghost" title={r.is_active ? t("recurring.pause_title") : t("recurring.activate_title")} onClick={() => toggleRecActive(r)}>
                                 <Power className={`h-4 w-4 ${r.is_active ? "text-emerald-600" : "text-muted-foreground"}`} />
                               </Button>
-                              <Button size="icon" variant="ghost" onClick={() => openEditRec(r)}><Pencil className="h-4 w-4" /></Button>
-                              <Button size="icon" variant="ghost" onClick={() => setDeleteRec(r.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                              )}
+                              {canWrite && <Button size="icon" variant="ghost" onClick={() => openEditRec(r)}><Pencil className="h-4 w-4" /></Button>}
+                              {canDelete && <Button size="icon" variant="ghost" onClick={() => setDeleteRec(r.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
                             </td>
                           </tr>
                         ))}
@@ -731,8 +737,8 @@ const Financas = () => {
                           <span className="font-medium">{c.name}</span>
                         </div>
                         <div className="flex gap-1">
-                          <Button size="icon" variant="ghost" onClick={() => openEditCat(c)}><Pencil className="h-4 w-4" /></Button>
-                          <Button size="icon" variant="ghost" onClick={() => setDeleteCat(c.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                          {canWrite && <Button size="icon" variant="ghost" onClick={() => openEditCat(c)}><Pencil className="h-4 w-4" /></Button>}
+                          {canDelete && <Button size="icon" variant="ghost" onClick={() => setDeleteCat(c.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
                         </div>
                       </div>
                     ))}

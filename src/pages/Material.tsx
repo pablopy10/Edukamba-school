@@ -27,7 +27,7 @@ import { useStudentSelf } from "@/hooks/useStudentSelf";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
 import { isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME, showPageKpiCards } from "@/lib/nativeApp";
-import { isSchoolManagementOrTeacher, isSchoolManagementRole } from "@/lib/schoolStaffRoles";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 
 type Category = "papelaria" | "laboratorio" | "artes" | "desporto" | "tecnologia";
@@ -103,9 +103,10 @@ const Material = () => {
   const [editingRequest, setEditingRequest] = useState<RequestRow | null>(null);
   const [deliveryDialog, setDeliveryDialog] = useState<RequestRow | null>(null);
 
-  const isAdmin = isSchoolManagementRole(userRole);
-  const canMarkDeliveries = isSchoolManagementOrTeacher(userRole) && !isStudent;
-  const canRequest = isSchoolManagementOrTeacher(userRole) && !isStudent;
+  const { canWrite, canDelete } = useModuleAccess("material");
+  const isAdmin = canWrite && userRole != null && userRole !== "TEACHER";
+  const canMarkDeliveries = (isAdmin || userRole === "TEACHER") && !isStudent;
+  const canRequest = (isAdmin || userRole === "TEACHER") && !isStudent;
   const isBuyer = isParent || isStudent;
 
   // Force buyers to the shop tab
@@ -557,6 +558,7 @@ const Material = () => {
             items={filteredStock}
             resetKey={[search, stockCategoryFilter, String(stockLowOnly), stockLocation].join("|")}
             isAdmin={isAdmin}
+            canDelete={canDelete}
             hideActionsColumn={isParent}
             onEdit={(m) => { setEditingMaterial(m); setShowMaterialDialog(true); }}
             onRemove={removeMaterial}
@@ -631,11 +633,12 @@ const formatPrice = (v: number | null) =>
   v == null ? "—" : v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const StockTable = ({
-  items, resetKey, isAdmin, hideActionsColumn = false, onEdit, onRemove, native = false,
+  items, resetKey, isAdmin, canDelete = false, hideActionsColumn = false, onEdit, onRemove, native = false,
 }: {
   items: MaterialRow[];
   resetKey: string;
   isAdmin: boolean;
+  canDelete?: boolean;
   hideActionsColumn?: boolean;
   onEdit: (m: MaterialRow) => void;
   onRemove: (id: string) => void;
@@ -692,14 +695,18 @@ const StockTable = ({
                       ) : null}
                     </div>
                   </div>
-                  {isAdmin && !hideActionsColumn ? (
+                  {(isAdmin || canDelete) && !hideActionsColumn ? (
                     <div className="flex shrink-0 flex-col gap-1">
+                      {isAdmin && (
                       <button type="button" onClick={() => onEdit(s)} className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground" title={t("edit")}>
                         <Pencil className="h-4 w-4" strokeWidth={1.75} />
                       </button>
+                      )}
+                      {canDelete && (
                       <button type="button" onClick={() => onRemove(s.id)} className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-pastel-pink hover:text-pastel-pink-foreground" title={t("remove")}>
                         <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                       </button>
+                      )}
                     </div>
                   ) : null}
                 </div>
@@ -766,14 +773,18 @@ const StockTable = ({
                     {!hideActionsColumn && (
                       <td className="px-6 py-4">
                         <div className="flex items-center justify-end gap-1">
-                          {isAdmin && (
+                          {(isAdmin || canDelete) && (
                             <>
+                              {isAdmin && (
                               <button onClick={() => onEdit(s)} className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground" title={t("edit")}>
                                 <Pencil className="h-4 w-4" strokeWidth={1.75} />
                               </button>
+                              )}
+                              {canDelete && (
                               <button onClick={() => onRemove(s.id)} className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-pastel-pink hover:text-pastel-pink-foreground" title={t("remove")}>
                                 <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                               </button>
+                              )}
                             </>
                           )}
                         </div>

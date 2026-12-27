@@ -24,7 +24,7 @@ import { useStudentSelf } from "@/hooks/useStudentSelf";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton";
 import { isMobileAppExperience } from "@/lib/nativeApp";
-import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { cn } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -88,6 +88,7 @@ const DisciplinaDetalhe = () => {
   const dateLocale = i18n.language?.startsWith("fr") ? "fr-FR" : i18n.language?.startsWith("en") ? "en-GB" : "pt-PT";
 
   const { role, loading: roleLoading } = useUserRole();
+  const { canRead: canReadDisciplinas, canWrite: canWriteDisciplinas } = useModuleAccess("disciplinas");
   const { isTeacher, classroomIds: teacherClassroomIds, loading: teacherLoading } = useTeacherClassrooms();
   const { isParent, classroomIds: parentClassroomIds, loading: parentLoading } = useParentChildren();
   const { isStudent, subjectIds: studentSubjectIds, classroomId: studentClassroomId, loading: studentLoading } =
@@ -147,11 +148,11 @@ const DisciplinaDetalhe = () => {
   }, [isTeacher, classrooms, teacherSubjectClassroomIds]);
 
   const visibleClassroomsForLogs = useMemo(() => {
-    if (isSchoolManagementRole(role) || isTeacher) return classrooms;
+    if (isTeacher || (canReadDisciplinas && !isParent && !isStudent)) return classrooms;
     if (isParent) return classrooms.filter((c) => parentClassroomIds.includes(c.id));
     if (isStudent && studentClassroomId) return classrooms.filter((c) => c.id === studentClassroomId);
     return classrooms;
-  }, [role, isTeacher, isParent, isStudent, classrooms, parentClassroomIds, studentClassroomId]);
+  }, [canReadDisciplinas, isTeacher, isParent, isStudent, classrooms, parentClassroomIds, studentClassroomId]);
 
   const loadLessonLogs = useCallback(async () => {
     if (!id) return;
@@ -265,7 +266,7 @@ const DisciplinaDetalhe = () => {
         const teacherList = [...teacherMap.values()].sort((a, b) => a.full_name.localeCompare(b.full_name, "pt"));
 
         const canAccess = (() => {
-          if (isSchoolManagementRole(role)) return true;
+          if (canReadDisciplinas && !isParent && !isStudent) return true;
           if (isTeacher) return true;
           if (isParent && classroomList.some((c) => parentClassroomIds.includes(c.id))) return true;
           if (isStudent && studentSubjectIds.includes(id)) return true;
@@ -583,7 +584,7 @@ const DisciplinaDetalhe = () => {
                   <SelectValue placeholder={t("filter_classroom")} />
                 </SelectTrigger>
                 <SelectContent>
-                  {(isSchoolManagementRole(role) || isTeacher) && (
+                  {((canReadDisciplinas && !isParent && !isStudent) || isTeacher) && (
                     <SelectItem value="all">{t("all_classrooms")}</SelectItem>
                   )}
                   {visibleClassroomsForLogs.map((c) => (
@@ -655,7 +656,7 @@ const DisciplinaDetalhe = () => {
                   <SelectValue placeholder={t("filter_classroom")} />
                 </SelectTrigger>
                 <SelectContent>
-                  {(isSchoolManagementRole(role) || isTeacher) && (
+                  {((canReadDisciplinas && !isParent && !isStudent) || isTeacher) && (
                     <SelectItem value="all">{t("all_classrooms")}</SelectItem>
                   )}
                   {visibleClassroomsForLogs.map((c) => (
@@ -741,7 +742,7 @@ const DisciplinaDetalhe = () => {
               schoolId={subject.school_id}
               subjectId={subject.id}
               classroomId={logsClassroomFilter !== "all" ? logsClassroomFilter : null}
-              canEdit={canManageLogs || isSchoolManagementRole(role)}
+              canEdit={canManageLogs || canWriteDisciplinas}
             />
           </TabsContent>
         ) : null}

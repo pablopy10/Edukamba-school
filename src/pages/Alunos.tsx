@@ -18,6 +18,7 @@ import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton"
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
 import { isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { Button } from "@/components/ui/button";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import {
   fetchTeacherAlunosQuery,
   teacherAlunosQueryKey,
@@ -69,8 +70,9 @@ const Alunos = () => {
   const [deleting, setDeleting] = useState<StudentRow | null>(null);
   const [importOpen, setImportOpen] = useState(false);
 
+  const { canWrite, canDelete } = useModuleAccess("alunos");
   const teacherNative = native && isTeacher;
-  const showBulkChrome = !isParent && !isTeacher;
+  const showBulkChrome = canWrite;
 
   const excelImportFields = useMemo((): ImportField[] => [
     {
@@ -418,8 +420,9 @@ const Alunos = () => {
               ) : null}
             </div>
           </div>
-          {!isParent && !isTeacher ? (
+          {canWrite || canDelete ? (
             <div className="flex shrink-0 flex-col gap-1">
+              {canWrite && (
               <button
                 type="button"
                 onClick={() => {
@@ -431,6 +434,8 @@ const Alunos = () => {
               >
                 <Pencil className="h-4 w-4" strokeWidth={1.75} />
               </button>
+              )}
+              {canDelete && (
               <button
                 type="button"
                 onClick={() => setDeleting(student)}
@@ -439,6 +444,7 @@ const Alunos = () => {
               >
                 <Trash2 className="h-4 w-4" strokeWidth={1.75} />
               </button>
+              )}
             </div>
           ) : null}
         </div>
@@ -448,7 +454,7 @@ const Alunos = () => {
 
   return (
     <>
-      <div className={cn("flex flex-col gap-6", native && !isParent && !isTeacher && "relative pb-28")}>
+      <div className={cn("flex flex-col gap-6", native && canWrite && "relative pb-28")}>
         {/* Page header */}
         <div className={cn("flex flex-col gap-4", native ? "" : "sm:flex-row sm:items-center sm:justify-between")}>
           <div>
@@ -475,7 +481,7 @@ const Alunos = () => {
                 )}
               />
             </div>
-            {!isParent && !isTeacher && (
+            {canWrite && (
               <>
                 {!native && (
                 <>
@@ -723,8 +729,9 @@ const Alunos = () => {
                           {!isParent && (
                             <td className="py-4 pr-5">
                               <div className="flex items-center justify-end gap-1">
-                                {!isTeacher && (
+                                {(canWrite || canDelete) && (
                                   <>
+                                    {canWrite && (
                                     <button
                                       type="button"
                                       onClick={() => {
@@ -736,6 +743,8 @@ const Alunos = () => {
                                     >
                                       <Pencil className="h-4 w-4" strokeWidth={1.75} />
                                     </button>
+                                    )}
+                                    {canDelete && (
                                     <button
                                       type="button"
                                       onClick={() => setDeleting(row)}
@@ -744,6 +753,7 @@ const Alunos = () => {
                                     >
                                       <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                                     </button>
+                                    )}
                                   </>
                                 )}
                               </div>
@@ -789,7 +799,7 @@ const Alunos = () => {
         </div>
       </div>
 
-      {native && !isParent && !isTeacher && (
+      {native && canWrite && (
         <NativeMobileFabPortal>
           <Button
             type="button"

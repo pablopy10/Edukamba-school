@@ -229,7 +229,7 @@ function SidebarNavigation({
           ...(isNativePrimaryPath(role, "/chat")
             ? []
             : [{ icon: MessageCircle, labelKey: "nav.chat", to: "/chat" }]),
-        ]
+        ].filter((item) => isNavPathAllowedForRole(role, item.to))
       : [];
 
   const bottomNavItems = [...nativeExtras, ...superAdminNav, ...visibleOther];

@@ -18,7 +18,7 @@ import { useParentChildren } from "@/hooks/useParentChildren";
 import { useStudentSelf } from "@/hooks/useStudentSelf";
 import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton";
 import { isMobileAppExperience } from "@/lib/nativeApp";
-import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 
 type ClassroomRow = {
   id: string;
@@ -99,6 +99,7 @@ const TurmaDetalhe = () => {
   const navigate = useNavigate();
   const native = isMobileAppExperience();
   const { role, loading: roleLoading } = useUserRole();
+  const { canRead: canReadTurmas } = useModuleAccess("turmas");
   const { isTeacher, classroomIds: teacherClassroomIds, loading: teacherLoading } = useTeacherClassrooms();
   const { isParent, classroomIds: parentClassroomIds, loading: parentLoading } = useParentChildren();
   const { isStudent, classroomId: studentClassroomId, loading: studentLoading } = useStudentSelf();
@@ -126,7 +127,7 @@ const TurmaDetalhe = () => {
     let cancelled = false;
 
     const canAccess = (classroomId: string): boolean => {
-      if (isSchoolManagementRole(role)) return true;
+      if (canReadTurmas && !isTeacher && !isParent && !isStudent) return true;
       if (isTeacher && teacherClassroomIds.includes(classroomId)) return true;
       if (isParent && parentClassroomIds.includes(classroomId)) return true;
       if (isStudent && studentClassroomId === classroomId) return true;
@@ -243,6 +244,7 @@ const TurmaDetalhe = () => {
     studentClassroomId,
     teacherIdsKey,
     parentIdsKey,
+    canReadTurmas,
   ]);
 
   const subjectsFromSchedule = useMemo(() => {

@@ -18,7 +18,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { toast } from "sonner";
-import { isSchoolManagementOrTeacher } from "@/lib/schoolStaffRoles";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import {
   Select,
@@ -359,7 +359,8 @@ const Presencas = () => {
   const { isOnline, networkAvailableForSync, enqueuePendingSync, replacePendingSync } = useOfflineSync();
   const canReachServer = networkAvailableForSync || isOnline;
 
-  const canEdit = isSchoolManagementOrTeacher(roleForAcl) && !isParent && !isStudent;
+  const { canWrite: canWritePresencas } = useModuleAccess("presencas");
+  const canEdit = canWritePresencas && !isParent && !isStudent;
 
   useEffect(() => {
     if (!native) return;

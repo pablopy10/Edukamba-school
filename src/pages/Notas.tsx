@@ -18,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { showPageKpiCards } from "@/lib/nativeApp";
 import { useCardListLayout } from "@/hooks/use-mobile";
-import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { PublishResultsDialog } from "@/components/matriculas/PublishResultsDialog";
 import {
@@ -149,7 +149,7 @@ const Notas = () => {
   const { user } = useAuth();
   const { role, loading: roleLoading } = useUserRole();
   const { selectedYearId: ctxYearId, schoolId: ctxSchoolId } = useAcademicYear();
-  const isPrivileged = isSchoolManagementRole(role);
+  const { canRead: canReadNotas, canWrite: canWriteNotas } = useModuleAccess("notas");
 
   const {
     isTeacher,
@@ -166,6 +166,7 @@ const Notas = () => {
   } = useStudentSelf();
   const { isParent, childIds, classroomIds: parentClassroomIds, selectedChild, loading: parentLoading } =
     useParentChildren();
+  const isPrivileged = canReadNotas && !isTeacher && !isParent && !isStudent;
   const { data: persistedTeacherSession } = useTeacherSessionScope();
 
   /** `school_id` do perfil (fetch); professores combinam contexto + sessão persistida no login. */
@@ -701,7 +702,7 @@ const Notas = () => {
               {t("subtitle")}
             </p>
           </div>
-          {isPrivileged && (
+          {canWriteNotas && (
             <button
               onClick={() => setPublishOpen(true)}
               className="flex h-11 w-fit shrink-0 items-center gap-2 rounded-full bg-pastel-green px-5 text-sm font-semibold text-pastel-green-foreground shadow-soft transition-[var(--transition-smooth)] hover:opacity-90"
@@ -719,7 +720,7 @@ const Notas = () => {
             <Table2 className="h-6 w-6 text-pastel-blue-foreground" strokeWidth={1.75} />
             <h1 className="text-xl font-bold text-foreground">{t("title")}</h1>
           </div>
-          {isPrivileged && (
+          {canWriteNotas && (
             <button
               onClick={() => setPublishOpen(true)}
               className="flex h-9 items-center gap-1.5 rounded-full bg-pastel-green px-4 text-xs font-semibold text-pastel-green-foreground shadow-soft transition-[var(--transition-smooth)] hover:opacity-90"
@@ -1069,7 +1070,7 @@ const Notas = () => {
         </Tabs>
       )}
 
-      {isPrivileged && (
+      {canWriteNotas && (
         <PublishResultsDialog
           open={publishOpen}
           onOpenChange={setPublishOpen}

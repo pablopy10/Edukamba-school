@@ -19,6 +19,7 @@ import { invokeAdminUpdateUserEmail } from "@/lib/admin/invokeAdminUpdateUserEma
 import { useTranslation } from "react-i18next";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 
 type ClassroomOpt = { id: string; name: string };
 type StudentOpt = { id: string; full_name: string; classroom_id: string | null; parent_id: string | null };
@@ -44,6 +45,7 @@ const Educadores = () => {
   const { t: navT } = useTranslation("common", { keyPrefix: "nav" });
   const { selectedYearId } = useAcademicYear();
   const { isTeacher, classroomIds: teacherClassroomIds, loading: teacherLoading } = useTeacherClassrooms();
+  const { canWrite, canDelete } = useModuleAccess("educadores");
   const [guardians, setGuardians] = useState<GuardianRow[]>([]);
   const [classrooms, setClassrooms] = useState<ClassroomOpt[]>([]);
   const [students, setStudents] = useState<StudentOpt[]>([]);
@@ -286,8 +288,9 @@ const Educadores = () => {
             >
               <Mail className="h-4 w-4" strokeWidth={1.75} />
             </button>
-            {!isTeacher && (
+            {(canWrite || canDelete) && (
               <>
+                {canWrite && (
                 <button
                   type="button"
                   onClick={() => {
@@ -299,6 +302,8 @@ const Educadores = () => {
                 >
                   <Pencil className="h-4 w-4" strokeWidth={1.75} />
                 </button>
+                )}
+                {canDelete && (
                 <button
                   type="button"
                   onClick={() => setDeleting(g)}
@@ -307,6 +312,7 @@ const Educadores = () => {
                 >
                   <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                 </button>
+                )}
               </>
             )}
           </div>
@@ -317,7 +323,7 @@ const Educadores = () => {
 
   return (
     <>
-      <div className={cn("flex flex-col gap-6", native && !isTeacher && "relative pb-28")}>
+      <div className={cn("flex flex-col gap-6", native && canWrite && "relative pb-28")}>
         <div className={cn("flex flex-col gap-4", native ? "" : "sm:flex-row sm:items-center sm:justify-between")}>
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">{navT("guardians")}</h1>
@@ -337,7 +343,7 @@ const Educadores = () => {
                 )}
               />
             </div>
-            {!isTeacher && !native && (
+            {canWrite && !native && (
               <button
                 onClick={() => { setEditing(null); setFormOpen(true); }}
                 className="flex h-11 items-center gap-2 rounded-full bg-pastel-blue px-5 text-sm font-semibold text-pastel-blue-foreground shadow-soft transition-[var(--transition-smooth)] hover:opacity-90">
@@ -526,14 +532,18 @@ const Educadores = () => {
                           <button onClick={() => openChat(g.profile_id)} title={t("title_chat")} className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-pastel-blue/40 hover:text-pastel-blue-foreground">
                             <Mail className="h-4 w-4" strokeWidth={1.75} />
                           </button>
-                          {!isTeacher && (
+                          {(canWrite || canDelete) && (
                             <>
+                              {canWrite && (
                               <button onClick={() => { setEditing(g); setFormOpen(true); }} title={t("title_edit")} className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-pastel-yellow/50 hover:text-pastel-yellow-foreground">
                                 <Pencil className="h-4 w-4" strokeWidth={1.75} />
                               </button>
+                              )}
+                              {canDelete && (
                               <button onClick={() => setDeleting(g)} title={t("title_delete")} className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-pastel-pink/50 hover:text-pastel-pink-foreground">
                                 <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                               </button>
+                              )}
                             </>
                           )}
                         </div>
@@ -561,7 +571,7 @@ const Educadores = () => {
         </div>
       </div>
 
-      {native && !isTeacher && (
+      {native && canWrite && (
         <NativeMobileFabPortal>
           <Button
             type="button"
@@ -652,7 +662,7 @@ const Educadores = () => {
                       />
                     </div>
                   </div>
-                  {!isTeacher && (
+                  {canWrite && (
                     <Button
                       type="button"
                       size="sm"

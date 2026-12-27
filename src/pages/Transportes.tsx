@@ -30,7 +30,8 @@ import { StopFormDialog, type StopRow } from "@/components/transportes/StopFormD
 import { TransportEnrollmentDialog, type TransportEnrollment } from "@/components/transportes/TransportEnrollmentDialog";
 import { cn } from "@/lib/utils";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
-import { canValidateSchoolPaymentProofs, isSchoolManagementRole } from "@/lib/schoolStaffRoles";
+import { canValidateSchoolPaymentProofs } from "@/lib/schoolStaffRoles";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { useParentChildren } from "@/hooks/useParentChildren";
 import {
   DomainChargeRulesPanel,
@@ -121,7 +122,7 @@ const Transportes = () => {
     void init();
   }, [aySchoolId]);
 
-  const isAdmin = isSchoolManagementRole(role);
+  const { canWrite: isAdmin } = useModuleAccess("transportes");
   const isParent = role === "PARENT";
   const canManageChargeRules = !isParent && canValidateSchoolPaymentProofs(role as UserRole);
   const canEnroll = isAdmin || isParent;

@@ -52,7 +52,7 @@ import {
   type TeacherAssessmentRow,
 } from "@/lib/offline/teacherAvaliacoesQueries";
 import { useUserRole } from "@/hooks/useUserRole";
-import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { useStudentSelf } from "@/hooks/useStudentSelf";
 import { useAuth } from "@/hooks/useAuth";
@@ -146,6 +146,7 @@ const Avaliacoes = () => {
     loading: studentLoading,
   } = useStudentSelf();
   const studentReadOnly = isParent || isStudent;
+  const { canWrite: canWriteAvaliacoes } = useModuleAccess("avaliacoes");
   const { t, i18n } = useTranslation("pages", { keyPrefix: "avaliacoes" });
   const [view, setView] = useState<View>("calendario");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
@@ -552,11 +553,11 @@ const Avaliacoes = () => {
     (a: Assessment) => {
       if (studentReadOnly) return false;
       if (roleLoading || !user?.id) return false;
-      if (isSchoolManagementRole(role)) return true;
+      if (!canWriteAvaliacoes) return false;
       if (role === "TEACHER") return (a.created_by ?? null) === user.id;
-      return false;
+      return true;
     },
-    [studentReadOnly, roleLoading, user?.id, role],
+    [studentReadOnly, roleLoading, user?.id, role, canWriteAvaliacoes],
   );
 
   const openCreate = () => { setEditing(null); setDialogOpen(true); };
@@ -616,7 +617,7 @@ const Avaliacoes = () => {
             <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("header_title")}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{t("header_subtitle")}</p>
           </div>
-          {!studentReadOnly && !native && (
+          {!studentReadOnly && canWriteAvaliacoes && !native && (
             <button
               onClick={openCreate}
               className="flex h-11 items-center gap-2 rounded-full bg-pastel-blue px-5 text-sm font-semibold text-pastel-blue-foreground shadow-soft transition-[var(--transition-smooth)] hover:opacity-90"
@@ -814,7 +815,7 @@ const Avaliacoes = () => {
         )}
       </div>
 
-      {native && !studentReadOnly && (
+      {native && !studentReadOnly && canWriteAvaliacoes && (
         <NativeMobileFabPortal>
           <Button
             type="button"

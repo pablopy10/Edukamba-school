@@ -194,6 +194,7 @@ function parseVisibility(raw: unknown): Partial<Record<ModuleKey, boolean>> | nu
 /** Preferências guardadas pelo utilizador × plano SaaS × bloqueios da plataforma (Edukamba). */
 type Ctx = {
   modules: Record<ModuleKey, boolean>;
+  prefsReady: boolean;
   setModule: (key: ModuleKey, enabled: boolean) => void;
   setAll: (enabled: boolean) => void;
   resetDefaults: () => void;
@@ -321,6 +322,7 @@ export const ModulesProvider = ({ children }: { children: ReactNode }) => {
   const value = useMemo<Ctx>(
     () => ({
       modules,
+      prefsReady,
       setModule: (key, enabled) => {
         if (isProductModuleDisabled(key) || platformForcedOff[key]) {
           toast.error("Este módulo foi desactivado pela Edukamba. Contacte-nos para o reactivar.");
@@ -358,7 +360,7 @@ export const ModulesProvider = ({ children }: { children: ReactNode }) => {
       isAllowed: (key) => !isProductModuleDisabled(key) && isModuleAllowedForPlan(key, plan),
       isPlatformForcedOff: (key) => isProductModuleDisabled(key) || platformForcedOff[key] === true,
     }),
-    [modules, platformForcedOff, plan],
+    [modules, platformForcedOff, plan, prefsReady],
   );
 
   return <ModulesContext.Provider value={value}>{children}</ModulesContext.Provider>;
@@ -369,6 +371,7 @@ export const useModules = () => {
   if (!ctx) {
     return {
       modules: defaults,
+      prefsReady: true,
       setModule: () => {},
       setAll: () => {},
       resetDefaults: () => {},

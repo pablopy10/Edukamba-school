@@ -39,7 +39,7 @@ const Pesquisa = () => {
   const { t: tc } = useTranslation("common");
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [query, setQuery] = useState(initial);
+  const [query, setQuery] = useState(() => params.get("q") ?? "");
   const [filter, setFilter] = useState<FilterType>("all");
   const [results, setResults] = useState<Result[]>([]);
   const [loading, setLoading] = useState(false);

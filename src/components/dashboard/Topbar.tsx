@@ -538,6 +538,7 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
             </div>
           )}
           <TopbarConnectivity variant="desktop" />
+          {profile?.role !== "STUDENT" && (
           <Link
             to="/chat"
             aria-label={t("topbar.chat_aria")}
@@ -548,6 +549,7 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
               <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-destructive ring-2 ring-card" />
             )}
           </Link>
+          )}
           <Link
             to="/notificacoes"
             aria-label={t("topbar.notifications_aria")}

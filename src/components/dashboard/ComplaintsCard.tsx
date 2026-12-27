@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { intlLocaleTagFromLng } from "@/lib/intlLocale";
 import { isMobileAppExperience } from "@/lib/nativeApp";
+import { useUserRole } from "@/hooks/useUserRole";
 
 interface ComplaintRow {
   id: string;
@@ -35,6 +36,8 @@ export const ComplaintsCard = ({ studentScopeId }: { studentScopeId?: string | n
   const { t, i18n } = useTranslation("common");
   const localeTag = intlLocaleTagFromLng(i18n.language);
   const native = isMobileAppExperience();
+  const { role } = useUserRole();
+  const canOpenComplaints = role !== "STUDENT";
   const [rows, setRows] = useState<ComplaintRow[]>([]);
 
   useEffect(() => {
@@ -80,9 +83,11 @@ export const ComplaintsCard = ({ studentScopeId }: { studentScopeId?: string | n
           </div>
           <h3 className="text-lg font-bold text-foreground">{t("dashboard.complaints.title")}</h3>
         </div>
-        <Link to="/reclamacoes" className="text-xs font-semibold text-primary hover:underline">
-          {t("dashboard.complaints.view_all")}
-        </Link>
+        {canOpenComplaints ? (
+          <Link to="/reclamacoes" className="text-xs font-semibold text-primary hover:underline">
+            {t("dashboard.complaints.view_all")}
+          </Link>
+        ) : null}
       </div>
 
       {rows.length === 0 ? (

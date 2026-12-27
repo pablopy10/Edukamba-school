@@ -88,7 +88,8 @@ export function getDefaultRoleModulePermission(
   if (role === "ADMIN" || role === "SUPER_ADMIN") return FULL();
 
   if (role === "DIRECTOR") {
-    if (mod === "modulos" || mod === "definicoes") return N();
+    if (mod === "modulos") return N();
+    if (mod === "definicoes") return R();
     return FULL();
   }
 
@@ -105,13 +106,11 @@ export function getDefaultRoleModulePermission(
       "leads",
     ].includes(mod);
     if (academicRw) return RW();
-    if (mod === "propinas" || mod === "notas" || mod === "relatorios") return R();
+    if (mod === "cobrancas" || mod === "documentos_fiscais") return RW();
+    if (mod === "propinas" || mod === "notas" || mod === "relatorios" || mod === "financas" || mod === "definicoes")
+      return R();
     if (
       mod === "modulos" ||
-      mod === "definicoes" ||
-      mod === "financas" ||
-      mod === "cobrancas" ||
-      mod === "documentos_fiscais" ||
       mod === "transportes" ||
       mod === "timesheet" ||
       mod === "educadores"
@@ -133,7 +132,7 @@ export function getDefaultRoleModulePermission(
       mod === "refeicoes"
     )
       return RW();
-    if (mod === "alunos" || mod === "matriculas" || mod === "material") return R();
+    if (mod === "alunos" || mod === "matriculas" || mod === "material" || mod === "definicoes") return R();
     if (mod === "notas" || mod === "avaliacoes") return N();
     return N();
   }
@@ -173,8 +172,29 @@ export function getDefaultRoleModulePermission(
   }
 
   if (role === "TEACHER") {
-    const w = ["avaliacoes", "presencas", "eventos", "material"].includes(mod);
-    return { can_read: true, can_write: w, can_delete: false };
+    const readable = [
+      "alunos",
+      "turmas",
+      "avaliacoes",
+      "notas",
+      "presencas",
+      "horario",
+      "material",
+      "pedidos",
+      "eventos",
+      "educadores",
+      "documentos",
+      "refeicoes",
+      "extracurriculares",
+      "transportes",
+      "matriculas",
+    ].includes(mod);
+    const writable = ["avaliacoes", "presencas", "eventos", "material"].includes(mod);
+    return {
+      can_read: readable,
+      can_write: readable && writable,
+      can_delete: false,
+    };
   }
 
   if (role === "PARENT") {
@@ -197,8 +217,6 @@ export function getDefaultRoleModulePermission(
         "refeicoes",
         "documentos",
         "reclamacoes",
-        "cobrancas",
-        "documentos_fiscais",
       ].includes(mod),
       can_write: false,
       can_delete: false,

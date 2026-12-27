@@ -13,6 +13,7 @@ import { CourseFormDialog, CourseRow } from "@/components/cursos/CourseFormDialo
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
 import { showPageKpiCards, isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { Button } from "@/components/ui/button";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 
 type CourseWithStats = CourseRow & {
   classroomCount: number;
@@ -39,6 +40,7 @@ const Cursos = () => {
   const { t } = useTranslation("pages");
   const { t: tCommon } = useTranslation("common");
   const native = isMobileAppExperience();
+  const { canWrite, canDelete } = useModuleAccess("cursos");
   const [search, setSearch] = useState("");
   const [view, setView] = useState<"grid" | "list">("grid");
   const [levelFilter, setLevelFilter] = useState<string>("all");
@@ -150,7 +152,7 @@ const Cursos = () => {
             <h1 className="text-2xl font-bold tracking-tight text-foreground">{tCommon("nav.courses")}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{t("cursos.header_subtitle")}</p>
           </div>
-          {!native && (
+          {!native && canWrite && (
             <button
               onClick={() => { setEditing(null); setFormOpen(true); }}
               className="flex h-11 items-center gap-2 rounded-full bg-pastel-blue px-5 text-sm font-semibold text-pastel-blue-foreground shadow-soft transition-[var(--transition-smooth)] hover:opacity-90"
@@ -247,7 +249,9 @@ const Cursos = () => {
                     <div className={cn("flex h-12 w-12 items-center justify-center rounded-2xl", colorStyles[color])}>
                       <BookOpen className="h-6 w-6" strokeWidth={1.75} />
                     </div>
+                    {(canWrite || canDelete) && (
                     <div className="flex items-center gap-1">
+                      {canWrite && (
                       <button
                         title={t("shared.edit")}
                         onClick={() => { setEditing(c); setFormOpen(true); }}
@@ -255,6 +259,8 @@ const Cursos = () => {
                       >
                         <Pencil className="h-4 w-4" strokeWidth={1.75} />
                       </button>
+                      )}
+                      {canDelete && (
                       <button
                         title={t("shared.delete")}
                         onClick={() => setDeleteId(c.id)}
@@ -262,7 +268,9 @@ const Cursos = () => {
                       >
                         <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                       </button>
+                      )}
                     </div>
+                    )}
                   </div>
 
                   <div>
@@ -327,6 +335,7 @@ const Cursos = () => {
                         <td className="py-4 pr-4 text-foreground">{c.classroomCount}</td>
                         <td className="py-4 pr-5">
                           <div className="flex items-center justify-end gap-1">
+                            {canWrite && (
                             <button
                               title={t("shared.edit")}
                               onClick={() => { setEditing(c); setFormOpen(true); }}
@@ -334,6 +343,8 @@ const Cursos = () => {
                             >
                               <Pencil className="h-4 w-4" strokeWidth={1.75} />
                             </button>
+                            )}
+                            {canDelete && (
                             <button
                               title={t("shared.delete")}
                               onClick={() => setDeleteId(c.id)}
@@ -341,6 +352,7 @@ const Cursos = () => {
                             >
                               <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                             </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -353,7 +365,7 @@ const Cursos = () => {
         )}
       </div>
 
-      {native && (
+      {native && canWrite && (
         <NativeMobileFabPortal>
           <Button
             type="button"

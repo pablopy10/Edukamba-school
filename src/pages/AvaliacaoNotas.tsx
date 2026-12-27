@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { useUserRole } from "@/hooks/useUserRole";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { useStudentSelf } from "@/hooks/useStudentSelf";
 import { OFFLINE_SYNC_FLUSH_EVENT, useOfflineSync } from "@/hooks/useOfflineSync";
 import { coalesceGradePendingQueue, isLocalTempRowId } from "@/lib/offlineSyncQueue";
@@ -124,7 +125,8 @@ const AvaliacaoNotas = () => {
   const { role } = useUserRole();
   const { isStudent, studentId } = useStudentSelf();
   const { networkAvailableForSync, enqueuePendingSync, replacePendingSync } = useOfflineSync();
-  const readOnly = isStudent || role === "PARENT";
+  const { canWrite: canWriteAvaliacoes } = useModuleAccess("avaliacoes");
+  const readOnly = isStudent || role === "PARENT" || !canWriteAvaliacoes;
 
   const [assessment, setAssessment] = useState<AssessmentInfo | null>(null);
   const [students, setStudents] = useState<Student[]>([]);

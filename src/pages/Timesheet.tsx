@@ -18,7 +18,6 @@ import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
-import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 
@@ -109,7 +108,7 @@ const Timesheet = () => {
       });
   }, [user]);
 
-  const isAdmin = isSchoolManagementRole(myRole);
+  const isAdmin = myRole === "ADMIN" || myRole === "SUPER_ADMIN" || myRole === "DIRECTOR";
 
   const loadAll = async () => {
     if (!schoolId) return;

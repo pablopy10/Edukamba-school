@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { WebsiteRenderer } from "@/components/website-templates/WebsiteRenderer";
 import { buildDemoPayload, buildDemoWebsite } from "@/components/website-templates/demoContent";
@@ -63,6 +64,7 @@ function slugify(s: string) {
 
 export default function WebsiteStudio() {
   const { user } = useAuth();
+  const { canWrite } = useModuleAccess("website");
   const [schoolId, setSchoolId] = useState<string | null>(null);
   const [schoolName, setSchoolName] = useState("Escola");
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
@@ -372,7 +374,7 @@ export default function WebsiteStudio() {
           </button>
           <button
             type="button"
-            disabled={saving}
+            disabled={saving || !canWrite}
             onClick={() => void save(false)}
             className="inline-flex h-10 items-center gap-2 rounded-full border border-border px-4 text-sm font-medium"
           >
@@ -381,7 +383,7 @@ export default function WebsiteStudio() {
           </button>
           <button
             type="button"
-            disabled={saving}
+            disabled={saving || !canWrite}
             onClick={() => void save(!content.is_published)}
             className="inline-flex h-10 items-center gap-2 rounded-full bg-pastel-blue px-4 text-sm font-semibold text-pastel-blue-foreground"
           >
@@ -572,7 +574,7 @@ export default function WebsiteStudio() {
                     accept="image/*"
                     multiple
                     className="hidden"
-                    disabled={galleryUploading}
+                    disabled={galleryUploading || !canWrite}
                     onChange={(e) => {
                       void uploadGalleryImages(e.target.files);
                       e.target.value = "";

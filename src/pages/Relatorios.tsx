@@ -26,7 +26,7 @@ import { useAcademicYear } from "@/context/AcademicYearContext";
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { dateLocaleTag } from "@/lib/i18nDateLocale";
 import { fetchClassroomRosterByEnrollments } from "@/lib/classroomRoster";
@@ -293,7 +293,7 @@ const Relatorios = () => {
     void load();
   }, [user?.id, selectedYearId, selectedYear?.start_date, selectedYear?.end_date]);
 
-  const isAdmin = isSchoolManagementRole(role);
+  const { canRead: isAdmin } = useModuleAccess("relatorios");
 
   const meta = reports.find((r) => r.key === active)!;
 

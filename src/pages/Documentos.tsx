@@ -18,7 +18,7 @@ import { toast } from "@/hooks/use-toast";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useAuth } from "@/hooks/useAuth";
-import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { showPageKpiCards } from "@/lib/nativeApp";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { Button } from "@/components/ui/button";
@@ -145,7 +145,7 @@ export default function Documentos() {
   const { user } = useAuth();
   const { role, loading: roleLoading } = useUserRole();
   const { schoolId: ctxSchoolId, selectedYearId } = useAcademicYear();
-  const isPrivileged = isSchoolManagementRole(role);
+  const { canWrite: isPrivileged, canDelete: canDeleteDocumentos } = useModuleAccess("documentos");
   const navigate = useNavigate();
 
   const [schoolId, setSchoolId] = useState<string | null>(null);
@@ -870,6 +870,7 @@ export default function Documentos() {
                                   ? <FolderOpen className="h-4 w-4" strokeWidth={1.75} />
                                   : <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} />}
                               </button>
+                              {canDeleteDocumentos && (
                               <button
                                 onClick={() => setDeleteDoc(doc)}
                                 title={t("actions.delete")}
@@ -877,6 +878,7 @@ export default function Documentos() {
                               >
                                 <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                               </button>
+                              )}
                             </>
                           )}
                         </div>

@@ -45,7 +45,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { isSchoolManagementOrTeacher, isSchoolManagementRole } from "@/lib/schoolStaffRoles";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { useParentChildren } from "@/hooks/useParentChildren";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -198,9 +198,9 @@ const Extracurriculares = () => {
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [enrollActivity, setEnrollActivity] = useState<ActivityRow | null>(null);
 
-  const canEdit = isSchoolManagementOrTeacher(role);
-  const canDelete = isSchoolManagementRole(role);
-  const canManageAuthorizations = isSchoolManagementRole(role);
+  const { canWrite, canDelete } = useModuleAccess("extracurriculares");
+  const canEdit = canWrite;
+  const canManageAuthorizations = canWrite;
   const isParent = role === "PARENT";
   const canManageChargeRules = !isParent && canValidateSchoolPaymentProofs(role as UserRole);
   const canEnroll = canEdit || isParent;

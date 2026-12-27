@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { supabase } from "@/integrations/supabase/client";
 import { buildProformaInvoicePdf, type ProformaInvoicePdfInput } from "@/lib/fiscal/proformaInvoicePdf";
 import { downloadFiscalInvoicePdfById } from "@/lib/fiscal/downloadFiscalInvoicePdf";
@@ -102,6 +103,7 @@ type PersonOption = { id: string; full_name: string; tax_id?: string | null };
 const Orcamentos = () => {
   const { user } = useAuth();
   const { role } = useUserRole();
+  const { canWrite } = useModuleAccess("orcamentos");
   const [rows, setRows] = useState<ProformaRow[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -648,7 +650,8 @@ const Orcamentos = () => {
     }
   };
 
-  const canManage = role === "ADMIN" || role === "SUPER_ADMIN" || role === "DIRECTOR" || role === "TREASURER";
+  const canManage =
+    canWrite && (role === "ADMIN" || role === "SUPER_ADMIN" || role === "DIRECTOR" || role === "TREASURER");
 
   return (
     <div className="space-y-6">

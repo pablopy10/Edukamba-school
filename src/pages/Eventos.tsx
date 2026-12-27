@@ -30,11 +30,10 @@ import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPor
 import { showPageKpiCards, isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { NativeListRow } from "@/components/native/NativeListRow";
 import {
-  isSchoolManagementOrTeacher,
-  isSchoolManagementRole,
   canValidateSchoolPaymentProofs,
   canViewSchoolEventAttendanceRoster,
 } from "@/lib/schoolStaffRoles";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { formatEventAudienceSummary, guardianInEducatorsAudience, audienceUsesProfileSelfRsvp, audienceUsesStudentRsvp, parseEventAudience, profileMaySelfRespondToAudience } from "@/lib/eventAudience";
 import type { ParentChild } from "@/hooks/useParentChildren";
 import { useParentChildren } from "@/hooks/useParentChildren";
@@ -206,18 +205,18 @@ const Eventos = () => {
   const { children: parentChildrenList, childIds, allChildIds, loading: parentChildrenLoading } =
     useParentChildren();
 
-  const canCreateEvent = role === "SUPER_ADMIN" || isSchoolManagementOrTeacher(role);
+  const { canWrite: canCreateEvent } = useModuleAccess("eventos");
   const canFinanceChargeRules = canValidateSchoolPaymentProofs(role);
   const isParentRole = role === "PARENT";
 
   const canMutateEvent = useCallback(
     (e: EventRow) => {
       if (!userId) return false;
-      if (role === "SUPER_ADMIN" || isSchoolManagementRole(role)) return true;
-      if (role === "TEACHER") return (e.created_by ?? null) === userId;
+      if (canCreateEvent && role !== "TEACHER") return true;
+      if (role === "TEACHER") return canCreateEvent && (e.created_by ?? null) === userId;
       return false;
     },
-    [userId, role],
+    [userId, role, canCreateEvent],
   );
 
   const loadEvents = async () => {
@@ -938,7 +937,7 @@ const Eventos = () => {
             role={role}
             isParent={isParentRole}
             childIds={childIds}
-            canManageTemplates={role !== null && isSchoolManagementRole(role)}
+            canManageTemplates={canCreateEvent && role !== "TEACHER"}
           />
         </TabsContent>
       </Tabs>

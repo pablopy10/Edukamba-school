@@ -13,6 +13,7 @@ import {
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { whatsappLink } from "@/components/website-templates/types";
 import { cn } from "@/lib/utils";
@@ -70,6 +71,7 @@ function normalizePhone(phone: string) {
 
 export default function LeadsCrm() {
   const { user } = useAuth();
+  const { canWrite } = useModuleAccess("leads");
   const navigate = useNavigate();
   const [schoolId, setSchoolId] = useState<string | null>(null);
   const [leads, setLeads] = useState<LeadRow[]>([]);
@@ -297,7 +299,7 @@ export default function LeadsCrm() {
               <List className="h-4 w-4" />
             </button>
           </div>
-          {selectedIds.size > 0 && (
+          {canWrite && selectedIds.size > 0 && (
             <Button
               variant="outline"
               className="rounded-full"
@@ -313,9 +315,11 @@ export default function LeadsCrm() {
               Limpar selecção
             </Button>
           )}
+          {canWrite && (
           <Button onClick={() => setNewOpen(true)} className="rounded-full">
             <Plus className="mr-2 h-4 w-4" /> Lead manual
           </Button>
+          )}
         </div>
       </div>
 
@@ -328,7 +332,7 @@ export default function LeadsCrm() {
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 const id = e.dataTransfer.getData("text/lead-id");
-                if (id) void setStatus(id, stage.key);
+                if (id && canWrite) void setStatus(id, stage.key);
               }}
             >
               <div className="flex items-center justify-between border-b border-border px-3 py-2">
@@ -346,7 +350,9 @@ export default function LeadsCrm() {
                     onToggleSelect={(on) => toggleSelected(lead.id, on)}
                     onWhatsApp={() => openWhatsApp(lead)}
                     onConvert={() => convertToEnrollment(lead)}
-                    onStatus={(s) => void setStatus(lead.id, s)}
+                    onStatus={(s) => {
+                      if (canWrite) void setStatus(lead.id, s);
+                    }}
                   />
                 ))}
               </div>
@@ -400,6 +406,7 @@ export default function LeadsCrm() {
                       <select
                         className="rounded-lg border border-border bg-background px-2 py-1"
                         value={lead.status}
+                        disabled={!canWrite}
                         onChange={(e) => void setStatus(lead.id, e.target.value as LeadStatus)}
                       >
                         {STAGES.map((s) => (

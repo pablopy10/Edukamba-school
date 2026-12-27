@@ -8,7 +8,6 @@ import { useAuth } from "@/hooks/useAuth";
 import { useParentChildren } from "@/hooks/useParentChildren";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { useTeacherClassrooms } from "@/hooks/useTeacherClassrooms";
-import { useUserRole } from "@/hooks/useUserRole";
 import { useStudentSelf } from "@/hooks/useStudentSelf";
 import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
@@ -23,7 +22,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
-import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { useHorariosDatasetQuery } from "@/hooks/queries/useHorariosDatasetQuery";
 import type { HorariosFetchScope } from "@/lib/api/fetchHorariosDataset";
@@ -81,9 +80,8 @@ const Horarios = () => {
   const native = isMobileAppExperience();
   const { user } = useAuth();
   const { isParent, classroomIds: parentClassroomIds, loading: parentLoading } = useParentChildren();
-  const { role } = useUserRole();
   const { isTeacher, classroomIds: teacherClassroomIds, loading: teacherLoading } = useTeacherClassrooms();
-  const isAdmin = role === "SUPER_ADMIN" || isSchoolManagementRole(role);
+  const { canWrite: isAdmin } = useModuleAccess("horario");
   const { subjectId: teacherSubjectId } = useTeacherClassrooms();
   const {
     isStudent,

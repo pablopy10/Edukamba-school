@@ -8,7 +8,7 @@ import { toast } from "@/hooks/use-toast";
 import { useUserRole } from "@/hooks/useUserRole";
 import { Button } from "@/components/ui/button";
 import { academicDegreeLabel } from "@/lib/teacherAcademic";
-import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { isMobileAppExperience } from "@/lib/nativeApp";
 
 type AvatarColor = "lilac" | "blue" | "yellow" | "green" | "pink";
@@ -108,6 +108,7 @@ const ProfessorPerfil = () => {
   const navigate = useNavigate();
   const { role } = useUserRole();
   const isParent = role === "PARENT";
+  const { canWrite: canWriteProfessores } = useModuleAccess("professores");
   const native = isMobileAppExperience();
   const { profileId, id: teacherTableId } = useParams<{ profileId?: string; id?: string }>();
   const [loading, setLoading] = useState(true);
@@ -371,7 +372,7 @@ const ProfessorPerfil = () => {
                   Mensagem
                 </Button>
               )}
-              {!isParent && (
+              {canWriteProfessores && (
                 <Link to="/professores" className="flex h-10 items-center gap-2 rounded-full bg-pastel-blue px-5 text-sm font-semibold text-pastel-blue-foreground shadow-soft transition-[var(--transition-smooth)] hover:opacity-90">
                   <Pencil className="h-4 w-4" strokeWidth={2} /> Editar
                 </Link>
@@ -654,7 +655,7 @@ const ProfessorPerfil = () => {
               {feedbacks.map((f) => {
                 const isPraise = f.kind === "PRAISE";
                 const canEdit =
-                  f.reporter_id === currentUserId || isSchoolManagementRole(currentUserRole);
+                  f.reporter_id === currentUserId || canWriteProfessores;
                 return (
                   <div key={f.id} className="flex flex-col gap-3 p-5 transition-colors hover:bg-muted/30 sm:flex-row sm:items-start sm:justify-between">
                     <div className="flex min-w-0 flex-1 items-start gap-3">

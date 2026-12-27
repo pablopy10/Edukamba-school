@@ -14,6 +14,7 @@ import { isMobileAppExperience, showPageKpiCards, NATIVE_MOBILE_FAB_BUTTON_CLASS
 import { Button } from "@/components/ui/button";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useParentChildren } from "@/hooks/useParentChildren";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton";
 import { intlLocaleTagFromLng } from "@/lib/intlLocale";
 
@@ -132,6 +133,7 @@ const Professores = () => {
   const navigate = useNavigate();
   const { role, loading: roleLoading } = useUserRole();
   const isParent = role === "PARENT";
+  const { canWrite, canDelete } = useModuleAccess("professores");
   const { classroomIds, loading: parentLoading } = useParentChildren();
   const [teachers, setTeachers] = useState<TeacherRow[]>([]);
   const [subjects, setSubjects] = useState<SubjectOpt[]>([]);
@@ -374,6 +376,7 @@ const Professores = () => {
             >
               <Mail className="h-4 w-4" strokeWidth={1.75} />
             </button>
+            {canWrite && (
             <button
               type="button"
               onClick={() => {
@@ -385,6 +388,8 @@ const Professores = () => {
             >
               <Pencil className="h-4 w-4" strokeWidth={1.75} />
             </button>
+            )}
+            {canDelete && (
             <button
               type="button"
               onClick={() => setDeleting(teacher)}
@@ -393,6 +398,7 @@ const Professores = () => {
             >
               <Trash2 className="h-4 w-4" strokeWidth={1.75} />
             </button>
+            )}
           </div>
         </div>
       </div>
@@ -428,7 +434,7 @@ const Professores = () => {
                 )}
               />
             </div>
-            {!native && !isParent && (
+            {!native && canWrite && (
             <button
               onClick={() => { setEditing(null); setFormOpen(true); }}
               className="flex h-11 items-center gap-2 rounded-full bg-pastel-blue px-5 text-sm font-semibold text-pastel-blue-foreground shadow-soft transition-[var(--transition-smooth)] hover:opacity-90">
@@ -494,7 +500,7 @@ const Professores = () => {
         <div className="rounded-2xl bg-card shadow-card">
           <div className="flex items-center justify-between border-b border-border p-5">
             <h2 className="text-lg font-bold text-foreground">{t("professores.list_title")}</h2>
-            {selected.length > 0 && !isParent && (
+            {selected.length > 0 && canDelete && (
               <div className="flex items-center gap-2 text-sm">
                 <span className="text-muted-foreground">{t("professores.selected_count", { count: selected.length })}</span>
                 <button className="rounded-full bg-pastel-pink px-3 py-1.5 text-xs font-medium text-pastel-pink-foreground">
@@ -506,7 +512,7 @@ const Professores = () => {
 
           {native ? (
             <div className="flex flex-col gap-3 p-4">
-              {filtered.length > 0 && !isParent && (
+              {filtered.length > 0 && canWrite && (
                 <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
                   <input
                     type="checkbox"
@@ -681,12 +687,16 @@ const Professores = () => {
                           <button type="button" onClick={() => openChat(row.profile_id)} title={t("professores.tooltip_chat")} className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-pastel-blue/40 hover:text-pastel-blue-foreground">
                             <Mail className="h-4 w-4" strokeWidth={1.75} />
                           </button>
+                          {canWrite && (
                           <button type="button" onClick={() => { setEditing(row); setFormOpen(true); }} title={t("shared.edit")} className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-pastel-yellow/50 hover:text-pastel-yellow-foreground">
                             <Pencil className="h-4 w-4" strokeWidth={1.75} />
                           </button>
+                          )}
+                          {canDelete && (
                           <button type="button" onClick={() => setDeleting(row)} title={t("shared.delete")} className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-pastel-pink/50 hover:text-pastel-pink-foreground">
                             <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                           </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -730,7 +740,7 @@ const Professores = () => {
         </div>
       </div>
 
-      {native && !isParent && (
+      {native && canWrite && (
         <NativeMobileFabPortal>
           <Button
             type="button"
@@ -744,7 +754,7 @@ const Professores = () => {
         </NativeMobileFabPortal>
       )}
 
-      {!isParent && (
+      {canWrite && (
         <>
       <TeacherFormDialog
         open={formOpen}

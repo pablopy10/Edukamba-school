@@ -25,6 +25,8 @@ const STAFF_NAV: Record<StaffOperationalRole, readonly string[]> = {
     "/eventos",
     "/propinas",
     "/financeiro",
+    "/financas",
+    "/orcamentos",
     "/extracurriculares",
     "/transportes",
     "/refeicoes",
@@ -47,9 +49,14 @@ const STAFF_NAV: Record<StaffOperationalRole, readonly string[]> = {
     "/cursos",
     "/turmas",
     "/disciplinas",
+    "/presencas",
     "/horario",
     "/horarios",
+    "/avaliacoes",
+    "/eventos",
     "/pedidos",
+    "/reclamacoes",
+    "/material",
     "/propinas",
     "/financeiro",
     "/financas",
@@ -83,7 +90,7 @@ const STAFF_NAV: Record<StaffOperationalRole, readonly string[]> = {
   STOCK_MANAGER: [
     "/dashboard",
     "/alunos",
-    "/educadores",
+    "/professores",
     "/material",
     "/chat",
     "/pesquisa",
@@ -92,7 +99,7 @@ const STAFF_NAV: Record<StaffOperationalRole, readonly string[]> = {
   LIBRARIAN: [
     "/dashboard",
     "/alunos",
-    "/educadores",
+    "/professores",
     "/material",
     "/chat",
     "/pesquisa",
@@ -165,7 +172,7 @@ export function isDefinicoesTabAllowed(role: UserRole | null, tabId: string): bo
 
 export function normalizeNavPath(path: string): string {
   if (path === "/" || path === "") return "/dashboard";
-  let p = path.replace(/\/$/, "");
+  const p = path.replace(/\/$/, "");
   if (p === "/horarios") return "/horario";
   return p;
 }
@@ -198,6 +205,9 @@ const TEACHER_NAV_PREFIXES = [
   "/extracurriculares",
   "/transportes",
   "/matriculas",
+  "/chat",
+  "/pesquisa",
+  "/notificacoes",
 ] as const;
 
 const PARENT_NAV_PREFIXES = [
@@ -219,10 +229,11 @@ const PARENT_NAV_PREFIXES = [
   "/documentos",
   "/reclamacoes",
   "/chat",
+  "/pesquisa",
   "/notificacoes",
 ] as const;
 
-/** Aluno — alinhado à Sidebar. */
+/** Aluno — alinhado à Sidebar. Chat fica bloqueado na página e no menu. */
 const STUDENT_NAV_PREFIXES = [
   "/dashboard",
   "/presencas",
@@ -232,7 +243,7 @@ const STUDENT_NAV_PREFIXES = [
   "/disciplinas",
   "/eventos",
   "/material",
-  "/chat",
+  "/documentos",
   "/notificacoes",
 ] as const;
 

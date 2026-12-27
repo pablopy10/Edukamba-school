@@ -17,6 +17,7 @@ import { ExcelImportDialog, type ImportField } from "@/components/shared/ExcelIm
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useTeacherClassrooms } from "@/hooks/useTeacherClassrooms";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
 import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton";
 import { isMobileAppExperience, showPageKpiCards, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
@@ -82,6 +83,7 @@ const Turmas = () => {
   const { role, loading: roleLoading } = useUserRole();
   const isTeacher = role === "TEACHER";
   const isParent = role === "PARENT";
+  const { canWrite, canDelete } = useModuleAccess("turmas");
   const { classroomIds: teacherClassroomIds, loading: teacherClassesLoading } = useTeacherClassrooms();
 
   const translateGradeLevel = useCallback((g: GradeLevel) => t(`turmas.grade_levels.${g}`), [t]);
@@ -320,7 +322,7 @@ const Turmas = () => {
 
   return (
     <>
-      <div className={cn("flex flex-col gap-6", native && !isTeacher && "relative pb-28")}>
+      <div className={cn("flex flex-col gap-6", native && canWrite && "relative pb-28")}>
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">{tCommon("nav.classes")}</h1>
@@ -341,7 +343,7 @@ const Turmas = () => {
                 className="h-11 w-72 rounded-full border border-border bg-card pl-11 pr-4 text-sm shadow-soft outline-none transition-[var(--transition-smooth)] focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
-            {!isTeacher && (
+            {canWrite && (
               <>
                 {!native && (
                 <>
@@ -433,8 +435,9 @@ const Turmas = () => {
                     native ? "" : "transition-transform hover:-translate-y-1",
                   )}
                 >
-                  {!isTeacher && (
+                  {(canWrite || canDelete) && (
                     <div className="absolute right-3 top-3 z-20 flex items-center gap-1">
+                      {canWrite && (
                       <button
                         title={t("shared.edit")}
                         type="button"
@@ -448,6 +451,8 @@ const Turmas = () => {
                       >
                         <Pencil className="h-4 w-4" strokeWidth={1.75} />
                       </button>
+                      )}
+                      {canDelete && (
                       <button
                         title={t("shared.delete")}
                         type="button"
@@ -460,6 +465,7 @@ const Turmas = () => {
                       >
                         <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                       </button>
+                      )}
                     </div>
                   )}
                   {/*
@@ -476,7 +482,7 @@ const Turmas = () => {
                   <div
                     className={cn(
                       "group/turma pointer-events-none relative z-0 flex min-h-[8.75rem] flex-col gap-4 p-5",
-                      !isTeacher && "pr-14",
+                      (canWrite || canDelete) && "pr-14",
                     )}
                   >
                     <div className="flex items-start gap-3">
@@ -522,7 +528,7 @@ const Turmas = () => {
         )}
       </div>
 
-      {native && !isTeacher && (
+      {native && canWrite && (
         <NativeMobileFabPortal>
           <Button
             type="button"

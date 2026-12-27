@@ -32,7 +32,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { useUserRole } from "@/hooks/useUserRole";
-import { isSchoolManagementRole, isSchoolSettingsAdmin } from "@/lib/schoolStaffRoles";
+import { canValidateSchoolPaymentProofs, isSchoolSettingsAdmin } from "@/lib/schoolStaffRoles";
 import type { GuardianPaymentMode } from "@/lib/guardianPayment";
 import { normalizeGuardianPaymentMode } from "@/lib/guardianPayment";
 
@@ -82,7 +82,7 @@ export function BillingEncargadosDiscountsPanel({ schoolId }: { schoolId: string
     }).format(n || 0);
   const { role } = useUserRole();
   const { selectedYearId } = useAcademicYear();
-  const canEditSchoolPaymentPrefs = isSchoolManagementRole(role) || isSchoolSettingsAdmin(role);
+  const canEditSchoolPaymentPrefs = canValidateSchoolPaymentProofs(role) || isSchoolSettingsAdmin(role);
 
   const [guardianPaymentMode, setGuardianPaymentMode] = useState<GuardianPaymentMode>("proof_attachment");
   const [bankIbanDraft, setBankIbanDraft] = useState("");

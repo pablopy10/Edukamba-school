@@ -18,7 +18,7 @@ import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPor
 import { NativeListRow } from "@/components/native/NativeListRow";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { showPageKpiCards, isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
-import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
@@ -94,7 +94,7 @@ const Pedidos = () => {
   const [editing, setEditing] = useState<Row | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Row | null>(null);
 
-  const isAdmin = role != null && (role === "SUPER_ADMIN" || isSchoolManagementRole(role));
+  const { canWrite: isAdmin, canDelete: canDeletePedidos } = useModuleAccess("pedidos");
   const isTeacher = role === "TEACHER";
 
   const loadProfile = async () => {
@@ -353,7 +353,7 @@ const Pedidos = () => {
                   const name = r.profile?.full_name ?? t("em_dash");
                   const isOwner = r.requester_id === userId;
                   const canEdit = isAdmin || (isOwner && status === "PENDING");
-                  const canDelete = isAdmin || (isOwner && status === "PENDING");
+                  const canDelete = canDeletePedidos || (isOwner && status === "PENDING");
                   return (
                     <tr key={r.id} className="border-b border-border/60 text-sm transition-colors hover:bg-muted/30">
                       <td className="px-6 py-4">
@@ -492,7 +492,7 @@ const Pedidos = () => {
             const status = (opened.status as StatusDB) ?? "PENDING";
             const isOwner = opened.requester_id === userId;
             const canEditRow = isAdmin || (isOwner && status === "PENDING");
-            const canDeleteRow = isAdmin || (isOwner && status === "PENDING");
+            const canDeleteRow = canDeletePedidos || (isOwner && status === "PENDING");
             const name = opened.profile?.full_name ?? t("em_dash");
             return (
               <>

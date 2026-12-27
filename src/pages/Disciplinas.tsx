@@ -16,8 +16,7 @@ import { isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib
 import { Button } from "@/components/ui/button";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { useTranslation } from "react-i18next";
-import { useUserRole } from "@/hooks/useUserRole";
-import { isSchoolManagementRole } from "@/lib/schoolStaffRoles";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 
@@ -34,8 +33,7 @@ const Disciplinas = () => {
   const native = isMobileAppExperience();
   const { t } = useTranslation("pages", { keyPrefix: "disciplinas" });
   const { t: navT } = useTranslation("common", { keyPrefix: "nav" });
-  const { role } = useUserRole();
-  const canManageSubjects = isSchoolManagementRole(role);
+  const { canWrite: canManageSubjects } = useModuleAccess("disciplinas");
   const [subjects, setSubjects] = useState<SubjectRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<string[]>([]);

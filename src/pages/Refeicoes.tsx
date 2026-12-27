@@ -36,7 +36,8 @@ import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPor
 import { isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { cn } from "@/lib/utils";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
-import { canValidateSchoolPaymentProofs, isSchoolManagementRole } from "@/lib/schoolStaffRoles";
+import { canValidateSchoolPaymentProofs } from "@/lib/schoolStaffRoles";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { useParentChildren } from "@/hooks/useParentChildren";
 import {
   DomainChargeRulesPanel,
@@ -135,11 +136,12 @@ const Refeicoes = () => {
   const isParent = role === "PARENT";
   const canManageMealFinance = canValidateSchoolPaymentProofs(role);
   const canManageChargeRules = !isParent && canManageMealFinance;
-  const canManageAuthorizations = isSchoolManagementRole(role);
+  const { canWrite: canWriteRefeicoes } = useModuleAccess("refeicoes");
+  const canManageAuthorizations = canWriteRefeicoes;
   const canDeleteEnrollment = role === "ADMIN" || role === "SUPER_ADMIN";
   /** Gestão + encarregados/professores (inscrição na aba Inscrições). */
   const canEnroll =
-    role === "TEACHER" || isParent || isSchoolManagementRole(role) || canManageMealFinance;
+    role === "TEACHER" || isParent || canWriteRefeicoes || canManageMealFinance;
   const { childIds } = useParentChildren();
   const { ids: homeroomStudentIds } = useHomeroomStudentIds(schoolId, role, userId);
 

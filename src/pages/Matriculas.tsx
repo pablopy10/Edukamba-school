@@ -14,6 +14,7 @@ import { useParentChildren } from "@/hooks/useParentChildren";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useHomeroomStudentIds } from "@/hooks/useHomeroomStudentIds";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
 import { isMobileAppExperience, showPageKpiCards, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
@@ -71,7 +72,8 @@ const Matriculas = () => {
     role,
     user?.id ?? null,
   );
-  const enrollmentReadOnly = role === "TEACHER";
+  const { canWrite: canWriteMatriculas } = useModuleAccess("matriculas");
+  const enrollmentReadOnly = !isParent && !canWriteMatriculas;
   const showStaffEnrollmentFilters = !isParent && !enrollmentReadOnly;
   const allowEnrollmentMutations = isParent || !enrollmentReadOnly;
   const showEnrollmentRowActions = !isParent && !enrollmentReadOnly;

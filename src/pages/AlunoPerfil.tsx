@@ -16,6 +16,7 @@ import { StudentHealthPortariaPanel } from "@/components/alunos/StudentHealthPor
 import { StudentDisciplinePanel } from "@/components/alunos/StudentDisciplinePanel";
 import { KeyRound, ShieldCheck } from "lucide-react";
 import { useUserRole } from "@/hooks/useUserRole";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { uploadFileToR2, R2UploadError } from "@/lib/r2/uploadFileToR2";
 import { downloadFiscalInvoicePdfFromInvoice } from "@/lib/fiscal/downloadFiscalInvoicePdf";
 import type { Tables } from "@/integrations/supabase/types";
@@ -174,6 +175,7 @@ const StatPill = ({ label, value, color }: { label: string; value: string; color
 const AlunoPerfil = () => {
   const { id } = useParams<{ id: string }>();
   const { role } = useUserRole();
+  const { canWrite: canWriteAlunos } = useModuleAccess("alunos");
   const isTeacher = role === "TEACHER";
   const isParent = role === "PARENT";
   const [loading, setLoading] = useState(true);
@@ -714,7 +716,7 @@ const AlunoPerfil = () => {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              {!isTeacher && (
+              {canWriteAlunos && (
               <>
               {(() => {
                 if (!student) return null;
@@ -805,7 +807,7 @@ const AlunoPerfil = () => {
             </div>
             <div className="flex items-center gap-3">
               <span className="text-xs text-muted-foreground">{enrollmentHistory.length} ano(s) lectivo(s)</span>
-              {!isTeacher && (
+              {canWriteAlunos && (
                 <Button asChild size="sm" variant="outline" className="gap-2">
                   <Link to="/matriculas">
                     <ClipboardList className="h-4 w-4" />
@@ -882,7 +884,7 @@ const AlunoPerfil = () => {
           <StudentHealthPortariaPanel
             studentId={student.id}
             schoolId={student.school_id}
-            canEdit={!isTeacher}
+            canEdit={canWriteAlunos}
           />
         </div>
 
@@ -895,7 +897,7 @@ const AlunoPerfil = () => {
           <StudentDisciplinePanel
             studentId={student.id}
             schoolId={student.school_id}
-            canEdit={!isTeacher && !isParent}
+            canEdit={canWriteAlunos && !isParent}
           />
         </div>
 
