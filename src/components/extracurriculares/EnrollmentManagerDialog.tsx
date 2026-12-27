@@ -32,7 +32,6 @@ type Props = {
   hasChargeRule?: boolean;
   /** Mapa activityId → tem regra (quando a actividade é escolhida no diálogo). */
   activitiesWithRules?: Set<string> | ReadonlySet<string>;
-  onViewCharges?: () => void;
 };
 
 export function EnrollmentManagerDialog({
@@ -47,7 +46,6 @@ export function EnrollmentManagerDialog({
   restrictStudentIds,
   hasChargeRule = false,
   activitiesWithRules,
-  onViewCharges,
 }: Props) {
   const { t } = useTranslation("pages", { keyPrefix: "extracurriculares" });
 
@@ -404,11 +402,6 @@ export function EnrollmentManagerDialog({
         )}
 
         <DialogFooter className="shrink-0 gap-2 sm:gap-2">
-          {onViewCharges && (
-            <Button variant="secondary" onClick={onViewCharges}>
-              {t("enrollment_dialog.view_charges")}
-            </Button>
-          )}
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t("enrollment_dialog.close")}
           </Button>

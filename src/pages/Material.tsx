@@ -109,9 +109,9 @@ const Material = () => {
   const canRequest = (isAdmin || userRole === "TEACHER") && !isStudent;
   const isBuyer = isParent || isStudent;
 
-  // Force buyers to the shop tab
+  // Buyers: loja, pedidos de material para a aula, e as suas encomendas
   useEffect(() => {
-    if (isBuyer && tab !== "loja" && tab !== "minhas_encomendas") setTab("loja");
+    if (isBuyer && tab !== "loja" && tab !== "minhas_encomendas" && tab !== "pedidos") setTab("loja");
   }, [isBuyer]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Teachers stay on pedidos
@@ -149,6 +149,21 @@ const Material = () => {
         .order("name");
       if (mErr) setShopError(true);
       else setStock((mData as MaterialRow[]) ?? []);
+
+      let classroomsQuery = supabase.from("classrooms").select("id, name").eq("school_id", sid);
+      if (selectedYearId) classroomsQuery = classroomsQuery.eq("academic_year_id", selectedYearId);
+      classroomsQuery = classroomsQuery.order("name");
+
+      const [r, c, s, d] = await Promise.all([
+        supabase.from("material_requests").select("*").eq("school_id", sid).order("created_at", { ascending: false }),
+        classroomsQuery,
+        supabase.from("students").select("id, full_name, classroom_id").eq("school_id", sid).order("full_name"),
+        supabase.from("material_request_deliveries").select("id, request_id, student_id, brought").eq("school_id", sid),
+      ]);
+      setRequests((r.data as RequestRow[]) ?? []);
+      setClassrooms(c.data ?? []);
+      setStudents(s.data ?? []);
+      setDeliveries(((d.data ?? []) as DeliveryRow[]));
       setLoading(false);
       return;
     }
@@ -417,9 +432,12 @@ const Material = () => {
         </div>
 
         {isBuyer && (
-          <div className="inline-flex h-11 w-fit items-center rounded-full border border-border bg-card p-1 shadow-soft">
+          <div className="inline-flex h-auto w-fit flex-wrap items-center rounded-full border border-border bg-card p-1 shadow-soft">
             <button onClick={() => setTab("loja")} className={cn("flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors", tab === "loja" ? "bg-pastel-blue text-pastel-blue-foreground" : "text-muted-foreground hover:text-foreground")}>
               <ShoppingBag className="h-4 w-4" strokeWidth={1.75} /> {t("tab_shop")}
+            </button>
+            <button onClick={() => setTab("pedidos")} className={cn("flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors", tab === "pedidos" ? "bg-pastel-blue text-pastel-blue-foreground" : "text-muted-foreground hover:text-foreground")}>
+              <ClipboardList className="h-4 w-4" strokeWidth={1.75} /> {t("tab_requests")}
             </button>
             <button onClick={() => setTab("minhas_encomendas")} className={cn("flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors", tab === "minhas_encomendas" ? "bg-pastel-blue text-pastel-blue-foreground" : "text-muted-foreground hover:text-foreground")}>
               <ShoppingCart className="h-4 w-4" strokeWidth={1.75} /> {t("my_orders_title")}
@@ -468,7 +486,7 @@ const Material = () => {
 
 
         {/* Filters for stock/pedidos tabs */}
-        {(tab === "stock" || tab === "pedidos") && !isBuyer && (
+        {((tab === "stock" && !isBuyer) || tab === "pedidos") && (
           <div className="flex flex-col gap-3 rounded-2xl bg-card p-4 shadow-card">
             <div className={cn("flex flex-col gap-3", !native && "sm:flex-row sm:items-center")}>
               <div className="relative w-full sm:max-w-sm">
@@ -571,7 +589,7 @@ const Material = () => {
             classrooms={classrooms}
             students={students}
             isAdmin={isAdmin}
-            hideActionsColumn={isParent}
+            hideActionsColumn={isBuyer}
             currentUserId={user?.id ?? null}
             canMarkDeliveries={canMarkDeliveries}
             progressFor={progressFor}

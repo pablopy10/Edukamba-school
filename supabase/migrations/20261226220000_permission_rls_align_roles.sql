@@ -656,13 +656,19 @@ CROSS JOIN LATERAL public.default_role_module_permission(r.role, m.module) d
 ON CONFLICT (school_id, role, module) DO NOTHING;
 
 -- Replace cloned ADMIN rows and other legacy full-access staff matrices.
+-- UPDATE cannot reference the target alias inside FROM, so defaults come from a subquery.
 UPDATE public.role_permissions rp
 SET
   can_read = d.can_read,
   can_write = d.can_write,
   can_delete = d.can_delete
-FROM public.default_role_module_permission(rp.role, rp.module) d
-WHERE rp.role IN (
+FROM (
+  SELECT src.id, def.can_read, def.can_write, def.can_delete
+  FROM public.role_permissions src
+  CROSS JOIN LATERAL public.default_role_module_permission(src.role, src.module) def
+) d
+WHERE rp.id = d.id
+  AND rp.role IN (
     'SECRETARY'::public.user_role,
     'TREASURER'::public.user_role,
     'LIBRARIAN'::public.user_role,
@@ -678,8 +684,13 @@ SET
   can_read = d.can_read,
   can_write = d.can_write,
   can_delete = d.can_delete
-FROM public.default_role_module_permission(rp.role, rp.module) d
-WHERE rp.role = 'TEACHER'::public.user_role
+FROM (
+  SELECT src.id, def.can_read, def.can_write, def.can_delete
+  FROM public.role_permissions src
+  CROSS JOIN LATERAL public.default_role_module_permission(src.role, src.module) def
+) d
+WHERE rp.id = d.id
+  AND rp.role = 'TEACHER'::public.user_role
   AND rp.can_read = true
   AND rp.can_delete = false
   AND rp.can_write = (rp.module IN ('avaliacoes','presencas','eventos','material'));
@@ -691,8 +702,13 @@ WHERE role = 'PARENT'::public.user_role
 
 UPDATE public.role_permissions rp
 SET can_read = true
-FROM public.default_role_module_permission(rp.role, rp.module) d
-WHERE rp.role = 'DIRECTOR'::public.user_role
+FROM (
+  SELECT src.id, def.can_read
+  FROM public.role_permissions src
+  CROSS JOIN LATERAL public.default_role_module_permission(src.role, src.module) def
+) d
+WHERE rp.id = d.id
+  AND rp.role = 'DIRECTOR'::public.user_role
   AND rp.module = 'definicoes'
   AND rp.can_read = false
   AND d.can_read = true;
@@ -702,8 +718,13 @@ SET
   can_read = d.can_read,
   can_write = d.can_write,
   can_delete = d.can_delete
-FROM public.default_role_module_permission(rp.role, rp.module) d
-WHERE rp.role = 'SECRETARY'::public.user_role
+FROM (
+  SELECT src.id, def.can_read, def.can_write, def.can_delete
+  FROM public.role_permissions src
+  CROSS JOIN LATERAL public.default_role_module_permission(src.role, src.module) def
+) d
+WHERE rp.id = d.id
+  AND rp.role = 'SECRETARY'::public.user_role
   AND rp.module IN ('cobrancas', 'documentos_fiscais', 'financas', 'definicoes');
 
 -- ─── Keep operational staff able to read the school directory ────────────────
@@ -1044,8 +1065,13 @@ SET
   can_read = d.can_read,
   can_write = d.can_write,
   can_delete = d.can_delete
-FROM public.default_role_module_permission(rp.role, rp.module) d
-WHERE rp.role = 'TEACHER'::public.user_role
+FROM (
+  SELECT src.id, def.can_read, def.can_write, def.can_delete
+  FROM public.role_permissions src
+  CROSS JOIN LATERAL public.default_role_module_permission(src.role, src.module) def
+) d
+WHERE rp.id = d.id
+  AND rp.role = 'TEACHER'::public.user_role
   AND rp.can_read = true
   AND rp.can_write = true
   AND rp.can_delete = true;
@@ -1055,8 +1081,13 @@ SET
   can_read = d.can_read,
   can_write = d.can_write,
   can_delete = d.can_delete
-FROM public.default_role_module_permission(rp.role, rp.module) d
-WHERE rp.role = 'TEACHER'::public.user_role
+FROM (
+  SELECT src.id, def.can_read, def.can_write, def.can_delete
+  FROM public.role_permissions src
+  CROSS JOIN LATERAL public.default_role_module_permission(src.role, src.module) def
+) d
+WHERE rp.id = d.id
+  AND rp.role = 'TEACHER'::public.user_role
   AND rp.can_read = true
   AND d.can_read = false;
 

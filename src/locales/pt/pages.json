@@ -517,6 +517,7 @@
     "billing_all_enrolled": "Cobrança gerada para todos os inscritos",
     "billing_partial": "Cobrança gerada para {{billed}} de {{enrolled}} inscritos",
     "enroll": "Inscrever",
+    "enroll_fab": "+ Inscrever",
     "enroll_student": "Inscrever aluno",
     "select_activity": "Atividade",
     "enroll_disabled_no_activities": "Crie uma atividade antes de inscrever alunos.",

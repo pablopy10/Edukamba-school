@@ -42,21 +42,26 @@ async function fetchMatrixInner(schoolId: string, userId: string, role: SchoolUs
   const matrix = {} as Record<PermissionModuleKey, ModulePermissionFlags>;
   const familyRole = role === "PARENT" || role === "STUDENT";
   for (const mod of allPermissionModuleKeys()) {
+    const d = getDefaultRoleModulePermission(role, mod);
     const u = userByMod.get(mod);
     if (u) {
-      matrix[mod] = { can_read: !!u.can_read, can_write: !!u.can_write, can_delete: !!u.can_delete };
+      matrix[mod] = {
+        can_read: familyRole && d.can_read ? true : !!u.can_read,
+        can_write: familyRole ? d.can_write && !!u.can_write : !!u.can_write,
+        can_delete: familyRole ? d.can_delete && !!u.can_delete : !!u.can_delete,
+      };
       continue;
     }
     const r = roleByMod.get(mod);
-    const d = getDefaultRoleModulePermission(role, mod);
     // Encarregado/aluno: se o default actual permite ler (ex.: notas), não ficar bloqueado
     // por role_permissions gravadas com os defaults antigos (can_read=false).
+    // Escrita e eliminação da família ficam nos defaults: o portal é só de consulta.
     const canRead =
       familyRole && d.can_read ? true : Boolean(r?.can_read ?? d.can_read);
     matrix[mod] = {
       can_read: canRead,
-      can_write: Boolean(r?.can_write ?? d.can_write),
-      can_delete: Boolean(r?.can_delete ?? d.can_delete),
+      can_write: familyRole ? d.can_write : Boolean(r?.can_write ?? d.can_write),
+      can_delete: familyRole ? d.can_delete : Boolean(r?.can_delete ?? d.can_delete),
     };
   }
 

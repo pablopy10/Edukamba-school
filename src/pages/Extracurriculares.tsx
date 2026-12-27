@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
-import { showPageKpiCards, isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
+import { showPageKpiCards, isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME, NATIVE_MOBILE_FAB_LABELED_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { ActivityFormDialog, type ActivityRow } from "@/components/extracurriculares/ActivityFormDialog";
@@ -1106,8 +1106,8 @@ const Extracurriculares = () => {
         <NativeMobileFabPortal>
           <Button
             type="button"
-            size="icon"
-            className={NATIVE_MOBILE_FAB_BUTTON_CLASSNAME}
+            size={isParent ? "default" : "icon"}
+            className={isParent ? NATIVE_MOBILE_FAB_LABELED_BUTTON_CLASSNAME : NATIVE_MOBILE_FAB_BUTTON_CLASSNAME}
             aria-label={t("enroll_student")}
             disabled={activities.length === 0}
             onClick={() => {
@@ -1115,7 +1115,7 @@ const Extracurriculares = () => {
               setEnrollOpen(true);
             }}
           >
-            <UserPlus className="h-6 w-6" />
+            {isParent ? t("enroll_fab") : <UserPlus className="h-6 w-6" />}
           </Button>
         </NativeMobileFabPortal>
       )}
@@ -1148,10 +1148,6 @@ const Extracurriculares = () => {
         restrictStudentIds={role === "TEACHER" ? homeroomStudentIds : undefined}
         hasChargeRule={!!enrollActivity && activitiesWithRules.has(enrollActivity.id)}
         activitiesWithRules={activitiesWithRules}
-        onViewCharges={() => {
-          setEnrollOpen(false);
-          changeHubTab("cobrancas");
-        }}
       />
 
       <AlertDialog open={!!deleteId} onOpenChange={(o) => !o && setDeleteId(null)}>

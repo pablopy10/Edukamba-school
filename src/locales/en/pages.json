@@ -494,6 +494,7 @@
     "billing_all_enrolled": "Charges generated for all enrolled students",
     "billing_partial": "Charges generated for {{billed}} of {{enrolled}} enrolled students",
     "enroll": "Enrol",
+    "enroll_fab": "+ Enrol",
     "enroll_student": "Enrol student",
     "select_activity": "Activity",
     "enroll_disabled_no_activities": "Create an activity before enrolling students.",

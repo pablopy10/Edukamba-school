@@ -78,44 +78,62 @@ export const HonorRollCard = () => {
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
-      let q = supabase
-        .from("grades")
-        .select("score, students(id, full_name), assessments!inner(academic_year_id, term_id, date)");
-      if (selectedYearId) q = q.eq("assessments.academic_year_id", selectedYearId);
-      const { data } = await q;
-
-      type Row = {
-        score: number;
-        students: { id: string; full_name: string } | null;
-        assessments: { academic_year_id: string | null; term_id: string | null; date: string | null } | null;
-      };
-
-      const buckets = new Map<string, { name: string; sum: number; count: number }>();
-      ((data ?? []) as unknown as Row[]).forEach((g) => {
-        const s = g.students;
-        if (!s) return;
-        // Term filtering
-        if (selectedTermId !== "all") {
-          const a = g.assessments;
-          let effective = a?.term_id ?? null;
-          if (!effective && a?.date) {
-            const matchedTerm = terms.find((tt) => a.date! >= tt.start_date && a.date! <= tt.end_date);
-            effective = matchedTerm?.id ?? null;
-          }
-          if (effective !== selectedTermId) return;
-        }
-        const b = buckets.get(s.id) ?? { name: s.full_name, sum: 0, count: 0 };
-        b.sum += Number(g.score) || 0;
-        b.count += 1;
-        buckets.set(s.id, b);
+      const { data, error } = await supabase.rpc("get_school_honor_roll", {
+        p_academic_year_id: selectedYearId,
+        p_term_id: selectedTermId === "all" ? null : selectedTermId,
       });
 
-      const ranked: HonorEntry[] = [...buckets.entries()]
-        .filter(([, b]) => b.count > 0)
-        .map(([id, b]) => ({ id, name: b.name, avg: b.sum / b.count }))
-        .filter((e) => e.avg >= minAverage)
-        .sort((a, b) => b.avg - a.avg)
-        .slice(0, 20);
+      let ranked: HonorEntry[] = [];
+
+      if (!error) {
+        ranked = (data ?? [])
+          .map((row) => ({
+            id: row.student_id,
+            name: row.full_name,
+            avg: Number(row.average) || 0,
+          }))
+          .filter((e) => e.avg >= minAverage)
+          .sort((a, b) => b.avg - a.avg)
+          .slice(0, 20);
+      } else {
+        let q = supabase
+          .from("grades")
+          .select("score, students(id, full_name), assessments!inner(academic_year_id, term_id, date)");
+        if (selectedYearId) q = q.eq("assessments.academic_year_id", selectedYearId);
+        const { data: gradeRows } = await q;
+
+        type GradeRow = {
+          score: number;
+          students: { id: string; full_name: string } | null;
+          assessments: { academic_year_id: string | null; term_id: string | null; date: string | null } | null;
+        };
+
+        const buckets = new Map<string, { name: string; sum: number; count: number }>();
+        ((gradeRows ?? []) as unknown as GradeRow[]).forEach((g) => {
+          const s = g.students;
+          if (!s) return;
+          if (selectedTermId !== "all") {
+            const a = g.assessments;
+            let effective = a?.term_id ?? null;
+            if (!effective && a?.date) {
+              const matchedTerm = terms.find((tt) => a.date! >= tt.start_date && a.date! <= tt.end_date);
+              effective = matchedTerm?.id ?? null;
+            }
+            if (effective !== selectedTermId) return;
+          }
+          const b = buckets.get(s.id) ?? { name: s.full_name, sum: 0, count: 0 };
+          b.sum += Number(g.score) || 0;
+          b.count += 1;
+          buckets.set(s.id, b);
+        });
+
+        ranked = [...buckets.entries()]
+          .filter(([, b]) => b.count > 0)
+          .map(([id, b]) => ({ id, name: b.name, avg: b.sum / b.count }))
+          .filter((e) => e.avg >= minAverage)
+          .sort((a, b) => b.avg - a.avg)
+          .slice(0, 20);
+      }
 
       if (!cancelled) setEntries(ranked);
     };

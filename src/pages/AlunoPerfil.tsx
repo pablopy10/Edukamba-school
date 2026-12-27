@@ -17,6 +17,7 @@ import { StudentDisciplinePanel } from "@/components/alunos/StudentDisciplinePan
 import { KeyRound, ShieldCheck } from "lucide-react";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
+import { useAuth } from "@/hooks/useAuth";
 import { uploadFileToR2, R2UploadError } from "@/lib/r2/uploadFileToR2";
 import { downloadFiscalInvoicePdfFromInvoice } from "@/lib/fiscal/downloadFiscalInvoicePdf";
 import type { Tables } from "@/integrations/supabase/types";
@@ -174,10 +175,12 @@ const StatPill = ({ label, value, color }: { label: string; value: string; color
 
 const AlunoPerfil = () => {
   const { id } = useParams<{ id: string }>();
-  const { role } = useUserRole();
+  const { user } = useAuth();
+  const { role, loading: roleLoading } = useUserRole();
   const { canWrite: canWriteAlunos } = useModuleAccess("alunos");
   const isTeacher = role === "TEACHER";
   const isParent = role === "PARENT";
+  const isStudent = role === "STUDENT";
   const [loading, setLoading] = useState(true);
   const [student, setStudent] = useState<StudentRow | null>(null);
   const [guardian, setGuardian] = useState<{ full_name: string; phone: string | null } | null>(null);
@@ -206,7 +209,7 @@ const AlunoPerfil = () => {
   const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!id) return;
+    if (!id || roleLoading) return;
     let cancelled = false;
     const load = async () => {
       setLoading(true);
@@ -217,6 +220,14 @@ const AlunoPerfil = () => {
         .maybeSingle();
       if (cancelled) return;
       const studentRow = s as unknown as StudentRow | null;
+      const familyDenied =
+        (isParent && studentRow?.parent_id !== user?.id) ||
+        (isStudent && studentRow?.user_id !== user?.id);
+      if (familyDenied) {
+        setStudent(null);
+        setLoading(false);
+        return;
+      }
       setStudent(studentRow);
 
       if (studentRow?.parent_id) {
@@ -432,7 +443,7 @@ const AlunoPerfil = () => {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, roleLoading, isParent, isStudent, user?.id]);
 
   const sendReminder = async (fee: FeeRow) => {
     if (!student) return;
@@ -659,7 +670,9 @@ const AlunoPerfil = () => {
       <>
         <div className="rounded-2xl bg-card p-8 text-center shadow-card">
           <p className="text-muted-foreground">Aluno não encontrado.</p>
-          <Link to="/alunos" className="mt-4 inline-block text-sm font-medium text-pastel-blue-foreground hover:underline">Voltar a Alunos</Link>
+          <Link to={isStudent ? "/dashboard" : "/alunos"} className="mt-4 inline-block text-sm font-medium text-pastel-blue-foreground hover:underline">
+            {isStudent ? "Voltar ao painel" : "Voltar a Alunos"}
+          </Link>
         </div>
       </>
     );

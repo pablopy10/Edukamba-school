@@ -494,6 +494,7 @@
     "billing_all_enrolled": "Facturation créée pour tous les inscrits",
     "billing_partial": "Facturation créée pour {{billed}} inscrits sur {{enrolled}}",
     "enroll": "Inscrire",
+    "enroll_fab": "+ Inscrire",
     "enroll_student": "Inscrire un élève",
     "select_activity": "Activité",
     "enroll_disabled_no_activities": "Créez une activité avant d’inscrire des élèves.",

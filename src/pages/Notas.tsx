@@ -63,9 +63,17 @@ type GradeDisplayRow = {
   studentId: string | null;
   studentName: string;
   classroomName: string;
+  subjectId: string | null;
   subjectName: string;
   assessmentTitle: string;
   date: string;
+};
+
+type SubjectOpt = { id: string; name: string };
+
+type ScheduleSubjectJoin = {
+  subject_id: string | null;
+  subjects: { id: string; name: string | null } | { id: string; name: string | null }[] | null;
 };
 
 type YearOpt = { id: string; label: string; is_active: boolean | null };
@@ -104,6 +112,19 @@ const singleAssessment = (a: AssessmentJoin | AssessmentJoin[] | null | undefine
   return Array.isArray(a) ? a[0] ?? null : a;
 };
 
+const subjectsFromScheduleRows = (rows: ScheduleSubjectJoin[], locale?: string): SubjectOpt[] => {
+  const map = new Map<string, string>();
+  rows.forEach((row) => {
+    const sub = Array.isArray(row.subjects) ? row.subjects[0] : row.subjects;
+    const id = sub?.id ?? row.subject_id;
+    const name = sub?.name?.trim();
+    if (id && name) map.set(id, name);
+  });
+  return Array.from(map.entries())
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, locale));
+};
+
 function assessmentFromTeacherGrade(g: TeacherGradeRowRaw) {
   const a = g.assessments;
   if (!a) return null;
@@ -122,6 +143,7 @@ function mapTeacherRawToDisplay(raw: TeacherGradeRowRaw[], locale: string): Grad
         studentId: g.student_id,
         studentName: g.students?.full_name ?? "—",
         classroomName: ass.classrooms?.name ?? "—",
+        subjectId: ass.subject_id,
         subjectName: ass.subjects?.name ?? "—",
         assessmentTitle: ass.title,
         date: ass.date,
@@ -162,6 +184,7 @@ const Notas = () => {
     studentId,
     classroomId: studentClassroomId,
     classroomName: studentClassroomName,
+    subjectIds: studentSubjectIds,
     loading: studentLoading,
   } = useStudentSelf();
   const { isParent, childIds, classroomIds: parentClassroomIds, selectedChild, loading: parentLoading } =
@@ -179,6 +202,7 @@ const Notas = () => {
 
   const [classroomFilter, setClassroomFilter] = useState<string>("all");
   const [subjectFilter, setSubjectFilter] = useState<string>("all");
+  const [subjectOptions, setSubjectOptions] = useState<SubjectOpt[]>([]);
   const [search, setSearch] = useState("");
 
   const [publishOpen, setPublishOpen] = useState(false);
@@ -328,6 +352,7 @@ const Notas = () => {
           studentId: g.student_id,
           studentName: g.students?.full_name ?? "—",
           classroomName: ass.classrooms?.name ?? "—",
+          subjectId: ass.subject_id,
           subjectName: ass.subjects?.name ?? "—",
           assessmentTitle: ass.title,
           date: ass.date,
@@ -551,6 +576,7 @@ const Notas = () => {
           studentId: g.student_id,
           studentName: g.students?.full_name ?? "—",
           classroomName: ass.classrooms?.name ?? "—",
+          subjectId: ass.subject_id,
           subjectName: ass.subjects?.name ?? "—",
           assessmentTitle: ass.title,
           date: ass.date,
@@ -620,6 +646,114 @@ const Notas = () => {
     void loadAllYearGrades();
   }, [isPrivileged, loadAllYearGrades]);
 
+  const loadSubjectOptions = useCallback(async () => {
+    if (isTeacher) {
+      setSubjectOptions([]);
+      return;
+    }
+    if (!resolvedSchoolId) {
+      setSubjectOptions([]);
+      return;
+    }
+    if (roleLoading) return;
+    if (isParent && parentLoading) return;
+    if (isStudent && studentLoading) return;
+
+    const sortLocale = collatorLocale;
+
+    if (isParent) {
+      setSubjectOptions([]);
+      if (parentClassroomIds.length === 0) {
+        return;
+      }
+      let query = supabase
+        .from("schedules")
+        .select("subject_id, subjects(id, name)")
+        .eq("school_id", resolvedSchoolId)
+        .in("classroom_id", parentClassroomIds);
+      if (resolvedYearId) query = query.eq("academic_year_id", resolvedYearId);
+      const { data } = await query;
+      setSubjectOptions(subjectsFromScheduleRows((data ?? []) as ScheduleSubjectJoin[], sortLocale));
+      return;
+    }
+
+    if (isStudent) {
+      setSubjectOptions([]);
+      if (!studentClassroomId) {
+        return;
+      }
+      if (studentSubjectIds.length > 0) {
+        const { data } = await supabase
+          .from("subjects")
+          .select("id, name")
+          .eq("school_id", resolvedSchoolId)
+          .in("id", studentSubjectIds)
+          .order("name");
+        setSubjectOptions(
+          ((data ?? []) as SubjectOpt[])
+            .filter((s) => s.id && s.name)
+            .sort((a, b) => a.name.localeCompare(b.name, sortLocale)),
+        );
+        return;
+      }
+      let query = supabase
+        .from("schedules")
+        .select("subject_id, subjects(id, name)")
+        .eq("school_id", resolvedSchoolId)
+        .eq("classroom_id", studentClassroomId);
+      if (resolvedYearId) query = query.eq("academic_year_id", resolvedYearId);
+      const { data } = await query;
+      setSubjectOptions(subjectsFromScheduleRows((data ?? []) as ScheduleSubjectJoin[], sortLocale));
+      return;
+    }
+
+    if (isPrivileged) {
+      if (classroomFilter !== "all") {
+        let query = supabase
+          .from("schedules")
+          .select("subject_id, subjects(id, name)")
+          .eq("school_id", resolvedSchoolId)
+          .eq("classroom_id", classroomFilter);
+        if (resolvedYearId) query = query.eq("academic_year_id", resolvedYearId);
+        const { data } = await query;
+        const fromSchedule = subjectsFromScheduleRows((data ?? []) as ScheduleSubjectJoin[], sortLocale);
+        if (fromSchedule.length > 0) {
+          setSubjectOptions(fromSchedule);
+          return;
+        }
+      }
+      const { data } = await supabase
+        .from("subjects")
+        .select("id, name")
+        .eq("school_id", resolvedSchoolId)
+        .order("name");
+      setSubjectOptions(
+        ((data ?? []) as SubjectOpt[])
+          .filter((s) => s.id && s.name)
+          .sort((a, b) => a.name.localeCompare(b.name, sortLocale)),
+      );
+    }
+  }, [
+    isTeacher,
+    resolvedSchoolId,
+    resolvedYearId,
+    roleLoading,
+    isParent,
+    parentLoading,
+    parentClassroomIds.join(","),
+    isStudent,
+    studentLoading,
+    studentClassroomId,
+    studentSubjectIds.join(","),
+    isPrivileged,
+    classroomFilter,
+    collatorLocale,
+  ]);
+
+  useEffect(() => {
+    void loadSubjectOptions();
+  }, [loadSubjectOptions]);
+
   const displayRows = isTeacher ? teacherRows : rows;
 
   const teacherNotasShowsBlockingSpinner =
@@ -636,18 +770,36 @@ const Notas = () => {
       ? !persistRestoring && teacherNotasShowsBlockingSpinner
       : loading;
 
-  const subjectsInData = useMemo(() => {
+  const subjectsFromGrades = useMemo(() => {
     const m = new Map<string, string>();
     displayRows.forEach((r) => {
-      if (!m.has(r.subjectName)) m.set(r.subjectName, r.subjectName);
+      if (r.subjectId && r.subjectName && r.subjectName !== "—") m.set(r.subjectId, r.subjectName);
     });
-    return Array.from(m.keys()).sort((a, b) => a.localeCompare(b, collatorLocale));
+    return Array.from(m.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, collatorLocale));
   }, [displayRows, collatorLocale]);
+
+  const visibleSubjectOptions = useMemo(() => {
+    if (subjectOptions.length > 0) return subjectOptions;
+    if (isParent || isStudent) {
+      const allowed = isParent
+        ? subjectsFromGrades
+        : subjectsFromGrades.filter((s) => studentSubjectIds.length === 0 || studentSubjectIds.includes(s.id));
+      return allowed;
+    }
+    return subjectsFromGrades;
+  }, [subjectOptions, subjectsFromGrades, isParent, isStudent, studentSubjectIds]);
+
+  useEffect(() => {
+    if (subjectFilter === "all") return;
+    if (!visibleSubjectOptions.some((s) => s.id === subjectFilter)) setSubjectFilter("all");
+  }, [subjectFilter, visibleSubjectOptions]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return displayRows.filter((r) => {
-      if (!isTeacher && subjectFilter !== "all" && r.subjectName !== subjectFilter) return false;
+      if (!isTeacher && subjectFilter !== "all" && r.subjectId !== subjectFilter) return false;
       if (!q) return true;
       return (
         r.studentName.toLowerCase().includes(q) ||
@@ -837,8 +989,8 @@ const Notas = () => {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="all">{t("all_subjects")}</SelectItem>
-                        {subjectsInData.map((s) => (
-                          <SelectItem key={s} value={s}>{s}</SelectItem>
+                        {visibleSubjectOptions.map((s) => (
+                          <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>

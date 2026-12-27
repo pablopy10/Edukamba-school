@@ -33,7 +33,7 @@ import { Utensils, Plus, Pencil, Trash2, Users, FileSignature, Wallet } from "lu
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
-import { isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
+import { isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME, NATIVE_MOBILE_FAB_LABELED_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { cn } from "@/lib/utils";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { canValidateSchoolPaymentProofs } from "@/lib/schoolStaffRoles";
@@ -690,11 +690,15 @@ const Refeicoes = () => {
         <NativeMobileFabPortal>
           <Button
             type="button"
-            className={NATIVE_MOBILE_FAB_BUTTON_CLASSNAME}
+            className={isParent ? NATIVE_MOBILE_FAB_LABELED_BUTTON_CLASSNAME : NATIVE_MOBILE_FAB_BUTTON_CLASSNAME}
             onClick={openNewEnroll}
             title={programs.length === 0 ? t("enroll_disabled_no_plans") : undefined}
           >
-            <Plus className="h-5 w-5" /> {t("enroll_short")}
+            {isParent ? t("enroll_fab") : (
+              <>
+                <Plus className="h-5 w-5" /> {t("enroll_short")}
+              </>
+            )}
           </Button>
         </NativeMobileFabPortal>
       )}

@@ -24,7 +24,7 @@ import { Bus, Plus, Pencil, Trash2, MapPin, Users, ListChecks, Printer, Search, 
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
-import { isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
+import { isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME, NATIVE_MOBILE_FAB_LABELED_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { RouteFormDialog, type RouteRow } from "@/components/transportes/RouteFormDialog";
 import { StopFormDialog, type StopRow } from "@/components/transportes/StopFormDialog";
 import { TransportEnrollmentDialog, type TransportEnrollment } from "@/components/transportes/TransportEnrollmentDialog";
@@ -871,8 +871,12 @@ const Transportes = () => {
         <NativeMobileFabPortal>
           <Button
             type="button"
-            size="icon"
-            className={NATIVE_MOBILE_FAB_BUTTON_CLASSNAME}
+            size={isParent && transportTab === "inscricoes" ? "default" : "icon"}
+            className={
+              isParent && transportTab === "inscricoes"
+                ? NATIVE_MOBILE_FAB_LABELED_BUTTON_CLASSNAME
+                : NATIVE_MOBILE_FAB_BUTTON_CLASSNAME
+            }
             aria-label={transportTab === "inscricoes" ? t("fab_enroll") : t("fab_new_route")}
             onClick={() => {
               if (transportTab === "inscricoes") {
@@ -888,7 +892,7 @@ const Transportes = () => {
               }
             }}
           >
-            <Plus className="h-6 w-6" />
+            {isParent && transportTab === "inscricoes" ? t("enroll_fab") : <Plus className="h-6 w-6" />}
           </Button>
         </NativeMobileFabPortal>
       )}

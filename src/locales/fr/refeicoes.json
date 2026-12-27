@@ -3,6 +3,7 @@
   "subtitle": "Formules et inscriptions ; règles avancées ; liste des frais pour encaisser et émettre la facture.",
   "enroll_student": "Inscrire un élève",
   "enroll_short": "Inscrire",
+  "enroll_fab": "+ Inscrire",
   "enroll_disabled_no_plans": "Créez d’abord une formule de repas pour cette année scolaire (onglet Formules).",
   "enroll_need_plan_staff": "Aucune formule de repas pour cette année scolaire. Créez-en une dans",
   "enroll_need_plan_user": "Il n’y a pas encore de formule de repas pour cette année scolaire. Demandez à l’établissement d’en créer une dans Formules.",

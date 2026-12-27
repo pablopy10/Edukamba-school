@@ -5774,6 +5774,10 @@ export type Database = {
         Returns: Database["public"]["Enums"]["user_role"]
       }
       get_my_school: { Args: never; Returns: string }
+      get_school_honor_roll: {
+        Args: { p_academic_year_id?: string | null; p_term_id?: string | null }
+        Returns: { student_id: string; full_name: string; average: number }[]
+      }
       get_public_invoice: { Args: { p_invoice_id: string }; Returns: Json }
       emit_fiscal_document_atomic: { Args: { _payload: Json }; Returns: Json }
       get_identity_role: {

@@ -3,6 +3,7 @@
   "subtitle": "Plans and enrolments; advanced rules; charges list to collect and issue invoices.",
   "enroll_student": "Enrol student",
   "enroll_short": "Enrol",
+  "enroll_fab": "+ Enrol",
   "enroll_disabled_no_plans": "Create a meal plan for this school year first (Plans tab).",
   "enroll_need_plan_staff": "There are no meal plans for this school year. Create one under",
   "enroll_need_plan_user": "There are no meal plans for this school year yet. Ask the school to create one under Plans.",

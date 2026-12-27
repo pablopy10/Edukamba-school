@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { useTranslation } from "react-i18next";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
+import { useUserRole } from "@/hooks/useUserRole";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 
@@ -33,7 +34,11 @@ const Disciplinas = () => {
   const native = isMobileAppExperience();
   const { t } = useTranslation("pages", { keyPrefix: "disciplinas" });
   const { t: navT } = useTranslation("common", { keyPrefix: "nav" });
-  const { canWrite: canManageSubjects } = useModuleAccess("disciplinas");
+  const { role } = useUserRole();
+  const { canWrite, canDelete } = useModuleAccess("disciplinas");
+  const familyViewer = role === "PARENT" || role === "STUDENT";
+  const canManageSubjects = canWrite && !familyViewer;
+  const canRemoveSubjects = canDelete && !familyViewer;
   const [subjects, setSubjects] = useState<SubjectRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<string[]>([]);
@@ -89,8 +94,16 @@ const Disciplinas = () => {
   const allSelected = filtered.length > 0 && selected.length === filtered.length;
   const toggleAll = () => setSelected(allSelected ? [] : filtered.map((s) => s.id));
 
-  const handleEdit = (s: SubjectRow) => { setEditing(s); setDialogOpen(true); };
-  const handleNew = () => { setEditing(null); setDialogOpen(true); };
+  const handleEdit = (s: SubjectRow) => {
+    if (!canManageSubjects) return;
+    setEditing(s);
+    setDialogOpen(true);
+  };
+  const handleNew = () => {
+    if (!canManageSubjects) return;
+    setEditing(null);
+    setDialogOpen(true);
+  };
 
   const importFields: ImportField[] = useMemo(
     () => [
@@ -121,7 +134,7 @@ const Disciplinas = () => {
   };
 
   const confirmDelete = async () => {
-    if (!deleteId) return;
+    if (!deleteId || !canRemoveSubjects) return;
     const { error } = await supabase.from("subjects").delete().eq("id", deleteId);
     if (error) {
       toast({ title: t("toast_delete_error"), description: error.message, variant: "destructive" });
@@ -134,7 +147,7 @@ const Disciplinas = () => {
   };
 
   const handleBulkDelete = async () => {
-    if (selected.length === 0) return;
+    if (selected.length === 0 || !canRemoveSubjects) return;
     const { error } = await supabase.from("subjects").delete().in("id", selected);
     if (error) {
       toast({ title: t("toast_delete_error"), description: error.message, variant: "destructive" });
@@ -163,6 +176,7 @@ const Disciplinas = () => {
         )}
       >
         <div className="flex gap-3">
+          {canRemoveSubjects && (
           <input
             type="checkbox"
             checked={isSelected}
@@ -170,6 +184,7 @@ const Disciplinas = () => {
             className="mt-1 h-4 w-4 shrink-0 cursor-pointer rounded border-border accent-pastel-blue-foreground"
             aria-label={t("select_row_aria", { name: s.name })}
           />
+          )}
           <div className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-xl", colorStyles[color])}>
             <Contact className="h-5 w-5" strokeWidth={1.75} />
           </div>
@@ -183,7 +198,9 @@ const Disciplinas = () => {
               </span>
             </div>
           </div>
+          {(canManageSubjects || canRemoveSubjects) && (
           <div className="flex shrink-0 flex-col gap-1">
+            {canManageSubjects && (
             <button
               type="button"
               onClick={() => handleEdit(s)}
@@ -192,6 +209,8 @@ const Disciplinas = () => {
             >
               <Pencil className="h-4 w-4" strokeWidth={1.75} />
             </button>
+            )}
+            {canRemoveSubjects && (
             <button
               type="button"
               onClick={() => setDeleteId(s.id)}
@@ -200,7 +219,9 @@ const Disciplinas = () => {
             >
               <Trash2 className="h-4 w-4" strokeWidth={1.75} />
             </button>
+            )}
           </div>
+          )}
         </div>
       </div>
     );
@@ -264,7 +285,7 @@ const Disciplinas = () => {
         <div className="rounded-2xl bg-card shadow-card">
           <div className="flex items-center justify-between border-b border-border p-5">
             <h2 className="text-lg font-bold text-foreground">{t("list_title")}</h2>
-            {selected.length > 0 && (
+            {canRemoveSubjects && selected.length > 0 && (
               <div className="flex items-center gap-2 text-sm">
                 <span className="text-muted-foreground">{t("selected_indicator", { count: selected.length })}</span>
                 <button
@@ -287,7 +308,7 @@ const Disciplinas = () => {
             </div>
           ) : native ? (
             <div className="flex flex-col gap-3 p-4">
-              {filtered.length > 0 && (
+              {canRemoveSubjects && filtered.length > 0 && (
                 <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
                   <input
                     type="checkbox"
@@ -305,6 +326,7 @@ const Disciplinas = () => {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-pastel-blue/40 text-left text-xs uppercase tracking-wider text-pastel-blue-foreground">
+                    {canRemoveSubjects && (
                     <th className="w-12 py-4 pl-5">
                       <input
                         type="checkbox"
@@ -313,9 +335,12 @@ const Disciplinas = () => {
                         className="h-4 w-4 cursor-pointer rounded border-border accent-pastel-blue-foreground"
                       />
                     </th>
-                    <th className="py-4 pr-4 font-semibold">{t("col_subject")}</th>
+                    )}
+                    <th className={cn("py-4 pr-4 font-semibold", !canRemoveSubjects && "pl-5")}>{t("col_subject")}</th>
                     <th className="py-4 pr-4 font-semibold">{t("col_code")}</th>
+                    {(canManageSubjects || canRemoveSubjects) && (
                     <th className="py-4 pr-5 font-semibold text-right">{t("col_actions")}</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -331,6 +356,7 @@ const Disciplinas = () => {
                           isSelected ? "bg-pastel-blue/15" : "hover:bg-muted/40",
                         )}
                       >
+                        {canRemoveSubjects && (
                         <td className="py-4 pl-5">
                           <input
                             type="checkbox"
@@ -339,7 +365,8 @@ const Disciplinas = () => {
                             className="h-4 w-4 cursor-pointer rounded border-border accent-pastel-blue-foreground"
                           />
                         </td>
-                        <td className="py-4 pr-4">
+                        )}
+                        <td className={cn("py-4 pr-4", !canRemoveSubjects && "pl-5")}>
                           <div className="flex items-center gap-3">
                             <div className={cn("flex h-10 w-10 items-center justify-center rounded-xl", colorStyles[color])}>
                               <Contact className="h-5 w-5" strokeWidth={1.75} />
@@ -350,8 +377,10 @@ const Disciplinas = () => {
                           </div>
                         </td>
                         <td className="py-4 pr-4 text-foreground">{s.code ?? "—"}</td>
+                        {(canManageSubjects || canRemoveSubjects) && (
                         <td className="py-4 pr-5">
                           <div className="flex items-center justify-end gap-1">
+                            {canManageSubjects && (
                             <button
                               onClick={() => handleEdit(s)}
                               title={t("title_edit")}
@@ -359,6 +388,8 @@ const Disciplinas = () => {
                             >
                               <Pencil className="h-4 w-4" strokeWidth={1.75} />
                             </button>
+                            )}
+                            {canRemoveSubjects && (
                             <button
                               onClick={() => setDeleteId(s.id)}
                               title={t("title_delete")}
@@ -366,8 +397,10 @@ const Disciplinas = () => {
                             >
                               <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                             </button>
+                            )}
                           </div>
                         </td>
+                        )}
                       </tr>
                     );
                   })}
