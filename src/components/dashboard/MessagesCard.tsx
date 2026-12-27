@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
+import { navigateToDirectChat } from "@/lib/directChat";
 
 const palette = [
   "bg-pastel-pink text-pastel-pink-foreground",
@@ -17,7 +18,7 @@ export const MessagesCard = ({ messages }: MessagesCardProps) => {
   const { t } = useTranslation("common");
   const navigate = useNavigate();
   const openChat = (contactId: string | null) => {
-    if (contactId) navigate(`/chat?to=${contactId}`);
+    if (contactId) navigateToDirectChat(navigate, contactId);
     else navigate("/chat");
   };
   return (

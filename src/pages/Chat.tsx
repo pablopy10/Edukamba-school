@@ -21,6 +21,7 @@ import { isMobileAppExperience } from "@/lib/nativeApp";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { uploadFileToR2, R2UploadError } from "@/lib/r2/uploadFileToR2";
 import { isPublicFileUrl, openFileUrl, resolveFileUrl } from "@/lib/r2/resolveFileUrl";
+import { clearPendingChatTo, readPendingChatTo } from "@/lib/directChat";
 
 type Role = UserRole;
 
@@ -141,6 +142,8 @@ const Chat = () => {
   const fileRef = useRef<HTMLInputElement>(null);
   const imageRef = useRef<HTMLInputElement>(null);
   const uploadLockRef = useRef(false);
+  const contactsRef = useRef<Contact[]>([]);
+  const openingToRef = useRef<string | null>(null);
 
   // Mobile layout detection: native app OR screen width < md (768px)
   const native = isMobileAppExperience();
@@ -169,6 +172,7 @@ const Chat = () => {
     setMyRole(role);
 
     if (role === "STUDENT") {
+      contactsRef.current = [];
       setContacts([]);
       setAllMessages([]);
       setLoading(false);
@@ -188,6 +192,7 @@ const Chat = () => {
     ]);
     // exclude students entirely AND apply teacher↔student forbidden rule
     const filtered = (profs ?? []).filter((p) => canChat(role, p.role as Role));
+    contactsRef.current = filtered as Contact[];
     setContacts(filtered as Contact[]);
     setAllMessages((msgs ?? []) as DBMessage[]);
     setLoading(false);
@@ -195,17 +200,74 @@ const Chat = () => {
 
   useEffect(() => { load(); }, [user?.id]);
 
-  // honor ?to=
   useEffect(() => {
-    if (!toParam || contacts.length === 0) return;
-    const exists = contacts.some((c) => c.id === toParam);
-    if (exists) setActiveId(toParam);
-    // Se o contacto não estiver disponível (ex.: foi removido ou tem perfil incompatível),
-    // simplesmente não selecionamos — sem alarme visual.
-    searchParams.delete("to");
-    setSearchParams(searchParams, { replace: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [toParam, contacts.length]);
+    contactsRef.current = contacts;
+  }, [contacts]);
+
+  // Abre (ou reabre) a conversa pedida em `?to=` / sessionStorage.
+  // Espera o load terminar — a lista vazia não pode descartar o destino.
+  useEffect(() => {
+    const targetId = toParam || readPendingChatTo();
+    if (!targetId || loading || !user?.id || myRole == null) return;
+    if (myRole === "STUDENT" || targetId === user.id) {
+      clearPendingChatTo();
+      if (toParam) {
+        setSearchParams((prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete("to");
+          return next;
+        }, { replace: true });
+      }
+      return;
+    }
+    if (openingToRef.current === targetId) return;
+    openingToRef.current = targetId;
+
+    let cancelled = false;
+    const openTarget = async () => {
+      let contact = contactsRef.current.find((c) => c.id === targetId) ?? null;
+      if (!contact) {
+        const { data } = await supabase
+          .from("profiles")
+          .select("id, full_name, role")
+          .eq("id", targetId)
+          .maybeSingle();
+        if (data && canChat(myRole, data.role as Role)) {
+          contact = {
+            id: data.id,
+            full_name: data.full_name ?? "",
+            role: data.role as Role,
+          };
+          setContacts((prev) => {
+            if (prev.some((c) => c.id === contact!.id)) return prev;
+            const next = [...prev, contact!].sort((a, b) =>
+              a.full_name.localeCompare(b.full_name),
+            );
+            contactsRef.current = next;
+            return next;
+          });
+        }
+      }
+      if (cancelled) return;
+      if (contact) {
+        setDraft("");
+        setActiveId(contact.id);
+      }
+      clearPendingChatTo();
+      if (toParam) {
+        setSearchParams((prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete("to");
+          return next;
+        }, { replace: true });
+      }
+    };
+    void openTarget();
+    return () => {
+      cancelled = true;
+      if (openingToRef.current === targetId) openingToRef.current = null;
+    };
+  }, [toParam, loading, user?.id, myRole, setSearchParams]);
 
   // realtime — requires public.messages in supabase_realtime publication
   useEffect(() => {

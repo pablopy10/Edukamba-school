@@ -17,6 +17,7 @@ import { useParentChildren } from "@/hooks/useParentChildren";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton";
 import { intlLocaleTagFromLng } from "@/lib/intlLocale";
+import { navigateToDirectChat } from "@/lib/directChat";
 
 type SubjectOpt = { id: string; name: string };
 
@@ -258,8 +259,7 @@ const Professores = () => {
   };
 
   const openChat = (profileId: string | null) => {
-    if (!profileId) return;
-    navigate(`/chat?to=${profileId}`);
+    navigateToDirectChat(navigate, profileId);
   };
 
   const professorHref = (row: TeacherRow) =>

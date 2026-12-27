@@ -29,7 +29,9 @@ export function NativeOutletAnimator() {
   return (
     <div className="relative min-h-[1px] w-full overflow-x-hidden">
       <div
-        key={location.key}
+        // Só o pathname: limpar `?to=` no chat (replace) não pode remontar a página,
+        // senão a conversa aberta a partir de Professores perde-se.
+        key={location.pathname}
         className={cn(
           "will-change-transform",
           isPop ? "animate-edu-page-enter-back" : "animate-edu-page-enter-forward",

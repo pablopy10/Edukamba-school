@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { academicDegreeLabel } from "@/lib/teacherAcademic";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { isMobileAppExperience } from "@/lib/nativeApp";
+import { navigateToDirectChat } from "@/lib/directChat";
 
 type AvatarColor = "lilac" | "blue" | "yellow" | "green" | "pink";
 
@@ -361,12 +362,12 @@ const ProfessorPerfil = () => {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-              {teacher.profile_id && (
+              {(teacher.profile_id || profileId) && (
                 <Button
                   type="button"
                   variant="outline"
                   className="h-10 gap-2 rounded-full border-pastel-blue/40 bg-card px-5 text-sm font-semibold text-pastel-blue-foreground shadow-soft hover:bg-pastel-blue/15"
-                  onClick={() => navigate(`/chat?to=${teacher.profile_id}`)}
+                  onClick={() => navigateToDirectChat(navigate, teacher.profile_id ?? profileId)}
                 >
                   <MessageCircle className="h-4 w-4" strokeWidth={2} />
                   Mensagem

@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label";
 import { invokeAdminUpdateUserEmail } from "@/lib/admin/invokeAdminUpdateUserEmail";
 import { useTranslation } from "react-i18next";
 import { useClientPagination } from "@/hooks/useClientPagination";
+import { navigateToDirectChat } from "@/lib/directChat";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
 
@@ -195,7 +196,7 @@ const Educadores = () => {
   };
 
   const openChat = (profileId: string) => {
-    navigate(`/chat?to=${profileId}`);
+    navigateToDirectChat(navigate, profileId);
   };
 
   const saveEducadorViewEmail = async () => {
