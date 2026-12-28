@@ -3,7 +3,6 @@ import {
   NATIVE_DIALOG_FULL_CLASSNAME,
   NATIVE_DIALOG_PUSH_CLASSNAME,
   NATIVE_DIALOG_SHEET_CLASSNAME,
-  NATIVE_DIALOG_TOP_CLASSNAME,
   nativeDialogForcesFullScreen,
   nativeDialogModeForHeight,
 } from "@/lib/nativeDialogPresentation";
@@ -41,12 +40,5 @@ describe("nativeDialogPresentation", () => {
     expect(NATIVE_DIALOG_FULL_CLASSNAME).toContain("!min-w-0");
     expect(NATIVE_DIALOG_FULL_CLASSNAME).toContain("overflow-hidden");
     expect(NATIVE_DIALOG_FULL_CLASSNAME).toContain("!flex-col");
-  });
-
-  it("keeps the search panel at the top, above the keyboard", () => {
-    expect(NATIVE_DIALOG_TOP_CLASSNAME).toContain("!top-0");
-    expect(NATIVE_DIALOG_TOP_CLASSNAME).toContain("!bottom-auto");
-    expect(NATIVE_DIALOG_TOP_CLASSNAME).not.toContain("!bottom-0");
-    expect(NATIVE_DIALOG_TOP_CLASSNAME).toContain("slide-in-from-top");
   });
 });

@@ -28,7 +28,6 @@ import {
   Utensils,
   Shield,
   AlertTriangle,
-  Bell,
   Globe2,
   MessageCircle,
   Target,
@@ -226,7 +225,6 @@ function SidebarNavigation({
   const nativeExtras: NavItem[] =
     native && role
       ? [
-          { icon: Bell, labelKey: "nav.notifications", to: "/notificacoes" },
           ...(isNativePrimaryPath(role, "/chat")
             ? []
             : [{ icon: MessageCircle, labelKey: "nav.chat", to: "/chat" }]),

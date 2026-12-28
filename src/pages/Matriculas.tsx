@@ -329,7 +329,7 @@ const Matriculas = () => {
           )}
           title={t("matriculas.fee_goto_charges")}
         >
-          {isParent ? t("matriculas.fee_missing") : t("matriculas.fee_pending")}
+          {isParent || !native ? t("matriculas.fee_missing") : t("matriculas.fee_pending")}
         </button>
       );
     }

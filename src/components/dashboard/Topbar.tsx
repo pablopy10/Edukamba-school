@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Search,
   MessageSquare,
@@ -191,7 +191,6 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
   const { t } = useTranslation("common");
   const [q, setQ] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
-  const searchInputRef = useRef<HTMLInputElement>(null);
   const { user } = useAuth();
   const { years, selectedYearId, setSelectedYearId } = useAcademicYear();
   const { isParent, children: kids, selectedChildId, setSelectedChildId } = useSelectedChild();
@@ -306,46 +305,6 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
       cancelled = true;
     };
   }, [user?.id]);
-
-  const focusSearchInput = () => {
-    const input = searchInputRef.current;
-    if (!input) return;
-    input.focus({ preventScroll: true });
-    input.select();
-  };
-
-  useLayoutEffect(() => {
-    if (!searchOpen) return;
-    focusSearchInput();
-    const raf = window.requestAnimationFrame(focusSearchInput);
-    const timer = window.setTimeout(focusSearchInput, 120);
-    return () => {
-      window.cancelAnimationFrame(raf);
-      window.clearTimeout(timer);
-    };
-  }, [searchOpen]);
-
-  // No iOS o teclado desloca o visual viewport; manter o painel no topo visível.
-  useEffect(() => {
-    if (!searchOpen) return;
-    const pin = () => {
-      const panel = document.querySelector<HTMLElement>('[data-native-dialog="top"]');
-      const viewport = window.visualViewport;
-      if (!panel || !viewport) return;
-      panel.style.top = `${Math.max(0, Math.round(viewport.offsetTop))}px`;
-    };
-    pin();
-    window.visualViewport?.addEventListener("resize", pin);
-    window.visualViewport?.addEventListener("scroll", pin);
-    window.addEventListener("resize", pin);
-    return () => {
-      window.visualViewport?.removeEventListener("resize", pin);
-      window.visualViewport?.removeEventListener("scroll", pin);
-      window.removeEventListener("resize", pin);
-      const panel = document.querySelector<HTMLElement>('[data-native-dialog="top"]');
-      if (panel) panel.style.top = "";
-    };
-  }, [searchOpen]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -464,11 +423,9 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
 
         <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
           <DialogContent
-            nativeMotion="top"
             className="gap-3 sm:max-w-md"
             onOpenAutoFocus={(event) => {
               event.preventDefault();
-              focusSearchInput();
             }}
           >
             <DialogHeader className="pr-8 text-left">
@@ -479,13 +436,11 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
-                  ref={searchInputRef}
                   type="search"
                   enterKeyHint="search"
                   autoCapitalize="sentences"
                   autoComplete="off"
                   autoCorrect="off"
-                  autoFocus
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
                   placeholder={t("topbar.search_placeholder")}

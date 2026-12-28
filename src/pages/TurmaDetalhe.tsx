@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   BookOpen,
@@ -19,6 +19,8 @@ import { useStudentSelf } from "@/hooks/useStudentSelf";
 import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton";
 import { isMobileAppExperience } from "@/lib/nativeApp";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { NATIVE_TAB_LIST_CLASSNAME } from "@/components/native/NativePageChrome";
 
 type ClassroomRow = {
   id: string;
@@ -88,6 +90,9 @@ const initialsOf = (name: string) =>
 
 const colorFor = (id: string) => palette[id.charCodeAt(0) % palette.length];
 
+const CLASS_DETAIL_TABS = ["alunos", "disciplinas", "horario"] as const;
+type ClassDetailTab = (typeof CLASS_DETAIL_TABS)[number];
+
 const avatarKeyForStudent = (s: StudentBrief): (typeof palette)[number] => {
   const c = (s.avatar_color ?? "").toLowerCase();
   if (c === "blue" || c === "lilac" || c === "yellow" || c === "green" || c === "pink") return c;
@@ -97,7 +102,19 @@ const avatarKeyForStudent = (s: StudentBrief): (typeof palette)[number] => {
 const TurmaDetalhe = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const native = isMobileAppExperience();
+  const requestedTab = searchParams.get("tab");
+  const classTab: ClassDetailTab =
+    requestedTab && CLASS_DETAIL_TABS.includes(requestedTab as ClassDetailTab)
+      ? (requestedTab as ClassDetailTab)
+      : "alunos";
+  const setClassTab = (value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value === "alunos") next.delete("tab");
+    else next.set("tab", value);
+    setSearchParams(next, { replace: true });
+  };
   const { role, loading: roleLoading } = useUserRole();
   const { canRead: canReadTurmas } = useModuleAccess("turmas");
   const { isTeacher, classroomIds: teacherClassroomIds, loading: teacherLoading } = useTeacherClassrooms();
@@ -360,6 +377,14 @@ const TurmaDetalhe = () => {
           </div>
         </div>
 
+        <Tabs value={classTab} onValueChange={setClassTab} className="flex flex-col gap-4">
+          <TabsList className={cn("flex h-auto w-full flex-wrap justify-start gap-1", native && NATIVE_TAB_LIST_CLASSNAME)}>
+            <TabsTrigger value="alunos" className={cn(native && "shrink-0")}>Alunos</TabsTrigger>
+            <TabsTrigger value="disciplinas" className={cn(native && "shrink-0")}>Disciplinas</TabsTrigger>
+            <TabsTrigger value="horario" className={cn(native && "shrink-0")}>Horário</TabsTrigger>
+          </TabsList>
+
+        <TabsContent value="alunos" className="mt-0">
         {/* Alunos */}
         <section className="rounded-2xl bg-card shadow-card">
           <div className="flex items-center justify-between border-b border-border px-5 py-4">
@@ -436,7 +461,9 @@ const TurmaDetalhe = () => {
             )}
           </div>
         </section>
+        </TabsContent>
 
+        <TabsContent value="disciplinas" className="mt-0">
         {/* Disciplinas */}
         <section className="rounded-2xl bg-card shadow-card">
           <div className="flex items-center gap-2 border-b border-border px-5 py-4">
@@ -472,7 +499,9 @@ const TurmaDetalhe = () => {
             )}
           </div>
         </section>
+        </TabsContent>
 
+        <TabsContent value="horario" className="mt-0">
         {/* Horário */}
         <section className="rounded-2xl bg-card shadow-card">
           <div className="flex items-center gap-2 border-b border-border px-5 py-4">
@@ -537,6 +566,8 @@ const TurmaDetalhe = () => {
             )}
           </div>
         </section>
+        </TabsContent>
+        </Tabs>
       </div>
     </>
   );

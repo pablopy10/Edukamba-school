@@ -8,7 +8,6 @@ import {
   NATIVE_DIALOG_FULL_CLASSNAME,
   NATIVE_DIALOG_PUSH_CLASSNAME,
   NATIVE_DIALOG_SHEET_CLASSNAME,
-  NATIVE_DIALOG_TOP_CLASSNAME,
 } from "@/lib/nativeDialogPresentation";
 
 const Dialog = DialogPrimitive.Root;
@@ -37,7 +36,7 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
-    nativeMotion?: "default" | "push" | "top";
+    nativeMotion?: "default" | "push";
     overlayClassName?: string;
   }
 >(({ className, children, nativeMotion = "default", overlayClassName, ...props }, ref) => {
@@ -45,11 +44,9 @@ const DialogContent = React.forwardRef<
   const nativeClassName =
     nativeMotion === "push"
       ? NATIVE_DIALOG_PUSH_CLASSNAME
-      : nativeMotion === "top"
-        ? NATIVE_DIALOG_TOP_CLASSNAME
-        : mode === "full"
-          ? NATIVE_DIALOG_FULL_CLASSNAME
-          : NATIVE_DIALOG_SHEET_CLASSNAME;
+      : mode === "full"
+        ? NATIVE_DIALOG_FULL_CLASSNAME
+        : NATIVE_DIALOG_SHEET_CLASSNAME;
 
   const setRefs = React.useCallback(
     (node: HTMLDivElement | null) => {
@@ -65,9 +62,7 @@ const DialogContent = React.forwardRef<
       <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Content
         ref={setRefs}
-        data-native-dialog={
-          native ? (nativeMotion === "push" || nativeMotion === "top" ? nativeMotion : mode) : undefined
-        }
+        data-native-dialog={native ? (nativeMotion === "push" ? nativeMotion : mode) : undefined}
         className={cn(
           "fixed left-[50%] top-[50%] z-[150] grid w-full min-w-0 max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-lg",
           className,

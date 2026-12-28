@@ -82,4 +82,10 @@ describe("Navegação do professor na app", () => {
     expect(isNavPathAllowedForRole("PARENT", "/refeicoes")).toBe(true);
     expect(isNavPathAllowedForRole("PARENT", "/extracurriculares")).toBe(true);
   });
+
+  it("não mostra Notificações no menu lateral da app", () => {
+    renderTeacherApp("/dashboard");
+    expect(screen.queryByRole("link", { name: "nav.notifications" })).toBeNull();
+    expect(isNavPathAllowedForRole("TEACHER", "/notificacoes")).toBe(true);
+  });
 });

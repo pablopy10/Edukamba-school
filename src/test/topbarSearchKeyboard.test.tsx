@@ -58,7 +58,7 @@ afterEach(() => {
 });
 
 describe("Pesquisa na app", () => {
-  it("foca o campo no topo para o teclado não o tapar", () => {
+  it("abre o diálogo em baixo sem focar o campo", () => {
     vi.stubGlobal("ResizeObserver", ResizeObserverStub);
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(display-mode: standalone)" }));
     Object.defineProperty(window.navigator, "standalone", { configurable: true, value: true });
@@ -72,10 +72,10 @@ describe("Pesquisa na app", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pesquisar" }));
 
     const input = screen.getByPlaceholderText("topbar.search_placeholder");
-    expect(document.activeElement).toBe(input);
-    const panel = document.querySelector("[data-native-dialog='top']");
+    expect(document.activeElement).not.toBe(input);
+    const panel = document.querySelector("[data-native-dialog='sheet']");
     expect(panel).not.toBeNull();
-    expect(panel?.className).toContain("!top-0");
-    expect(panel?.className).not.toContain("!bottom-0");
+    expect(panel?.className).toContain("!bottom-0");
+    expect(panel?.className).not.toContain("!top-0");
   });
 });
