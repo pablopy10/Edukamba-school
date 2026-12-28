@@ -19,6 +19,10 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { buildDocumentSignHtml, documentSignSubject } from "../_shared/documentSignEmailCopy.ts";
 import { normalizeUserLocale } from "../_shared/normalizeUserLocale.ts";
+import {
+  claimNotificationDelivery,
+  releaseNotificationDelivery,
+} from "../_shared/notificationDelivery.ts";
 
 const BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
 
@@ -113,6 +117,25 @@ Deno.serve(async (req) => {
       }
       if (!recipientEmail) { skipped++; continue; }
 
+      let notificationId: string | null = null;
+      for (let attempt = 0; attempt < 4 && !notificationId; attempt++) {
+        if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 250));
+        const { data: notif } = await admin
+          .from("notifications")
+          .select("id")
+          .eq("recipient_id", recipient.id)
+          .eq("category", "DOCUMENT_SIGN_REQUEST")
+          .eq("link", `/documentos/assinar/${req_row.id}`)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        notificationId = notif?.id ?? null;
+      }
+      if (notificationId) {
+        const claimed = await claimNotificationDelivery(admin, notificationId, "email");
+        if (!claimed) { skipped++; continue; }
+      }
+
       const doc = req_row.document;
       const schoolName = schoolMap[doc?.school_id] ?? "Edukamba";
       const rawSignPath = `/documentos/assinar/${req_row.id}`;
@@ -146,18 +169,25 @@ Deno.serve(async (req) => {
         htmlContent: html,
       };
 
-      const res = await fetch(BREVO_API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "api-key": brevoKey },
-        body: JSON.stringify(brevoPayload),
-      });
+      try {
+        const res = await fetch(BREVO_API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "api-key": brevoKey },
+          body: JSON.stringify(brevoPayload),
+        });
 
-      if (res.ok) {
-        sent++;
-        console.log(`document-sign-request: email enviado → ${recipientEmail}`);
-      } else {
-        const detail = await res.text();
-        console.error(`document-sign-request: Brevo [${res.status}] ${recipientEmail} — ${detail}`);
+        if (res.ok) {
+          sent++;
+          console.log(`document-sign-request: email enviado → ${recipientEmail}`);
+        } else {
+          const detail = await res.text();
+          console.error(`document-sign-request: Brevo [${res.status}] ${recipientEmail} — ${detail}`);
+          if (notificationId) await releaseNotificationDelivery(admin, notificationId, "email");
+          skipped++;
+        }
+      } catch (sendErr) {
+        console.error(`document-sign-request: falha ao enviar ${recipientEmail}`, sendErr);
+        if (notificationId) await releaseNotificationDelivery(admin, notificationId, "email");
         skipped++;
       }
     }

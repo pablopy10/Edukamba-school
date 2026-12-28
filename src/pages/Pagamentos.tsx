@@ -3316,7 +3316,7 @@ export function PagamentosFinanceHub({
       school_id: schoolId,
       title,
       description,
-      category: "pagamento",
+      category: "pagamento_lembrete",
       link: "https://www.edukamba.com/propinas",
     });
     if (!error && (fee.student_id ?? fee.student?.id)) {
@@ -3340,10 +3340,24 @@ export function PagamentosFinanceHub({
       school_id: schoolId!,
       title: `Lembrete de propina ${f.month_index ? monthNamesLong[f.month_index - 1] : ""}`.trim(),
       description: `A propina de ${f.student?.full_name ?? "o aluno"} no valor de ${fmtAOA(feeTotalDue(f))} venceu em ${new Date(f.due_date).toLocaleDateString(dateLocaleTag)}. Por favor regularize o pagamento.`,
-      category: "pagamento",
+      category: "pagamento_lembrete",
       link: "https://www.edukamba.com/propinas",
     }));
     const { error } = await supabase.from("notifications").insert(rows);
+    if (!error) {
+      targets.forEach((f, i) => {
+        const studentId = f.student_id ?? f.student?.id;
+        if (!studentId) return;
+        void supabase.functions.invoke("send-cobrar-email", {
+          body: {
+            student_id: studentId,
+            title: rows[i].title,
+            description: rows[i].description,
+            link: "https://www.edukamba.com/propinas",
+          },
+        });
+      });
+    }
     if (error) toast({ title: "Erro a enviar lembretes", description: error.message, variant: "destructive" });
     else toast({ title: `${rows.length} lembrete(s) enviado(s)` });
   };
@@ -3372,7 +3386,7 @@ export function PagamentosFinanceHub({
         school_id: schoolId,
         title,
         description,
-        category: "pagamento",
+        category: "pagamento_lembrete",
         link: "https://www.edukamba.com/propinas",
       };
     });
@@ -3532,7 +3546,7 @@ export function PagamentosFinanceHub({
       school_id: schoolId,
       title,
       description,
-      category: "pagamento",
+      category: "pagamento_lembrete",
       link: "https://www.edukamba.com/propinas",
     });
     if (!error) {
@@ -3556,10 +3570,22 @@ export function PagamentosFinanceHub({
       school_id: schoolId!,
       title: `Lembrete — ${f.activity?.name ?? "Atividade"}`,
       description: `A cobrança da atividade ${f.activity?.name ?? ""} de ${f.student?.full_name ?? "o aluno"} no valor de ${fmtAOA(Number(f.amount_due))} venceu em ${new Date(f.due_date).toLocaleDateString(dateLocaleTag)}. Por favor regularize o pagamento.`,
-      category: "pagamento",
+      category: "pagamento_lembrete",
       link: "https://www.edukamba.com/propinas",
     }));
     const { error } = await supabase.from("notifications").insert(rows);
+    if (!error) {
+      targets.forEach((f, i) => {
+        void supabase.functions.invoke("send-cobrar-email", {
+          body: {
+            student_id: f.student_id,
+            title: rows[i].title,
+            description: rows[i].description,
+            link: "https://www.edukamba.com/propinas",
+          },
+        });
+      });
+    }
     if (error) toast({ title: "Erro a enviar lembretes", description: error.message, variant: "destructive" });
     else toast({ title: `${rows.length} lembrete(s) enviado(s)` });
   };
@@ -3699,7 +3725,7 @@ export function PagamentosFinanceHub({
       school_id: schoolId,
       title,
       description,
-      category: "pagamento",
+      category: "pagamento_lembrete",
       link: "https://www.edukamba.com/propinas",
     });
     if (!error) {
@@ -3723,10 +3749,22 @@ export function PagamentosFinanceHub({
       school_id: schoolId!,
       title: `Lembrete — Transporte (${f.route?.name ?? "rota"})`,
       description: `A cobrança do transporte de ${f.student?.full_name ?? "o aluno"} no valor de ${fmtAOA(Number(f.amount_due))} venceu em ${new Date(f.due_date).toLocaleDateString(dateLocaleTag)}. Por favor regularize o pagamento.`,
-      category: "pagamento",
+      category: "pagamento_lembrete",
       link: "https://www.edukamba.com/propinas",
     }));
     const { error } = await supabase.from("notifications").insert(rows);
+    if (!error) {
+      targets.forEach((f, i) => {
+        void supabase.functions.invoke("send-cobrar-email", {
+          body: {
+            student_id: f.student_id,
+            title: rows[i].title,
+            description: rows[i].description,
+            link: "https://www.edukamba.com/propinas",
+          },
+        });
+      });
+    }
     if (error) toast({ title: "Erro a enviar lembretes", description: error.message, variant: "destructive" });
     else toast({ title: `${rows.length} lembrete(s) enviado(s)` });
   };
@@ -3871,7 +3909,7 @@ export function PagamentosFinanceHub({
       school_id: schoolId,
       title,
       description,
-      category: "pagamento",
+      category: "pagamento_lembrete",
       link: "https://www.edukamba.com/propinas",
     });
     if (!error) {
@@ -3895,10 +3933,22 @@ export function PagamentosFinanceHub({
       school_id: schoolId!,
       title: `Lembrete — Refeições (${f.meal_program?.name ?? "plano"})`,
       description: `A cobrança de refeições de ${f.student?.full_name ?? "o aluno"} no valor de ${fmtAOA(Number(f.amount_due))} venceu em ${new Date(f.due_date).toLocaleDateString(dateLocaleTag)}. Por favor regularize o pagamento.`,
-      category: "pagamento",
+      category: "pagamento_lembrete",
       link: "https://www.edukamba.com/propinas",
     }));
     const { error } = await supabase.from("notifications").insert(rows);
+    if (!error) {
+      targets.forEach((f, i) => {
+        void supabase.functions.invoke("send-cobrar-email", {
+          body: {
+            student_id: f.student_id,
+            title: rows[i].title,
+            description: rows[i].description,
+            link: "https://www.edukamba.com/propinas",
+          },
+        });
+      });
+    }
     if (error) toast({ title: "Erro a enviar lembretes", description: error.message, variant: "destructive" });
     else toast({ title: `${rows.length} lembrete(s) enviado(s)` });
   };
@@ -4043,7 +4093,7 @@ export function PagamentosFinanceHub({
       school_id: schoolId,
       title,
       description,
-      category: "pagamento",
+      category: "pagamento_lembrete",
       link: "https://www.edukamba.com/eventos?tab=cobrancas",
     });
     if (!error) {
@@ -4067,10 +4117,22 @@ export function PagamentosFinanceHub({
       school_id: schoolId!,
       title: `Lembrete — Evento (${f.event?.title ?? "evento"})`,
       description: `A cobrança do evento «${f.event?.title ?? "evento"}» de ${f.student?.full_name ?? "o aluno"} no valor de ${fmtAOA(Number(f.amount_due))} venceu em ${new Date(f.due_date).toLocaleDateString(dateLocaleTag)}. Por favor regularize o pagamento.`,
-      category: "pagamento",
+      category: "pagamento_lembrete",
       link: "https://www.edukamba.com/eventos?tab=cobrancas",
     }));
     const { error } = await supabase.from("notifications").insert(rows);
+    if (!error) {
+      targets.forEach((f, i) => {
+        void supabase.functions.invoke("send-cobrar-email", {
+          body: {
+            student_id: f.student_id,
+            title: rows[i].title,
+            description: rows[i].description,
+            link: "https://www.edukamba.com/eventos?tab=cobrancas",
+          },
+        });
+      });
+    }
     if (error) toast({ title: "Erro a enviar lembretes", description: error.message, variant: "destructive" });
     else toast({ title: `${rows.length} lembrete(s) enviado(s)` });
   };
@@ -4268,7 +4330,7 @@ export function PagamentosFinanceHub({
       school_id: schoolId,
       title,
       description,
-      category: "pagamento",
+      category: "pagamento_lembrete",
       link: "https://www.edukamba.com/propinas",
     });
     if (!error) {

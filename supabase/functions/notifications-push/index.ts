@@ -5,15 +5,14 @@
  *   x-notification-push-secret com o mesmo valor (além ou em substituição da verificação por service role).
  * O External ID na app corresponde ao user id Supabase (recipient_id).
  * Respeita notification_preferences.channel = user_push (omitir push se disabled).
- *
- * Para category = «evento»: após enviar o push, reencaminha o mesmo INSERT para
- * `/functions/v1/notifications-email` (service role). Isto garante envio por email mesmo
- * quando apenas o webhook do push está ligado na BD. Para projectos que já ligam dois
- * webhooks (push + email), defina SKIP_EVENT_NOTIFICATION_EMAIL_FROM_PUSH=1 nos segredos
- * das Edge Functions (evita email duplicado).
+ * O email é pedido só pelo trigger da BD, em `notifications-email`.
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import {
+  claimNotificationDelivery,
+  releaseNotificationDelivery,
+} from "../_shared/notificationDelivery.ts";
 
 const USER_PUSH_CHANNEL = "user_push";
 function decodeJwtPayload(token: string): Record<string, unknown> | null {
@@ -161,6 +160,8 @@ function extractRecord(body: unknown): NotificationRow | null {
 }
 
 Deno.serve(async (req) => {
+  let claimedPushId: string | null = null;
+  let claimedPushAdmin: ReturnType<typeof createClient> | null = null;
   try {
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), {
@@ -209,42 +210,8 @@ Deno.serve(async (req) => {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceRole = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 
-  // Linha só para email CTA da escola — sem push (o webhook de notifications-email trata o envio).
+  // Linha só para email CTA da escola — sem push. O trigger já chama notifications-email.
   if (deliveryEmail) {
-    const skipEmailDup = (Deno.env.get("SKIP_EVENT_NOTIFICATION_EMAIL_FROM_PUSH") ?? "").trim();
-    const shouldForwardCtaEmail =
-      skipEmailDup !== "1" &&
-      skipEmailDup !== "true" &&
-      !!supabaseUrl &&
-      !!serviceRole;
-    if (shouldForwardCtaEmail) {
-      try {
-        await fetch(`${supabaseUrl}/functions/v1/notifications-email`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${serviceRole}`,
-            apikey: serviceRole,
-          },
-          body: JSON.stringify({
-            type: "INSERT",
-            table: "notifications",
-            record: {
-              id,
-              recipient_id: recipientId,
-              title,
-              description: record.description ?? null,
-              link: record.link ?? null,
-              category: record.category,
-              school_id: record.school_id ?? null,
-              delivery_email: deliveryEmail,
-            },
-          }),
-        });
-      } catch (e) {
-        console.error("notifications-push: forward CTA email falhou", e);
-      }
-    }
     return new Response(JSON.stringify({ ok: true, skipped: "delivery_email_only" }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
@@ -253,6 +220,8 @@ Deno.serve(async (req) => {
 
   let subscriptionIds: string[] = [];
   const admin = supabaseUrl && serviceRole ? createClient(supabaseUrl, serviceRole) : null;
+  const payloadType = String((body as { type?: string }).type ?? "INSERT").toUpperCase();
+  const claimPush = payloadType !== "UPDATE";
 
   if (admin) {
     const { data: pushPref, error: prefErr } = await admin
@@ -269,6 +238,18 @@ Deno.serve(async (req) => {
       });
     }
 
+    if (claimPush) {
+      const claimed = await claimNotificationDelivery(admin, id, "push");
+      if (!claimed) {
+        return new Response(JSON.stringify({ ok: true, skipped: "push_already_delivered" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      claimedPushId = id ?? null;
+      claimedPushAdmin = admin;
+    }
+
     const { data: subs } = await admin
       .from("push_subscriptions")
       .select("onesignal_subscription_id")
@@ -281,6 +262,10 @@ Deno.serve(async (req) => {
   const appId = Deno.env.get("ONESIGNAL_APP_ID");
   const restKey = Deno.env.get("ONESIGNAL_REST_API_KEY");
   if (!appId || !restKey) {
+    if (admin && claimPush) {
+      await releaseNotificationDelivery(admin, id, "push");
+      claimedPushId = null;
+    }
     console.error("notifications-push: em falta ONESIGNAL_APP_ID ou ONESIGNAL_REST_API_KEY");
     return new Response(JSON.stringify({ error: "Servidor mal configurado" }), {
       status: 500,
@@ -345,6 +330,10 @@ Deno.serve(async (req) => {
   }
 
   if (!osRes.ok) {
+    if (admin && claimPush) {
+      await releaseNotificationDelivery(admin, id, "push");
+      claimedPushId = null;
+    }
     console.error("notifications-push: OneSignal rejeitou", osRes.status, osText);
     // Retorna 200 para o webhook não retentar; o erro fica nos logs
     return new Response(
@@ -383,45 +372,7 @@ Deno.serve(async (req) => {
     );
   }
 
-  /** Email de calendário escolar mesmo sem webhook dedicado em `notifications`. */
-  const cat = (record.category ?? "").trim().toLowerCase();
-  const skipEmailDup = (Deno.env.get("SKIP_EVENT_NOTIFICATION_EMAIL_FROM_PUSH") ?? "").trim();
-  const shouldForwardCalendarEmail =
-    cat === "evento" && skipEmailDup !== "1" && skipEmailDup !== "true" &&
-    !!supabaseUrl && !!serviceRole;
-
-  if (shouldForwardCalendarEmail) {
-    const emailPayload = {
-      type: "INSERT",
-      table: "notifications",
-      record: {
-        id,
-        recipient_id: recipientId,
-        title,
-        description: record.description ?? null,
-        link: record.link ?? null,
-        category: record.category,
-        school_id: record.school_id ?? null,
-      },
-    };
-    try {
-      const emailRes = await fetch(`${supabaseUrl}/functions/v1/notifications-email`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${serviceRole}`,
-          apikey: serviceRole,
-        },
-        body: JSON.stringify(emailPayload),
-      });
-      if (!emailRes.ok) {
-        console.error("notifications-push: forward notifications-email falhou", emailRes.status, await emailRes.text());
-      }
-    } catch (e) {
-      console.error("notifications-push: forward notifications-email exceção", e);
-    }
-  }
-
+  claimedPushId = null;
   return new Response(
     JSON.stringify({
       ok: !noSubscribedDevices,
@@ -436,6 +387,9 @@ Deno.serve(async (req) => {
     },
   );
   } catch (err) {
+    if (claimedPushAdmin && claimedPushId) {
+      await releaseNotificationDelivery(claimedPushAdmin, claimedPushId, "push");
+    }
     console.error("notifications-push: erro inesperado", err);
     return new Response(
       JSON.stringify({ error: "Erro interno", detail: String(err) }),

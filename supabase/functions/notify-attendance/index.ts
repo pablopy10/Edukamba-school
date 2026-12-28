@@ -1,15 +1,20 @@
 /**
- * notify-attendance — Envia email + push ao encarregado quando o professor regista
+ * notify-attendance — Envia só o email rico ao encarregado quando o professor regista
  * uma falta (ABSENT), atraso (LATE) ou ocorrência disciplinar (DISCIPLINARY).
+ * O push sai do insert em notifications feito pelo trigger de presenças.
  *
  * Auth: JWT de utilizador autenticado (professor/admin da escola).
  * Body: { student_id: string, status: "ABSENT"|"LATE"|"DISCIPLINARY", date: string }
  *
  * Segredos: BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME,
- *           ONESIGNAL_APP_ID, ONESIGNAL_REST_API_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+ *           SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import {
+  claimNotificationDelivery,
+  releaseNotificationDelivery,
+} from "../_shared/notificationDelivery.ts";
 
 const BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
 
@@ -136,8 +141,6 @@ Deno.serve(async (req) => {
   const brevoKey = Deno.env.get("BREVO_API_KEY");
   const brevoSender = Deno.env.get("BREVO_SENDER_EMAIL") ?? "noreply@edukamba.com";
   const brevoSenderName = Deno.env.get("BREVO_SENDER_NAME") ?? "Edukamba";
-  const onesignalAppId = Deno.env.get("ONESIGNAL_APP_ID");
-  const onesignalRestKey = Deno.env.get("ONESIGNAL_REST_API_KEY");
 
   if (!supabaseUrl || !supabaseAnonKey || !serviceRole) {
     return corsJson({ error: "Servidor mal configurado" }, 500);
@@ -188,6 +191,47 @@ Deno.serve(async (req) => {
     return corsJson({ ok: true, skipped: "sem_educador" });
   }
 
+  const dateParts = date.split("-");
+  const dateLabel = dateParts.length === 3
+    ? `${dateParts[2]}/${dateParts[1]}/${dateParts[0]}`
+    : date;
+
+  let notificationId: string | null = null;
+  for (let attempt = 0; attempt < 4 && !notificationId; attempt++) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 250));
+    const { data: notif } = await admin
+      .from("notifications")
+      .select("id")
+      .eq("recipient_id", student.parent_id)
+      .eq("category", "ATTENDANCE")
+      .eq("school_id", student.school_id)
+      .ilike("description", `%${student.full_name ?? ""}%`)
+      .ilike("description", `%${dateLabel}%`)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    notificationId = notif?.id ?? null;
+  }
+
+  if (!notificationId) {
+    return corsJson({ ok: true, skipped: "notification_not_found" });
+  }
+
+  const { data: emailPref } = await admin
+    .from("notification_preferences")
+    .select("enabled")
+    .eq("user_id", student.parent_id)
+    .eq("channel", "user_email")
+    .maybeSingle();
+  if (emailPref?.enabled === false) {
+    return corsJson({ ok: true, skipped: "email_disabled" });
+  }
+
+  const claimed = await claimNotificationDelivery(admin, notificationId, "email");
+  if (!claimed) {
+    return corsJson({ ok: true, skipped: "email_already_delivered" });
+  }
+
   // Buscar email e nome do encarregado
   const { data: parentProfile } = await admin
     .from("profiles")
@@ -199,6 +243,7 @@ Deno.serve(async (req) => {
   const parentEmail = parentProfile?.email ?? parentAuth?.user?.email;
 
   if (!parentEmail) {
+    await releaseNotificationDelivery(admin, notificationId, "email");
     console.warn("notify-attendance: encarregado sem email", student.parent_id);
     return corsJson({ ok: true, skipped: "sem_email_educador" });
   }
@@ -225,13 +270,8 @@ Deno.serve(async (req) => {
   const classroomName = classroom?.name ?? "—";
   const schoolName = school?.name ?? "Edukamba";
 
-  const dateObj = new Date(date + "T12:00:00Z");
-  const dateStr = dateObj.toLocaleDateString("pt-PT", { day: "2-digit", month: "2-digit", year: "numeric" });
-
-  const notifTitle = `${statusEmoji} Registo de Presença — ${statusPt}`;
-  const notifDescription = `A presença de ${studentName} (${classroomName}) no dia ${dateStr} foi registada como: ${statusPt}.`;
+  const dateStr = dateLabel;
   const link = "https://www.edukamba.com/app-open?path=%2Fpresencas";
-  const appLink = link; // /app-open já trata o redirect para a app ou web
 
   const results: Record<string, unknown> = {};
 
@@ -267,53 +307,19 @@ Deno.serve(async (req) => {
       if (!brevoRes.ok) {
         const t = await brevoRes.text();
         console.error("notify-attendance: Brevo erro", brevoRes.status, t);
+        await releaseNotificationDelivery(admin, notificationId, "email");
         results.email = { ok: false, status: brevoRes.status };
       } else {
         results.email = { ok: true };
       }
     } catch (e) {
       console.error("notify-attendance: email exception", e);
+      await releaseNotificationDelivery(admin, notificationId, "email");
       results.email = { ok: false, error: String(e) };
     }
   } else {
+    await releaseNotificationDelivery(admin, notificationId, "email");
     results.email = { skipped: "brevo_nao_configurado" };
-  }
-
-  // ── Push via OneSignal ──────────────────────────────────────────────────────
-  if (onesignalAppId && onesignalRestKey) {
-    try {
-      const osPayload = {
-        app_id: onesignalAppId,
-        include_aliases: { external_id: [student.parent_id] },
-        target_channel: "push",
-        headings: { en: notifTitle, pt: notifTitle },
-        contents: { en: notifDescription, pt: notifDescription },
-        data: { category: "ATTENDANCE", link },
-        url: link,
-      };
-
-      const osRes = await fetch("https://api.onesignal.com/notifications", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Key ${onesignalRestKey}`,
-        },
-        body: JSON.stringify(osPayload),
-      });
-
-      if (!osRes.ok) {
-        const t = await osRes.text();
-        console.error("notify-attendance: OneSignal erro", osRes.status, t);
-        results.push = { ok: false, status: osRes.status };
-      } else {
-        results.push = { ok: true };
-      }
-    } catch (e) {
-      console.error("notify-attendance: push exception", e);
-      results.push = { ok: false, error: String(e) };
-    }
-  } else {
-    results.push = { skipped: "onesignal_nao_configurado" };
   }
 
   return corsJson({ ok: true, results });

@@ -454,14 +454,26 @@ const AlunoPerfil = () => {
     setRemindingFeeId(fee.id);
     const { data: schoolRow } = await supabase.from("profiles").select("school_id").eq("id", student.parent_id).maybeSingle();
     const monthLabel = fee.month_index ? monthNames[fee.month_index - 1] : "";
+    const title = `Lembrete de propina ${monthLabel}`.trim();
+    const description = `A propina de ${student.full_name} no valor de ${fmtAOA(Number(fee.amount_due))} venceu em ${formatDate(fee.due_date)}. Por favor regularize o pagamento.`;
     const { error } = await supabase.from("notifications").insert({
       recipient_id: student.parent_id,
       school_id: schoolRow?.school_id ?? null,
-      title: `Lembrete de propina ${monthLabel}`.trim(),
-      description: `A propina de ${student.full_name} no valor de ${fmtAOA(Number(fee.amount_due))} venceu em ${formatDate(fee.due_date)}. Por favor regularize o pagamento.`,
-      category: "pagamento",
+      title,
+      description,
+      category: "pagamento_lembrete",
       link: "/financas",
     });
+    if (!error && student.id) {
+      void supabase.functions.invoke("send-cobrar-email", {
+        body: {
+          student_id: student.id,
+          title,
+          description,
+          link: "https://www.edukamba.com/propinas",
+        },
+      });
+    }
     setRemindingFeeId(null);
     if (error) toast({ title: "Erro a enviar lembrete", description: error.message, variant: "destructive" });
     else toast({ title: "Lembrete enviado ao encarregado" });

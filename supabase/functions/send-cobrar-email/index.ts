@@ -1,4 +1,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import {
+  claimNotificationDelivery,
+  releaseNotificationDelivery,
+} from "../_shared/notificationDelivery.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -14,6 +18,7 @@ interface Payload {
   title: string;
   description: string;
   link?: string;
+  notification_id?: string;
 }
 
 function escHtmlBasic(s: string): string {
@@ -118,7 +123,7 @@ async function sendEmail(opts: {
   brevoKey: string;
   senderEmail: string;
   senderName: string;
-}): Promise<void> {
+}): Promise<boolean> {
   const html = buildPaymentHtml(opts);
   try {
     const res = await fetch(BREVO_API_URL, {
@@ -131,10 +136,15 @@ async function sendEmail(opts: {
         htmlContent: html,
       }),
     });
-    if (!res.ok) console.error(`cobrar-email: Brevo [${res.status}] to=${opts.recipientEmail} — ${await res.text()}`);
-    else console.log(`cobrar-email: enviado para ${opts.recipientEmail}`);
+    if (!res.ok) {
+      console.error(`cobrar-email: Brevo [${res.status}] to=${opts.recipientEmail} — ${await res.text()}`);
+      return false;
+    }
+    console.log(`cobrar-email: enviado para ${opts.recipientEmail}`);
+    return true;
   } catch (e) {
     console.error("cobrar-email: falha ao enviar", e);
+    return false;
   }
 }
 
@@ -148,6 +158,8 @@ function corsJson(body: Record<string, unknown>, status = 200) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
+  let claimedEmailId: string | null = null;
+  let claimedEmailAdmin: ReturnType<typeof createClient> | null = null;
   try {
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
     const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -224,8 +236,31 @@ Deno.serve(async (req) => {
       recipientName = student.full_name;
     }
 
+    let notificationId = body.notification_id?.trim() || null;
+    if (!notificationId && student.parent_id && body.title) {
+      const since = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+      const { data: notif } = await admin
+        .from("notifications")
+        .select("id")
+        .eq("recipient_id", student.parent_id)
+        .eq("category", "pagamento_lembrete")
+        .eq("title", body.title)
+        .eq("description", body.description)
+        .gte("created_at", since)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      notificationId = notif?.id ?? null;
+    }
+    if (recipientEmail && notificationId) {
+      const claimed = await claimNotificationDelivery(admin, notificationId, "email");
+      if (!claimed) return corsJson({ ok: true, skipped: "email_already_delivered", sent: 0 });
+      claimedEmailId = notificationId;
+      claimedEmailAdmin = admin;
+    }
+
     if (recipientEmail) {
-      await sendEmail({
+      const ok = await sendEmail({
         recipientName,
         recipientEmail,
         studentName: student.full_name,
@@ -239,12 +274,23 @@ Deno.serve(async (req) => {
         senderEmail,
         senderName,
       });
+      if (!ok && notificationId) {
+        await releaseNotificationDelivery(admin, notificationId, "email");
+        claimedEmailId = null;
+      }
+      if (!ok) return corsJson({ ok: false, sent: 0 });
+    } else if (notificationId) {
+      await releaseNotificationDelivery(admin, notificationId, "email");
+      claimedEmailId = null;
     }
 
     const sent = recipientEmail ? 1 : 0;
 
     return corsJson({ ok: true, sent });
   } catch (e) {
+    if (claimedEmailAdmin && claimedEmailId) {
+      await releaseNotificationDelivery(claimedEmailAdmin, claimedEmailId, "email");
+    }
     console.error("send-cobrar-email error", e);
     return corsJson({ error: (e as Error).message }, 500);
   }

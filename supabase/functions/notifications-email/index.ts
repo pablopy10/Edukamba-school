@@ -24,6 +24,10 @@
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import {
+  claimNotificationDelivery,
+  releaseNotificationDelivery,
+} from "../_shared/notificationDelivery.ts";
 
 const USER_EMAIL_CHANNEL = "user_email";
 const BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
@@ -224,6 +228,8 @@ function buildHtml(opts: {
 // ─── Main handler ─────────────────────────────────────────────────────────────
 
 Deno.serve(async (req) => {
+  let claimedEmailId: string | null = null;
+  let claimedEmailAdmin: ReturnType<typeof createClient> | null = null;
   try {
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), {
@@ -297,6 +303,22 @@ Deno.serve(async (req) => {
     });
   }
 
+  // Faltas: o email rico sai só por notify-attendance.
+  if (category === "ATTENDANCE") {
+    return new Response(JSON.stringify({ ok: true, skipped: "attendance_rich_email" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  // Lembretes de cobrança: o email rico sai só por send-cobrar-email.
+  if (category === "pagamento_lembrete") {
+    return new Response(JSON.stringify({ ok: true, skipped: "payment_reminder_rich_email" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
   if (!title) {
     return new Response(JSON.stringify({ error: "title obrigatório" }), {
       status: 400,
@@ -320,6 +342,16 @@ Deno.serve(async (req) => {
 
 
   const admin = createClient(supabaseUrl, serviceRole);
+  const notificationId = record.id?.trim() || null;
+  const claimed = await claimNotificationDelivery(admin, notificationId, "email");
+  if (!claimed) {
+    return new Response(JSON.stringify({ ok: true, skipped: "email_already_delivered" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+  claimedEmailId = notificationId;
+  claimedEmailAdmin = admin;
 
   const deliveryEmail = record.delivery_email?.trim().toLowerCase() || null;
   let recipientName = "Escola";
@@ -327,6 +359,7 @@ Deno.serve(async (req) => {
 
   if (!recipientEmail) {
     if (!recipientId) {
+      await releaseNotificationDelivery(admin, notificationId, "email");
       return new Response(JSON.stringify({ error: "recipient_id e title obrigatórios" }), {
         status: 400,
         headers: { "Content-Type": "application/json" },
@@ -342,6 +375,7 @@ Deno.serve(async (req) => {
       .maybeSingle();
 
     if (emailPref?.enabled === false) {
+      await releaseNotificationDelivery(admin, notificationId, "email");
       return new Response(JSON.stringify({ ok: true, skipped: "email_disabled" }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
@@ -365,6 +399,7 @@ Deno.serve(async (req) => {
 
     if (!recipientEmail) {
       console.warn(`notifications-email: sem email para recipient_id=${recipientId}`);
+      await releaseNotificationDelivery(admin, notificationId, "email");
       return new Response(JSON.stringify({ ok: true, skipped: "no_email" }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
@@ -428,6 +463,7 @@ Deno.serve(async (req) => {
   if (!brevoRes.ok) {
     // Retornar 200 para o webhook não entrar em retry loop.
     // O detalhe do erro fica nos logs do Edge Function (Supabase Dashboard → Edge Functions → Logs).
+    await releaseNotificationDelivery(admin, notificationId, "email");
     console.error(
       `notifications-email: Brevo rejeitou [${brevoRes.status}] to=${recipientEmail} category=${category} detail=${brevoText}`,
     );
@@ -437,6 +473,7 @@ Deno.serve(async (req) => {
     );
   }
 
+  claimedEmailId = null;
   console.log(`notifications-email: enviado para ${recipientEmail} (category=${category})`);
   return new Response(JSON.stringify({ ok: true, to: recipientEmail }), {
     status: 200,
@@ -444,6 +481,9 @@ Deno.serve(async (req) => {
   });
 
   } catch (err) {
+    if (claimedEmailAdmin && claimedEmailId) {
+      await releaseNotificationDelivery(claimedEmailAdmin, claimedEmailId, "email");
+    }
     console.error("notifications-email: exceção não esperada", err);
     return new Response(
       JSON.stringify({ error: "Erro interno", detail: String(err) }),
