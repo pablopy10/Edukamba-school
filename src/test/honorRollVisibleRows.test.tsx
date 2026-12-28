@@ -44,7 +44,9 @@ describe("Quadro de honra", () => {
     expect(screen.queryByText("Aluno 8")).not.toBeNull();
     const list = screen.getByRole("list");
     expect(list.className).toContain("overflow-y-auto");
+    expect(list.className).toContain("honor-roll-scroll");
     expect(list.className).toContain("max-h-[calc(5*2.25rem+4*0.5rem)]");
+    expect(list.closest(".honor-roll-card")).not.toBeNull();
     expect(list.querySelectorAll("li")).toHaveLength(8);
   });
 });

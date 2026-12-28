@@ -8,6 +8,7 @@ import {
   allPermissionModuleKeys,
   fullAccessMatrix,
   getDefaultRoleModulePermission,
+  isTeacherBlockedModule,
   matrixFromDefaultsOnly,
   type ModulePermissionFlags,
   type PermissionModuleKey,
@@ -42,6 +43,10 @@ async function fetchMatrixInner(schoolId: string, userId: string, role: SchoolUs
   const matrix = {} as Record<PermissionModuleKey, ModulePermissionFlags>;
   const familyRole = role === "PARENT" || role === "STUDENT";
   for (const mod of allPermissionModuleKeys()) {
+    if (role === "TEACHER" && isTeacherBlockedModule(mod)) {
+      matrix[mod] = { can_read: false, can_write: false, can_delete: false };
+      continue;
+    }
     const d = getDefaultRoleModulePermission(role, mod);
     const u = userByMod.get(mod);
     if (u) {

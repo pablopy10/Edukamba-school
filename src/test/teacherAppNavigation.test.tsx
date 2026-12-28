@@ -12,7 +12,16 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock("@/hooks/useUserRole", () => ({ useUserRole: () => ({ role: "TEACHER", loading: false }) }));
 vi.mock("@/context/ModulesContext", () => ({
   moduleMeta: { matriculas: { path: "/matriculas" }, avaliacoes: { path: "/avaliacoes" } },
-  useModules: () => ({ modules: { matriculas: true, avaliacoes: true }, prefsReady: true }),
+  useModules: () => ({
+    modules: {
+      matriculas: true,
+      avaliacoes: true,
+      transportes: true,
+      refeicoes: true,
+      extracurriculares: true,
+    },
+    prefsReady: true,
+  }),
 }));
 vi.mock("@/hooks/useSchoolPermissionMatrix", () => ({
   useSchoolPermissionMatrix: () => ({ loading: false, canReadModule: () => true }),
@@ -59,5 +68,18 @@ describe("Navegação do professor na app", () => {
   it("preserva as rotas no navegador normal", () => {
     expect(isNavPathAllowedForRole("TEACHER", "/matriculas")).toBe(true);
     expect(isNavPathAllowedForRole("TEACHER", "/avaliacoes")).toBe(true);
+  });
+
+  it("oculta Transporte, Refeições e Extracurriculares no menu do professor", () => {
+    renderTeacherApp("/dashboard");
+    expect(screen.queryByRole("link", { name: "nav.transport" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "nav.meals" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "nav.extracurricular" })).toBeNull();
+    expect(isNavPathAllowedForRole("TEACHER", "/transportes")).toBe(false);
+    expect(isNavPathAllowedForRole("TEACHER", "/refeicoes")).toBe(false);
+    expect(isNavPathAllowedForRole("TEACHER", "/extracurriculares")).toBe(false);
+    expect(isNavPathAllowedForRole("PARENT", "/transportes")).toBe(true);
+    expect(isNavPathAllowedForRole("PARENT", "/refeicoes")).toBe(true);
+    expect(isNavPathAllowedForRole("PARENT", "/extracurriculares")).toBe(true);
   });
 });

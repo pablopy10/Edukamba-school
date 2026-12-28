@@ -76,59 +76,103 @@ All colors MUST be HSL.
     --transition-smooth: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
-  /* Sidebar custom scrollbar — blue, visible on hover only */
-  .sidebar-scroll {
+  /* App scrollbars — same thin blue theme as the sidebar, visible on hover */
+  *,
+  .sidebar-scroll,
+  .table-scroll,
+  .app-scroll {
     scrollbar-width: thin;
     scrollbar-color: transparent transparent;
     transition: scrollbar-color 0.25s ease;
   }
-  .sidebar-scroll::-webkit-scrollbar {
+  *::-webkit-scrollbar,
+  .sidebar-scroll::-webkit-scrollbar,
+  .table-scroll::-webkit-scrollbar,
+  .app-scroll::-webkit-scrollbar {
     width: 6px;
+    height: 6px;
   }
-  .sidebar-scroll::-webkit-scrollbar-track {
+  *::-webkit-scrollbar-track,
+  .sidebar-scroll::-webkit-scrollbar-track,
+  .table-scroll::-webkit-scrollbar-track,
+  .app-scroll::-webkit-scrollbar-track {
     background: transparent;
   }
-  .sidebar-scroll::-webkit-scrollbar-thumb {
+  *::-webkit-scrollbar-thumb,
+  .sidebar-scroll::-webkit-scrollbar-thumb,
+  .table-scroll::-webkit-scrollbar-thumb,
+  .app-scroll::-webkit-scrollbar-thumb {
     background-color: transparent;
     border-radius: 9999px;
     transition: background-color 0.25s ease;
   }
-  .sidebar-scroll:hover {
-    scrollbar-color: hsl(var(--sidebar-primary)) transparent;
+  @media (hover: hover) {
+    *:hover,
+    .sidebar-scroll:hover,
+    .table-scroll:hover,
+    .app-scroll:hover {
+      scrollbar-color: hsl(var(--sidebar-primary)) transparent;
+    }
+    *:hover::-webkit-scrollbar-thumb,
+    .sidebar-scroll:hover::-webkit-scrollbar-thumb,
+    .table-scroll:hover::-webkit-scrollbar-thumb,
+    .app-scroll:hover::-webkit-scrollbar-thumb,
+    *::-webkit-scrollbar-thumb:hover {
+      background-color: hsl(var(--sidebar-primary));
+    }
   }
-  .sidebar-scroll:hover::-webkit-scrollbar-thumb {
-    background-color: hsl(var(--sidebar-primary));
-  }
-  .sidebar-scroll:hover::-webkit-scrollbar-thumb:hover {
-    background-color: hsl(var(--sidebar-primary));
+  @media (hover: none) {
+    *,
+    .sidebar-scroll,
+    .table-scroll,
+    .app-scroll {
+      scrollbar-color: hsl(var(--sidebar-primary)) transparent;
+    }
+    *::-webkit-scrollbar-thumb,
+    .sidebar-scroll::-webkit-scrollbar-thumb,
+    .table-scroll::-webkit-scrollbar-thumb,
+    .app-scroll::-webkit-scrollbar-thumb {
+      background-color: hsl(var(--sidebar-primary));
+    }
   }
 
-  /* Table horizontal scroll — matches sidebar style, visible on hover only */
-  .table-scroll {
-    scrollbar-width: thin;
+  /* Chip rows keep a hidden scrollbar */
+  .scrollbar-none,
+  .scrollbar-none:hover {
+    scrollbar-width: none;
     scrollbar-color: transparent transparent;
-    transition: scrollbar-color 0.25s ease;
   }
-  .table-scroll::-webkit-scrollbar {
-    height: 6px;
-    width: 6px;
+  .scrollbar-none::-webkit-scrollbar,
+  .scrollbar-none:hover::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
   }
-  .table-scroll::-webkit-scrollbar-track {
-    background: transparent;
+
+  /* Quadro de honra: o scroll só aparece com hover no cartão */
+  .honor-roll-scroll,
+  .honor-roll-scroll:hover {
+    scrollbar-color: transparent transparent;
   }
-  .table-scroll::-webkit-scrollbar-thumb {
+  .honor-roll-scroll::-webkit-scrollbar-thumb,
+  .honor-roll-scroll:hover::-webkit-scrollbar-thumb {
     background-color: transparent;
-    border-radius: 9999px;
-    transition: background-color 0.25s ease;
   }
-  .table-scroll:hover {
-    scrollbar-color: hsl(var(--sidebar-primary)) transparent;
+  @media (hover: hover) {
+    .honor-roll-card:hover .honor-roll-scroll {
+      scrollbar-color: hsl(var(--sidebar-primary)) transparent;
+    }
+    .honor-roll-card:hover .honor-roll-scroll::-webkit-scrollbar-thumb {
+      background-color: hsl(var(--sidebar-primary));
+    }
   }
-  .table-scroll:hover::-webkit-scrollbar-thumb {
-    background-color: hsl(var(--sidebar-primary));
-  }
-  .table-scroll:hover::-webkit-scrollbar-thumb:hover {
-    background-color: hsl(var(--sidebar-primary));
+  @media (hover: none) {
+    .honor-roll-scroll {
+      scrollbar-color: hsl(var(--sidebar-primary)) transparent;
+    }
+    .honor-roll-scroll::-webkit-scrollbar-thumb {
+      background-color: hsl(var(--sidebar-primary));
+    }
   }
 
   .dark {

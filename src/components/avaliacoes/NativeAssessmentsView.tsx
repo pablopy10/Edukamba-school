@@ -294,7 +294,7 @@ export function NativeAssessmentsView({
         />
       </div>
 
-      <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="scrollbar-none -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <TypeChip active={typeFilter === "all"} onClick={() => onTypeFilter("all")}>
           {t("type_all")}
         </TypeChip>

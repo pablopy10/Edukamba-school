@@ -86,11 +86,21 @@ export type HorariosFetchScope = {
   parentClassroomIds: string[];
   isTeacher: boolean;
   teacherClassroomIds: string[];
+  teacherProfileId: string | null;
   isStudent: boolean;
   studentClassroomId: string | null;
   studentSubjectIds: string[];
   studentTeacherIds: string[];
 };
+
+/** Aulas do professor autenticado (`schedules.teacher_id` = profile id). */
+export function schedulesForTeacherProfile<T extends { teacher_id: string | null }>(
+  schedules: T[],
+  teacherProfileId: string | null | undefined,
+): T[] {
+  if (!teacherProfileId) return [];
+  return schedules.filter((row) => row.teacher_id === teacherProfileId);
+}
 
 export type HorariosDataset = {
   classrooms: Option[];
@@ -144,8 +154,28 @@ export async function fetchHorariosDataset(
   if (scope.isParent) {
     classroomList = classroomList.filter((c) => scope.parentClassroomIds.includes(c.id));
   }
+  let scheduleRows = (schedulesRes.data ?? []).map((s: any) => ({
+    id: s.id,
+    classroom_id: s.classroom_id,
+    subject_id: s.subject_id,
+    teacher_id: s.teacher_id,
+    day_of_week: s.day_of_week,
+    start_time: trim5(s.start_time),
+    end_time: trim5(s.end_time),
+    room: s.room,
+    shift: s.shift,
+    notes: s.notes,
+  }));
   if (scope.isTeacher) {
-    classroomList = classroomList.filter((c) => scope.teacherClassroomIds.includes(c.id));
+    scheduleRows = schedulesForTeacherProfile(scheduleRows, scope.teacherProfileId);
+  }
+
+  if (scope.isTeacher) {
+    const teacherClassIds = new Set([
+      ...scope.teacherClassroomIds,
+      ...scheduleRows.map((row) => row.classroom_id).filter((id): id is string => !!id),
+    ]);
+    classroomList = classroomList.filter((c) => teacherClassIds.has(c.id));
   }
   if (scope.isStudent && scope.studentClassroomId) {
     classroomList = classroomList.filter((c) => c.id === scope.studentClassroomId);
@@ -194,18 +224,7 @@ export async function fetchHorariosDataset(
       is_break: s.is_break,
       label: s.label,
     })),
-    schedules: (schedulesRes.data ?? []).map((s: any) => ({
-      id: s.id,
-      classroom_id: s.classroom_id,
-      subject_id: s.subject_id,
-      teacher_id: s.teacher_id,
-      day_of_week: s.day_of_week,
-      start_time: trim5(s.start_time),
-      end_time: trim5(s.end_time),
-      room: s.room,
-      shift: s.shift,
-      notes: s.notes,
-    })),
+    schedules: scheduleRows,
     extracurriculars,
   };
 }

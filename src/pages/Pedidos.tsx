@@ -15,7 +15,13 @@ import {
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
-import { NativeListRow } from "@/components/native/NativeListRow";
+import {
+  NativeChip,
+  NativeChipRow,
+  NativeFiltersToggle,
+  NativePageHeader,
+  NativeSearchField,
+} from "@/components/native/NativePageChrome";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { showPageKpiCards, isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
@@ -76,6 +82,7 @@ const Pedidos = () => {
     return t(`profile_roles.${k}`, { defaultValue: role });
   };
   const native = isMobileAppExperience();
+  const [nativeFiltersOpen, setNativeFiltersOpen] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
   const [staff, setStaff] = useState<{ id: string; full_name: string }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -203,12 +210,14 @@ const Pedidos = () => {
   return (
     <>
       <div className={cn("flex flex-col gap-6", native && "relative pb-28")}>
+        {native ? (
+          <NativePageHeader title={t("title")} subtitle={t("subtitle_native")} />
+        ) : (
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("title")}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
           </div>
-          {!native && (
           <button
             onClick={() => { setEditing(null); setDialogOpen(true); }}
             className="flex h-11 items-center gap-2 rounded-full bg-pastel-blue px-5 text-sm font-semibold text-pastel-blue-foreground shadow-soft transition-[var(--transition-smooth)] hover:opacity-90"
@@ -216,8 +225,8 @@ const Pedidos = () => {
             <Plus className="h-4 w-4" strokeWidth={2.25} />
             {t("new_request")}
           </button>
-          )}
         </div>
+        )}
 
         {/* Stats */}
         {showPageKpiCards() && (
@@ -236,7 +245,62 @@ const Pedidos = () => {
         </div>
         )}
 
-        {/* Filters */}
+        {native ? (
+          <div className="flex flex-col gap-3">
+            <NativeSearchField value={search} onChange={setSearch} placeholder={t("search_placeholder")} />
+            <NativeChipRow>
+              {(["all", "PENDING", "APPROVED", "REJECTED"] as const).map((s) => (
+                <NativeChip
+                  key={s}
+                  active={statusFilter === s}
+                  onClick={() => setStatusFilter(s)}
+                  className={s === "all" ? undefined : statusMeta[s].color}
+                >
+                  {s === "all" ? t("all") : t(`statuses.${s}`)}
+                </NativeChip>
+              ))}
+            </NativeChipRow>
+            <NativeChipRow>
+              <NativeChip active={reasonFilter === "all"} onClick={() => setReasonFilter("all")}>
+                {t("all")}
+              </NativeChip>
+              {(Object.keys(reasonMeta) as Reason[]).map((r) => (
+                <NativeChip
+                  key={r}
+                  active={reasonFilter === r}
+                  onClick={() => setReasonFilter(r)}
+                  className={reasonMeta[r].color}
+                >
+                  {t(`reasons.${r}`)}
+                </NativeChip>
+              ))}
+            </NativeChipRow>
+            <NativeFiltersToggle
+              open={nativeFiltersOpen}
+              onToggle={() => setNativeFiltersOpen((open) => !open)}
+              closedLabel={t("filters_btn")}
+              openLabel={t("filters_hide")}
+              count={[Boolean(dateFrom), Boolean(dateTo)].filter(Boolean).length}
+            />
+            {nativeFiltersOpen && (
+              <div className="grid grid-cols-2 gap-3 rounded-2xl bg-card p-3 shadow-card">
+                <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+                  {t("date_from")}
+                  <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-11 rounded-full border border-border bg-background px-3 text-sm text-foreground" />
+                </label>
+                <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+                  {t("date_to")}
+                  <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-11 rounded-full border border-border bg-background px-3 text-sm text-foreground" />
+                </label>
+                {(dateFrom || dateTo) && (
+                  <button type="button" onClick={() => { setDateFrom(""); setDateTo(""); }} className="col-span-2 text-left text-xs font-medium text-primary">
+                    {t("clear_dates")}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
         <div className="flex flex-col gap-4 rounded-2xl bg-card p-4 shadow-card">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="relative w-full lg:max-w-sm">
@@ -300,6 +364,7 @@ const Pedidos = () => {
             </div>
           </div>
         </div>
+        )}
 
         {/* Table */}
         <div className="overflow-hidden rounded-2xl bg-card shadow-card">
@@ -318,12 +383,23 @@ const Pedidos = () => {
                   const name = r.profile?.full_name ?? t("em_dash");
                   const reason = (r.reason as Reason) ?? "outro";
                   return (
-                    <NativeListRow
+                    <button
                       key={r.id}
-                      title={name}
-                      detail={`${t(`reasons.${reason}`)} · ${formatDateLong(r.start_date)} – ${formatDateLong(r.end_date)} · ${t(`statuses.${status}`)}`}
+                      type="button"
                       onClick={() => setOpened(r)}
-                    />
+                      className="flex w-full items-start justify-between gap-3 rounded-2xl border border-border/70 bg-card p-3 text-left shadow-card active:bg-muted/40"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold text-foreground">{name}</span>
+                        <span className="mt-1 block text-xs text-muted-foreground">
+                          {t(`reasons.${reason}`)} · {formatDateLong(r.start_date)} – {formatDateLong(r.end_date)}
+                        </span>
+                        <span className="mt-2 inline-flex text-[11px] font-medium text-pastel-blue-foreground">{t("tap_for_detail")}</span>
+                      </span>
+                      <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold", statusMeta[status].color)}>
+                        {t(`statuses.${status}`)}
+                      </span>
+                    </button>
                   );
                 })}
                 {!loading && filtered.length === 0 && (

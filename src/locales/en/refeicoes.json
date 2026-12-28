@@ -1,6 +1,7 @@
 {
   "title": "Meals",
   "subtitle": "Plans and enrolments; advanced rules; charges list to collect and issue invoices.",
+  "subtitle_native": "Pick a tab to see plans or enrolments.",
   "enroll_student": "Enrol student",
   "enroll_short": "Enrol",
   "enroll_fab": "+ Enrol",

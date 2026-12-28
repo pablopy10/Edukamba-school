@@ -44,6 +44,17 @@ export const PERMISSION_ROUTE_ORDER: readonly AppRouteModuleKey[] = [
 
 export const ADMIN_ONLY_PERMISSION_MODULES: readonly PermissionModuleKey[] = ["modulos", "definicoes"];
 
+/** Serviços fora do menu e do acesso do professor. */
+export const TEACHER_BLOCKED_MODULES: readonly PermissionModuleKey[] = [
+  "extracurriculares",
+  "transportes",
+  "refeicoes",
+];
+
+export function isTeacherBlockedModule(mod: PermissionModuleKey): boolean {
+  return TEACHER_BLOCKED_MODULES.includes(mod);
+}
+
 export function allPermissionModuleKeys(): PermissionModuleKey[] {
   return [
     ...PERMISSION_ROUTE_ORDER.filter((k) => !isProductModuleDisabled(k)),
@@ -184,9 +195,6 @@ export function getDefaultRoleModulePermission(
       "eventos",
       "educadores",
       "documentos",
-      "refeicoes",
-      "extracurriculares",
-      "transportes",
       "matriculas",
     ].includes(mod);
     const writable = ["avaliacoes", "presencas", "eventos", "material"].includes(mod);

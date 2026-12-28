@@ -16,8 +16,16 @@ import { useStudentSelf } from "@/hooks/useStudentSelf";
 import { useParentChildren } from "@/hooks/useParentChildren";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { showPageKpiCards } from "@/lib/nativeApp";
+import { isMobileAppExperience, showPageKpiCards } from "@/lib/nativeApp";
 import { useCardListLayout } from "@/hooks/use-mobile";
+import {
+  NativeChip,
+  NativeChipRow,
+  NativeFiltersToggle,
+  NativePageHeader,
+  NativeSearchField,
+  NATIVE_TAB_LIST_CLASSNAME,
+} from "@/components/native/NativePageChrome";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { PublishResultsDialog } from "@/components/matriculas/PublishResultsDialog";
@@ -167,6 +175,8 @@ const Notas = () => {
     new Date(iso + "T12:00:00").toLocaleDateString(dateLocaleTag, { day: "2-digit", month: "short", year: "numeric" });
 
   const cardLayout = useCardListLayout();
+  const native = isMobileAppExperience();
+  const [nativeFiltersOpen, setNativeFiltersOpen] = useState(false);
   const persistRestoring = useIsRestoring();
   const { user } = useAuth();
   const { role, loading: roleLoading } = useUserRole();
@@ -867,6 +877,23 @@ const Notas = () => {
       )}
 
       {!showPageKpiCards() && (
+        native ? (
+          <NativePageHeader
+            title={t("title")}
+            subtitle={t("subtitle_native")}
+            action={
+              canWriteNotas ? (
+                <button
+                  onClick={() => setPublishOpen(true)}
+                  className="flex h-9 items-center gap-1.5 rounded-full bg-pastel-green px-4 text-xs font-semibold text-pastel-green-foreground shadow-soft"
+                >
+                  <GraduationCap className="h-3.5 w-3.5" strokeWidth={2.25} />
+                  {t("publish_results")}
+                </button>
+              ) : null
+            }
+          />
+        ) : (
         <div className="flex items-center justify-between gap-2 pt-2">
           <div className="flex items-center gap-2">
             <Table2 className="h-6 w-6 text-pastel-blue-foreground" strokeWidth={1.75} />
@@ -882,6 +909,7 @@ const Notas = () => {
             </button>
           )}
         </div>
+        )
       )}
 
       {!resolvedYearId && (
@@ -894,7 +922,7 @@ const Notas = () => {
         <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "resultados" | "risco")}>
           {/* Tab bar — only show "Alunos em risco" tab for privileged users */}
           {isPrivileged && (
-            <TabsList className="mb-2">
+            <TabsList className={cn("mb-2", native && NATIVE_TAB_LIST_CLASSNAME)}>
               <TabsTrigger value="resultados">{t("tab_results")}</TabsTrigger>
               <TabsTrigger value="risco" className="gap-1.5">
                 {t("tab_at_risk")}
@@ -909,7 +937,74 @@ const Notas = () => {
 
           {/* ── Aba: Resultados ── */}
           <TabsContent value="resultados" className="flex flex-col gap-4 mt-0">
-            {/* Filters */}
+            {native ? (
+              <div className="flex flex-col gap-3">
+                <NativeSearchField value={search} onChange={setSearch} placeholder={t("search_placeholder")} />
+                {terms.length > 0 && (
+                  <NativeChipRow>
+                    {terms.map((term) => (
+                      <NativeChip
+                        key={term.id}
+                        active={(effectiveTermId ?? terms[0].id) === term.id}
+                        onClick={() => setSelectedTermId(term.id)}
+                      >
+                        {term.name}
+                      </NativeChip>
+                    ))}
+                  </NativeChipRow>
+                )}
+                {(canPickClassroom || !isTeacher) && (
+                  <>
+                    <NativeFiltersToggle
+                      open={nativeFiltersOpen}
+                      onToggle={() => setNativeFiltersOpen((open) => !open)}
+                      closedLabel={t("filters_btn")}
+                      openLabel={t("filters_hide")}
+                      count={[canPickClassroom && classroomFilter !== "all" && !isTeacher, subjectFilter !== "all" && !isTeacher].filter(Boolean).length}
+                    />
+                    {nativeFiltersOpen && (
+                      <div className="grid grid-cols-1 gap-3 rounded-2xl bg-card p-3 shadow-card">
+                        {canPickClassroom ? (
+                          <Select
+                            value={isTeacher ? (teacherClassroomSelectValue ?? "") : classroomFilter}
+                            onValueChange={setClassroomFilter}
+                            disabled={isTeacher && classroomOpts.length === 0}
+                          >
+                            <SelectTrigger className="h-11 rounded-full">
+                              <SelectValue placeholder={t("class_placeholder")} />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {isPrivileged && <SelectItem value="all">{t("all_visible_classes")}</SelectItem>}
+                              {classroomOpts.map((c) => (
+                                <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <p className="px-1 text-sm font-medium text-foreground">{lockedClassroomLabel ?? t("em_dash")}</p>
+                        )}
+                        {!isTeacher && (
+                          <Select value={subjectFilter} onValueChange={setSubjectFilter}>
+                            <SelectTrigger className="h-11 rounded-full">
+                              <SelectValue placeholder={t("subject_placeholder")} />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="all">{t("all_subjects")}</SelectItem>
+                              {visibleSubjectOptions.map((s) => (
+                                <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+                {isParent && selectedChild && (
+                  <p className="text-xs text-muted-foreground">{t("parent_banner", { name: selectedChild.full_name })}</p>
+                )}
+              </div>
+            ) : (
             <div className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 shadow-soft sm:p-5">
               <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end">
                 <div className="flex min-w-[160px] flex-1 flex-col gap-1.5">
@@ -1015,6 +1110,7 @@ const Notas = () => {
                 </p>
               )}
             </div>
+            )}
 
             {/* Grades table */}
             <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-soft">

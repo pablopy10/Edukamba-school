@@ -1,6 +1,10 @@
 {
   "title": "Absence requests",
   "subtitle": "Create, approve and manage requests for your team.",
+  "subtitle_native": "Tap a request to see the details.",
+  "filters_btn": "Dates",
+  "filters_hide": "Hide dates",
+  "tap_for_detail": "Tap to see the request",
   "new_request": "New request",
   "fab_aria": "New request",
   "stat_total": "Total",

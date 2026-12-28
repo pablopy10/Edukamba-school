@@ -30,6 +30,16 @@ import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPor
 import { showPageKpiCards, isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { NativeListRow } from "@/components/native/NativeListRow";
 import {
+  NativeChip,
+  NativeChipRow,
+  NativeDayHeading,
+  NativeEmptyDay,
+  NativePageHeader,
+  NativeSearchField,
+  NativeWeekStrip,
+  NATIVE_TAB_LIST_CLASSNAME,
+} from "@/components/native/NativePageChrome";
+import {
   canValidateSchoolPaymentProofs,
   canViewSchoolEventAttendanceRoster,
 } from "@/lib/schoolStaffRoles";
@@ -130,7 +140,7 @@ function useSchoolEventStrings() {
     [localeTag],
   );
 
-  return { t, formatDateLong, formatMonthYear, weekdayLabelsMon, formatWeekRange, formatWeekdayShort, typeMeta };
+  return { t, i18n, formatDateLong, formatMonthYear, weekdayLabelsMon, formatWeekRange, formatWeekdayShort, typeMeta };
 }
 
 const fmtISO = (d: Date) => {
@@ -163,7 +173,7 @@ type RsvpResponse = "presente" | "ausente" | "unset";
 const makeRsvpKey = (eventId: string, studentId: string) => `${eventId}::${studentId}`;
 
 const Eventos = () => {
-  const { t, formatDateLong, formatWeekRange, formatWeekdayShort, typeMeta } = useSchoolEventStrings();
+  const { t, i18n, formatDateLong, typeMeta } = useSchoolEventStrings();
   const { t: tRules } = useTranslation("pages", { keyPrefix: "domain_charge_rules" });
   const native = isMobileAppExperience();
   const rulesPanelRef = useRef<DomainChargeRulesPanelHandle>(null);
@@ -638,6 +648,14 @@ const Eventos = () => {
   }, [filtered]);
 
   const nativeDayEvents = nativeEventsByDate.get(nativeSelectedIso) ?? [];
+  const nativeSearching = search.trim().length > 0;
+  const nativeNextEvent = useMemo(() => {
+    return (
+      [...filtered]
+        .filter((e) => e.event_date > nativeSelectedIso)
+        .sort((a, b) => a.event_date.localeCompare(b.event_date) || (a.start_time ?? "").localeCompare(b.start_time ?? ""))[0] ?? null
+    );
+  }, [filtered, nativeSelectedIso]);
 
   const stats = useMemo(() => ({
     total: filtered.length,
@@ -724,89 +742,50 @@ const Eventos = () => {
 
         {native ? (
           <section className="space-y-4">
-            <div className="min-w-0">
-              <span className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-                {t("page_title")}
-              </span>
-              <h2 className="text-xl font-semibold tracking-tight text-foreground">
-                {formatWeekRange(nativeWeekDays)}
-              </h2>
-              <p className="mt-1 text-xs text-muted-foreground">{t("subtitle_native")}</p>
-            </div>
-
-            <div className="flex w-full max-w-full items-stretch gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="h-auto min-h-[5.25rem] w-10 shrink-0 rounded-2xl border-border/80 shadow-card"
-                aria-label={t("week_prev_aria")}
-                onClick={() => shiftNativeWeek(-1)}
-              >
-                <ChevronLeft className="h-5 w-5" />
-              </Button>
-              <div className="flex min-w-0 flex-1 gap-1">
-                {nativeWeekDays.map((d) => {
-                  const selected = sameCalendarDay(d, nativeSelectedDay);
-                  const hasEvents = (nativeEventsByDate.get(fmtISO(d)) ?? []).length > 0;
-                  return (
-                    <button
-                      key={fmtISO(d)}
-                      type="button"
-                      onClick={() => pickNativeDay(d)}
-                      className={cn(
-                        "flex min-h-[5.25rem] min-w-0 flex-1 flex-col items-center justify-center rounded-2xl border px-0.5 py-1 transition-all active:scale-[0.98]",
-                        selected
-                          ? "border-primary bg-primary text-primary-foreground shadow-md ring-2 ring-primary/15"
-                          : "border-border/80 bg-card text-foreground shadow-card",
-                      )}
-                    >
-                      <span className={cn("truncate text-[10px] font-semibold uppercase leading-tight sm:text-[11px]", selected ? "text-primary-foreground/85" : "text-muted-foreground")}>
-                        {formatWeekdayShort(d)}
-                      </span>
-                      <span className="mt-0.5 text-base font-semibold tabular-nums sm:text-lg">{d.getDate()}</span>
-                      <span
-                        className={cn(
-                          "mt-1 h-1.5 w-1.5 rounded-full",
-                          hasEvents ? (selected ? "bg-primary-foreground" : "bg-primary") : "bg-transparent",
-                        )}
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="h-auto min-h-[5.25rem] w-10 shrink-0 rounded-2xl border-border/80 shadow-card"
-                aria-label={t("week_next_aria")}
-                onClick={() => shiftNativeWeek(1)}
-              >
-                <ChevronRight className="h-5 w-5" />
-              </Button>
-            </div>
+            <NativePageHeader title={t("page_title")} subtitle={t("subtitle_native")} />
+            <NativeWeekStrip
+              locale={i18n.language}
+              selectedDay={nativeSelectedDay}
+              onSelectDay={pickNativeDay}
+              markedIso={nativeEventsByDate}
+              todayLabel={t("today")}
+              prevAria={t("week_prev_aria")}
+              nextAria={t("week_next_aria")}
+            />
           </section>
         ) : null}
 
-        <div className={cn(
-          native ? "flex flex-col gap-3" : "flex flex-col gap-3 rounded-2xl bg-card p-4 shadow-card sm:flex-row sm:items-center sm:justify-between",
-        )}>
+        {native ? (
+          <div className="flex flex-col gap-3">
+            <NativeSearchField value={search} onChange={setSearch} placeholder={t("search_placeholder")} />
+            <NativeChipRow>
+              <NativeChip active={typeFilter === "all"} onClick={() => setTypeFilter("all")}>
+                {t("filter_all_types")}
+              </NativeChip>
+              {(Object.keys(typeMeta) as EventType[]).map((evType) => (
+                <NativeChip
+                  key={evType}
+                  active={typeFilter === evType}
+                  onClick={() => setTypeFilter(evType)}
+                  className={typeMeta[evType].color}
+                >
+                  {typeMeta[evType].label}
+                </NativeChip>
+              ))}
+            </NativeChipRow>
+          </div>
+        ) : (
+        <div className="flex flex-col gap-3 rounded-2xl bg-card p-4 shadow-card sm:flex-row sm:items-center sm:justify-between">
           <div className="relative w-full sm:max-w-sm">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.75} />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t("search_placeholder")}
-              className={cn(
-                "w-full rounded-full pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none",
-                native
-                  ? "h-12 border-0 bg-card shadow-card focus-visible:ring-2 focus-visible:ring-primary/25"
-                  : "h-10 border border-border bg-background focus:ring-2 focus:ring-pastel-blue/40",
-              )}
+              className="h-10 w-full rounded-full border border-border bg-background pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-pastel-blue/40"
             />
           </div>
-          <div className={cn("flex items-center gap-2", native ? "-mx-1 overflow-x-auto px-1 pb-1 scrollbar-none" : "flex-wrap")}>
+          <div className="flex flex-wrap items-center gap-2">
             <TypeChip active={typeFilter === "all"} onClick={() => setTypeFilter("all")} className="bg-muted text-foreground">
               {t("filter_all_types")}
             </TypeChip>
@@ -822,24 +801,67 @@ const Eventos = () => {
             ))}
           </div>
         </div>
+        )}
 
         {loading ? (
           <div className="rounded-2xl bg-card p-12 text-center text-sm text-muted-foreground shadow-card">
             {t("loading_events")}
           </div>
         ) : native ? (
-          <EventsCardsView
-            events={nativeDayEvents}
-            heading={formatDateLong(nativeSelectedIso)}
-            emptyLabel={t("no_events_day")}
-            audienceRoomNames={audienceRoomNames}
-            canMutateEvent={canMutateEvent}
-            onEdit={handleEdit}
-            onDelete={(id) => setDeleteId(id)}
-            parentPresence={parentPresenceUi}
-            profileSelfPresence={profileSelfPresenceUi}
-            staffAttendance={staffAttendanceBundle}
-          />
+          nativeSearching ? (
+            <EventsCardsView
+              events={filtered}
+              heading={t("search_results_heading")}
+              emptyLabel={t("search_results_empty")}
+              audienceRoomNames={audienceRoomNames}
+              canMutateEvent={canMutateEvent}
+              onEdit={handleEdit}
+              onDelete={(id) => setDeleteId(id)}
+              parentPresence={parentPresenceUi}
+              profileSelfPresence={profileSelfPresenceUi}
+              staffAttendance={staffAttendanceBundle}
+            />
+          ) : (
+            <div className="flex flex-col gap-3">
+              <NativeDayHeading
+                locale={i18n.language}
+                day={nativeSelectedDay}
+                countLabel={t("results_count", { count: nativeDayEvents.length })}
+              />
+              {nativeDayEvents.length === 0 ? (
+                <NativeEmptyDay
+                  message={t("no_events_day")}
+                  nextLabel={nativeNextEvent ? t("jump_to_next") : undefined}
+                  nextHint={
+                    nativeNextEvent
+                      ? t("next_on_day", { title: nativeNextEvent.title, date: formatDateLong(nativeNextEvent.event_date) })
+                      : undefined
+                  }
+                  onJump={
+                    nativeNextEvent
+                      ? () => {
+                          const [y, m, d] = nativeNextEvent.event_date.split("-").map(Number);
+                          pickNativeDay(new Date(y, m - 1, d));
+                        }
+                      : undefined
+                  }
+                />
+              ) : (
+                <EventsCardsView
+                  events={nativeDayEvents}
+                  heading={formatDateLong(nativeSelectedIso)}
+                  emptyLabel={t("no_events_day")}
+                  audienceRoomNames={audienceRoomNames}
+                  canMutateEvent={canMutateEvent}
+                  onEdit={handleEdit}
+                  onDelete={(id) => setDeleteId(id)}
+                  parentPresence={parentPresenceUi}
+                  profileSelfPresence={profileSelfPresenceUi}
+                  staffAttendance={staffAttendanceBundle}
+                />
+              )}
+            </div>
+          )
         ) : view === "calendario" ? (
           <CalendarView
             cursor={cursor}
@@ -900,7 +922,7 @@ const Eventos = () => {
         }
         className="w-full"
       >
-        <TabsList className="flex h-auto w-full flex-wrap gap-1">
+        <TabsList className={cn("flex h-auto w-full flex-wrap gap-1", native && NATIVE_TAB_LIST_CLASSNAME)}>
           <TabsTrigger value="eventos">{t("tab_events")}</TabsTrigger>
           {canFinanceChargeRules && <TabsTrigger value="regras">{t("tab_charge_rules")}</TabsTrigger>}
           <TabsTrigger value="cobrancas">

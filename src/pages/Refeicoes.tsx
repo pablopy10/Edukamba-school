@@ -34,6 +34,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
 import { isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME, NATIVE_MOBILE_FAB_LABELED_BUTTON_CLASSNAME } from "@/lib/nativeApp";
+import { NativePageHeader, NATIVE_TAB_LIST_CLASSNAME } from "@/components/native/NativePageChrome";
 import { cn } from "@/lib/utils";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { canValidateSchoolPaymentProofs } from "@/lib/schoolStaffRoles";
@@ -371,6 +372,9 @@ const Refeicoes = () => {
           native && canEnroll && tab === "inscricoes" && "relative pb-28",
         )}
       >
+        {native ? (
+          <NativePageHeader title={t("title")} subtitle={t("subtitle_native")} />
+        ) : (
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="flex items-center gap-3 text-3xl font-bold tracking-tight text-foreground">
@@ -400,9 +404,10 @@ const Refeicoes = () => {
             </Button>
           )}
         </div>
+        )}
 
         <Tabs value={tab} onValueChange={(v) => changeMealTab(v as MealTab)} className="w-full">
-          <TabsList className="flex h-auto w-full flex-wrap gap-1">
+          <TabsList className={cn("flex h-auto w-full flex-wrap gap-1", native && NATIVE_TAB_LIST_CLASSNAME)}>
             {canManageMealFinance && <TabsTrigger value="planos">{t("tab_plans")}</TabsTrigger>}
             <TabsTrigger value="inscricoes">
               <Users className="mr-2 h-4 w-4" />
@@ -430,6 +435,34 @@ const Refeicoes = () => {
                   <p className="mt-4 text-sm text-muted-foreground">{t("loading")}</p>
                 ) : programs.length === 0 ? (
                   <p className="mt-4 text-sm text-muted-foreground">{t("no_programs")}</p>
+                ) : native ? (
+                  <div className="mt-4 flex flex-col gap-3">
+                    {programs.map((p) => {
+                      const hasRule = programsWithRules.has(p.id);
+                      return (
+                        <div key={p.id} className="rounded-2xl border border-border/70 bg-background p-3 shadow-card">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-foreground">{p.name}</p>
+                              <p className="mt-1 text-xs text-muted-foreground">
+                                {p.is_active ? t("status_active") : t("status_inactive")}
+                                {" · "}
+                                {hasRule ? t("billing_mode_rules") : t("billing_mode_none")}
+                              </p>
+                            </div>
+                            <div className="flex shrink-0 gap-1">
+                              <Button size="sm" variant="ghost" onClick={() => openEditProgram(p)}>
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                              <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setDeleteProgId(p.id)}>
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 ) : (
                   <Table className="mt-4">
                     <TableHeader>

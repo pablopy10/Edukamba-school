@@ -1,6 +1,7 @@
 {
   "title": "Transporte Escolar",
   "subtitle": "Rotas e inscrições; regras avançadas de cobrança; lista de cobranças para liquidar e emitir fatura.",
+  "subtitle_native": "Escolha o separador e encontre a rota.",
   "new_route": "Nova rota",
   "fab_new_route": "Nova rota",
   "fab_enroll": "Inscrever aluno",

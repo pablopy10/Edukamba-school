@@ -1,6 +1,7 @@
 {
   "title": "School transport",
   "subtitle": "Routes and enrolments; advanced billing rules; charges list to collect and issue invoices.",
+  "subtitle_native": "Pick a tab and find the route.",
   "new_route": "New route",
   "fab_new_route": "New route",
   "fab_enroll": "Enrol student",

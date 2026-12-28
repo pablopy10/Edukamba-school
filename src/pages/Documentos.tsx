@@ -19,7 +19,15 @@ import { useAcademicYear } from "@/context/AcademicYearContext";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useAuth } from "@/hooks/useAuth";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
-import { showPageKpiCards } from "@/lib/nativeApp";
+import { isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME, showPageKpiCards } from "@/lib/nativeApp";
+import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
+import {
+  NativeChip,
+  NativeChipRow,
+  NativePageHeader,
+  NativeSearchField,
+  NATIVE_TAB_LIST_CLASSNAME,
+} from "@/components/native/NativePageChrome";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -107,6 +115,7 @@ const isExpired = (expires_at: string | null) => {
 
 export default function Documentos() {
   const { t, i18n } = useTranslation("pages", { keyPrefix: "documentos" });
+  const native = isMobileAppExperience();
   const locale = dateLocaleTag(i18n.language);
   const formatDate = useCallback(
     (iso: string | null) => {
@@ -575,9 +584,12 @@ export default function Documentos() {
   );
 
   return (
-    <div className="flex flex-col gap-6 pb-24 lg:pb-8">
+    <>
+    <div className={cn("flex flex-col gap-6 pb-24 lg:pb-8", native && isPrivileged && "relative pb-28")}>
       {/* Header */}
-      {showPageKpiCards() ? (
+      {native ? (
+        <NativePageHeader title={t("title")} subtitle={t("subtitle_native")} />
+      ) : showPageKpiCards() ? (
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("title")}</h1>
@@ -631,7 +643,7 @@ export default function Documentos() {
       ) : (
         <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)}>
           {/* Tab bar */}
-          <TabsList className="mb-2">
+          <TabsList className={cn("mb-2", native && NATIVE_TAB_LIST_CLASSNAME)}>
             <TabsTrigger value="todos">{t("tabs.all")}</TabsTrigger>
             {!isPrivileged && (
               <TabsTrigger value="pendentes" className="gap-1.5">
@@ -657,7 +669,25 @@ export default function Documentos() {
 
           {/* ── Aba: Todos (admin) / Todos os docs (parent/teacher) ── */}
           <TabsContent value="todos" className="mt-0 flex flex-col gap-4">
-            {/* Search + filters */}
+            {native ? (
+              <div className="flex flex-col gap-3">
+                <NativeSearchField value={search} onChange={setSearch} placeholder={t("search_placeholder")} />
+                <NativeChipRow>
+                  <NativeChip active={categoryFilter === "all"} onClick={() => setCategoryFilter("all")}>
+                    {t("all_categories")}
+                  </NativeChip>
+                  <NativeChip active={categoryFilter === "assinatura"} onClick={() => setCategoryFilter("assinatura")}>
+                    {t("category.assinatura")}
+                  </NativeChip>
+                  <NativeChip active={categoryFilter === "formulario"} onClick={() => setCategoryFilter("formulario")}>
+                    {t("category.formulario")}
+                  </NativeChip>
+                  <NativeChip active={categoryFilter === "informativo"} onClick={() => setCategoryFilter("informativo")}>
+                    {t("category.informativo")}
+                  </NativeChip>
+                </NativeChipRow>
+              </div>
+            ) : (
             <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card p-4 shadow-soft">
               <div className="relative min-w-[200px] flex-[2]">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -683,6 +713,7 @@ export default function Documentos() {
                 </Select>
               </div>
             </div>
+            )}
 
             {/* Document list */}
             {filteredDocs.length === 0 ? (
@@ -1408,5 +1439,19 @@ export default function Documentos() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+    {native && isPrivileged && (
+      <NativeMobileFabPortal>
+        <Button
+          type="button"
+          size="icon"
+          className={NATIVE_MOBILE_FAB_BUTTON_CLASSNAME}
+          aria-label={t("new_document")}
+          onClick={openCreate}
+        >
+          <Plus className="h-6 w-6" />
+        </Button>
+      </NativeMobileFabPortal>
+    )}
+    </>
   );
 }

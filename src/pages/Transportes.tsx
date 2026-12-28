@@ -25,6 +25,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
 import { isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME, NATIVE_MOBILE_FAB_LABELED_BUTTON_CLASSNAME } from "@/lib/nativeApp";
+import { NativePageHeader, NativeSearchField, NATIVE_TAB_LIST_CLASSNAME } from "@/components/native/NativePageChrome";
 import { RouteFormDialog, type RouteRow } from "@/components/transportes/RouteFormDialog";
 import { StopFormDialog, type StopRow } from "@/components/transportes/StopFormDialog";
 import { TransportEnrollmentDialog, type TransportEnrollment } from "@/components/transportes/TransportEnrollmentDialog";
@@ -421,6 +422,9 @@ const Transportes = () => {
             "relative pb-28",
         )}
       >
+        {native ? (
+          <NativePageHeader title={t("title")} subtitle={t("subtitle_native")} />
+        ) : (
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="flex items-center gap-3 text-3xl font-bold tracking-tight text-foreground">
@@ -447,13 +451,14 @@ const Transportes = () => {
             </Button>
           )}
         </div>
+        )}
 
         <Tabs
           value={transportTab}
           onValueChange={(v) => changeTransportTab(v as TransportTab)}
           className="w-full"
         >
-          <TabsList className="flex h-auto w-full flex-wrap gap-1">
+          <TabsList className={cn("flex h-auto w-full flex-wrap gap-1", native && NATIVE_TAB_LIST_CLASSNAME)}>
             <TabsTrigger value="rotas"><Bus className="mr-2 h-4 w-4" />{t("tab_routes")}</TabsTrigger>
             <TabsTrigger value="inscricoes"><Users className="mr-2 h-4 w-4" />{t("tab_enrollments")}</TabsTrigger>
             {!isParent && <TabsTrigger value="lista"><ListChecks className="mr-2 h-4 w-4" />{t("tab_passenger_list")}</TabsTrigger>}
@@ -483,6 +488,11 @@ const Transportes = () => {
           {/* ROTAS */}
           <TabsContent value="rotas" className="mt-4">
             <div className="mb-4 flex items-center gap-2">
+              {native ? (
+                <div className="w-full">
+                  <NativeSearchField value={search} onChange={setSearch} placeholder={t("search_routes")} />
+                </div>
+              ) : (
               <div className="relative flex-1 max-w-sm">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
@@ -492,6 +502,7 @@ const Transportes = () => {
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </div>
+              )}
             </div>
 
             {loading ? (

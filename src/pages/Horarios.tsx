@@ -22,12 +22,19 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
+import {
+  NativeDayHeading,
+  NativeFiltersToggle,
+  NativePageHeader,
+  NativeWeekStrip,
+} from "@/components/native/NativePageChrome";
+import { fmtNativeIso } from "@/lib/nativeWeek";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { useHorariosDatasetQuery } from "@/hooks/queries/useHorariosDatasetQuery";
 import type { HorariosFetchScope } from "@/lib/api/fetchHorariosDataset";
 import type { ExtraActivitySchedule, ScheduleRow, TimeSlotRow } from "@/lib/api/fetchHorariosDataset";
-import { extraActivityOccursOn } from "@/lib/api/fetchHorariosDataset";
+import { extraActivityOccursOn, schedulesForTeacherProfile } from "@/lib/api/fetchHorariosDataset";
 import type { DragEvent as ReactDragEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { periodLabelToShift } from "@/lib/classroomPeriodShift";
@@ -82,7 +89,6 @@ const Horarios = () => {
   const { isParent, classroomIds: parentClassroomIds, loading: parentLoading } = useParentChildren();
   const { isTeacher, classroomIds: teacherClassroomIds, loading: teacherLoading } = useTeacherClassrooms();
   const { canWrite: isAdmin } = useModuleAccess("horario");
-  const { subjectId: teacherSubjectId } = useTeacherClassrooms();
   const {
     isStudent,
     classroomId: studentClassroomId,
@@ -166,6 +172,7 @@ const Horarios = () => {
       parentClassroomIds,
       isTeacher,
       teacherClassroomIds,
+      teacherProfileId: isTeacher ? user?.id ?? null : null,
       isStudent,
       studentClassroomId,
       studentSubjectIds,
@@ -176,6 +183,7 @@ const Horarios = () => {
       parentClassroomIds,
       isTeacher,
       teacherClassroomIds,
+      user?.id,
       isStudent,
       studentClassroomId,
       studentSubjectIds,
@@ -202,6 +210,7 @@ const Horarios = () => {
     const classroomList = d.classrooms as Option[];
     setClassrooms(classroomList);
     setClassroomFilter((prev) => {
+      if (isTeacher) return "";
       if (prev && classroomList.some((c) => c.id === prev)) return prev;
       return classroomList[0]?.id ?? "";
     });
@@ -210,7 +219,7 @@ const Horarios = () => {
     setTimeSlots(d.timeSlots);
     setSchedules(d.schedules);
     setExtracurriculars(d.extracurriculars ?? []);
-  }, [horariosDataset]);
+  }, [horariosDataset, isTeacher]);
 
   const loading =
     !schoolId ||
@@ -219,12 +228,13 @@ const Horarios = () => {
     (isStudent && studentLoading) ||
     (!!schoolId && horariosPending);
 
-  // For teachers, lock filters to themselves and their subject
+  // O professor vê só as próprias aulas, em todas as turmas.
   useEffect(() => {
     if (!isTeacher || !user) return;
     setTeacherFilter(user.id);
-    if (teacherSubjectId) setSubjectFilter(teacherSubjectId);
-  }, [isTeacher, user?.id, teacherSubjectId]);
+    setSubjectFilter(ALL);
+    setClassroomFilter("");
+  }, [isTeacher, user?.id]);
 
   // For students, lock the shift to the dominant shift of their classroom.
   useEffect(() => {
@@ -234,11 +244,11 @@ const Horarios = () => {
 
   // Sync turno filter with the selected classroom's period (Manhã/Tarde/Noite).
   useEffect(() => {
-    if (isStudent) return;
+    if (isStudent || isTeacher) return;
     const cls = classrooms.find((c) => c.id === classroomFilter);
     const shift = periodLabelToShift(cls?.period ?? null);
     if (shift) setShiftView(shift);
-  }, [classroomFilter, classrooms, isStudent]);
+  }, [classroomFilter, classrooms, isStudent, isTeacher]);
 
   const knownRooms = useMemo(() => {
     const set = new Set<string>();
@@ -260,6 +270,7 @@ const Horarios = () => {
   }, [subjects]);
 
   const filteredSchedules = useMemo(() => {
+    if (isTeacher) return schedulesForTeacherProfile(schedules, user?.id);
     return schedules.filter((s) => {
       if (!classroomFilter) return false;
       if (s.classroom_id !== classroomFilter) return false;
@@ -267,36 +278,58 @@ const Horarios = () => {
       if (teacherFilter !== ALL && s.teacher_id !== teacherFilter) return false;
       return true;
     });
-  }, [schedules, classroomFilter, subjectFilter, teacherFilter]);
+  }, [schedules, classroomFilter, subjectFilter, teacherFilter, isTeacher, user?.id]);
 
   const classroomLockedShift = useMemo((): "MORNING" | "AFTERNOON" | "EVENING" | null => {
+    if (isTeacher) return null;
     if (isStudent && studentShift) return studentShift;
     const cls = classrooms.find((c) => c.id === classroomFilter);
     return periodLabelToShift(cls?.period ?? null);
-  }, [isStudent, studentShift, classroomFilter, classrooms]);
+  }, [isTeacher, isStudent, studentShift, classroomFilter, classrooms]);
 
   const derivedShiftForClassroom = useMemo((): "MORNING" | "AFTERNOON" | "EVENING" => {
     if (classroomLockedShift) return classroomLockedShift;
-    if (!classroomFilter) return "MORNING";
+    const source = isTeacher
+      ? filteredSchedules
+      : classroomFilter
+        ? schedules.filter((s) => s.classroom_id === classroomFilter)
+        : [];
+    if (source.length === 0) return "MORNING";
     const counts: Record<string, number> = {};
-    schedules
-      .filter((s) => s.classroom_id === classroomFilter && s.shift)
+    source
+      .filter((s) => s.shift)
       .forEach((s) => {
         counts[s.shift!] = (counts[s.shift!] ?? 0) + 1;
       });
     const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
     return (top as "MORNING" | "AFTERNOON" | "EVENING") ?? "MORNING";
-  }, [classroomLockedShift, classroomFilter, schedules]);
+  }, [classroomLockedShift, classroomFilter, schedules, isTeacher, filteredSchedules]);
+
+  useEffect(() => {
+    if (!isTeacher) return;
+    setShiftView(derivedShiftForClassroom);
+  }, [isTeacher, derivedShiftForClassroom]);
 
   /** Turma com período definido → só esse turno; senão o filtro manual / vista nativa. */
   const effectiveShift = classroomLockedShift ?? (native ? derivedShiftForClassroom : shiftView);
 
-  const slotsForShift = useMemo(
-    () => timeSlots.filter((s) => s.shift === effectiveShift).sort((a, b) => a.position - b.position),
-    [timeSlots, effectiveShift],
-  );
+  const slotsForShift = useMemo(() => {
+    const shiftOrder = { MORNING: 0, AFTERNOON: 1, EVENING: 2 } as const;
+    if (isTeacher) {
+      const teacherShifts = new Set(
+        filteredSchedules.map((row) => row.shift).filter((shift): shift is keyof typeof shiftOrder => !!shift),
+      );
+      const source =
+        teacherShifts.size > 0
+          ? timeSlots.filter((slot) => teacherShifts.has(slot.shift))
+          : timeSlots.filter((slot) => slot.shift === effectiveShift);
+      return source.sort((a, b) => shiftOrder[a.shift] - shiftOrder[b.shift] || a.position - b.position);
+    }
+    return timeSlots.filter((s) => s.shift === effectiveShift).sort((a, b) => a.position - b.position);
+  }, [timeSlots, effectiveShift, isTeacher, filteredSchedules]);
 
   const nativeWeekDays = useMemo(() => getWeekDaysMonSun(nativeSelectedDate), [nativeSelectedDate]);
+  const [nativeFiltersOpen, setNativeFiltersOpen] = useState(false);
 
   const pickNativeDay = useCallback((day: Date) => {
     const normalized = new Date(day.getFullYear(), day.getMonth(), day.getDate());
@@ -332,6 +365,23 @@ const Horarios = () => {
     [extracurriculars],
   );
 
+  const nativeMarkedDays = useMemo(() => {
+    const marked = new Set<string>();
+    for (const day of nativeWeekDays) {
+      const iso = fmtNativeIso(day);
+      if (scheduleView === "extracurriculares") {
+        if (extrasForDate(day).length > 0) marked.add(iso);
+        continue;
+      }
+      const dow = calendarToSchoolDow(day);
+      if (dow === null) continue;
+      if (filteredSchedules.some((row) => row.day_of_week === dow && (isTeacher || !row.shift || row.shift === effectiveShift))) {
+        marked.add(iso);
+      }
+    }
+    return marked;
+  }, [nativeWeekDays, scheduleView, extrasForDate, filteredSchedules, effectiveShift, isTeacher]);
+
   const nativeTimeline = useMemo((): NativeTimelineRow[] => {
     if (scheduleView === "extracurriculares") {
       return extrasForDate(nativeSelectedDate)
@@ -345,7 +395,7 @@ const Horarios = () => {
         : filteredSchedules
             .filter((row) => {
               if (row.day_of_week !== dow) return false;
-              if (!native) return true;
+              if (!native || isTeacher) return true;
               return !row.shift || row.shift === effectiveShift;
             })
             .sort((a, b) => a.start_time.localeCompare(b.start_time))
@@ -367,6 +417,7 @@ const Horarios = () => {
     native,
     effectiveShift,
     extrasForDate,
+    isTeacher,
   ]);
 
   const extrasThisWeek = useMemo(() => {
@@ -377,9 +428,10 @@ const Horarios = () => {
   // Detect cross-classroom conflicts (teacher or room) within filtered set
   const conflicts = useMemo(() => {
     const ids = new Set<string>();
-    for (let i = 0; i < schedules.length; i++) {
-      for (let j = i + 1; j < schedules.length; j++) {
-        const a = schedules[i], b = schedules[j];
+    const source = isTeacher ? filteredSchedules : schedules;
+    for (let i = 0; i < source.length; i++) {
+      for (let j = i + 1; j < source.length; j++) {
+        const a = source[i], b = source[j];
         if (a.day_of_week !== b.day_of_week) continue;
         if (!(a.start_time < b.end_time && a.end_time > b.start_time)) continue;
         const sameTeacher = a.teacher_id && a.teacher_id === b.teacher_id;
@@ -391,7 +443,7 @@ const Horarios = () => {
       }
     }
     return ids;
-  }, [schedules]);
+  }, [schedules, filteredSchedules, isTeacher]);
 
   const handleEdit = (s: ScheduleRow) => {
     setEditing({
@@ -503,24 +555,18 @@ const Horarios = () => {
 
   if (parentLoading) return <PageLoadingSkeleton />;
 
-  const showTurmaPickerNative = !isParent && !isStudent && classrooms.length > 0;
+  const showTurmaPickerNative = !isParent && !isStudent && !isTeacher && classrooms.length > 0;
 
   return (
     <>
       <>
         {native ? (
           <div className="relative flex flex-col gap-5 pb-28">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <span className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-                  {t("native_kicker")}
-                </span>
-                <h2 className="text-xl font-bold tracking-tight text-foreground">
-                  {nativeMonthHeading}
-                </h2>
-              </div>
-              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                {scheduleView === "aulas" && isAdmin && !isParent && !isStudent && (
+            <NativePageHeader
+              title={t("header_title")}
+              subtitle={isTeacher ? t("subtitle_teacher") : t("subtitle_native")}
+              action={
+                scheduleView === "aulas" && isAdmin && !isParent && !isStudent ? (
                   <Button
                     type="button"
                     variant="outline"
@@ -531,72 +577,34 @@ const Horarios = () => {
                   >
                     <Settings2 className="h-4 w-4" />
                   </Button>
-                )}
-                <Button type="button" variant="ghost" size="sm" className="shrink-0 text-primary" onClick={goNativeToday}>
-                  {t("today")}
-                </Button>
-                {scheduleView === "aulas" && showTurmaPickerNative ? (
-                  <Select value={classroomFilter} onValueChange={setClassroomFilter}>
-                    <SelectTrigger className="h-10 w-[min(42vw,11rem)] shrink-0 rounded-full bg-card shadow-card">
-                      <SelectValue placeholder={t("class_placeholder")} />
-                    </SelectTrigger>
-                    <SelectContent align="end">
-                      {classrooms.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : null}
-              </div>
-            </div>
+                ) : null
+              }
+            />
 
-            <div className="flex items-stretch gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="h-auto min-h-[5rem] w-10 shrink-0 rounded-full border-border/80 shadow-card"
-                aria-label={t("prev_week")}
-                onClick={() => shiftNativeWeek(-1)}
-              >
-                <ChevronLeft className="h-5 w-5" />
-              </Button>
-              <div className="grid min-w-0 flex-1 grid-cols-7 gap-1 py-1">
-                {nativeWeekDays.map((d) => {
-                  const selected = sameCalendarDay(d, nativeSelectedDate);
-                  const isWk = d.getDay() === 0 || d.getDay() === 6;
-                  return (
-                    <button
-                      key={d.toISOString()}
-                      type="button"
-                      onClick={() => pickNativeDay(d)}
-                      className={cn(
-                        "flex min-h-[5rem] min-w-0 flex-col items-center justify-center rounded-full px-0.5 transition-all active:scale-95",
-                        selected
-                          ? "bg-pastel-lilac text-pastel-lilac-foreground shadow-card"
-                          : "bg-muted text-muted-foreground",
-                        isWk && !selected && "opacity-65",
-                      )}
-                    >
-                      <span className="text-[10px] font-semibold uppercase">{formatWeekdayShort(d)}</span>
-                      <span className="text-lg font-semibold tabular-nums">{d.getDate()}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="h-auto min-h-[5rem] w-10 shrink-0 rounded-full border-border/80 shadow-card"
-                aria-label={t("next_week")}
-                onClick={() => shiftNativeWeek(1)}
-              >
-                <ChevronRight className="h-5 w-5" />
-              </Button>
-            </div>
+            <NativeWeekStrip
+              locale={i18n.language}
+              selectedDay={nativeSelectedDate}
+              onSelectDay={pickNativeDay}
+              markedIso={nativeMarkedDays}
+              todayLabel={t("today")}
+              prevAria={t("prev_week")}
+              nextAria={t("next_week")}
+            />
+
+            {scheduleView === "aulas" && showTurmaPickerNative ? (
+              <Select value={classroomFilter} onValueChange={setClassroomFilter}>
+                <SelectTrigger className="h-12 w-full rounded-full bg-card shadow-card">
+                  <SelectValue placeholder={t("class_placeholder")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {classrooms.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : null}
 
             <div
               role="tablist"
@@ -633,7 +641,7 @@ const Horarios = () => {
               </button>
             </div>
 
-            {scheduleView === "aulas" ? (
+            {scheduleView === "aulas" && !isTeacher ? (
               <div className="flex flex-wrap items-center gap-2">
                 {(() => {
                   const Meta = SHIFT_SHAPE[effectiveShift];
@@ -654,38 +662,45 @@ const Horarios = () => {
             ) : null}
 
             {scheduleView === "aulas" && !isParent && isAdmin && !isStudent && (
-              <div className="flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                <div className="min-w-[9.5rem] flex-1">
-                  <Select value={subjectFilter} onValueChange={setSubjectFilter}>
-                    <SelectTrigger className="rounded-full bg-card shadow-card">
-                      <SelectValue placeholder={t("subject_placeholder")} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={ALL}>{t("all_subjects")}</SelectItem>
-                      {subjects.map((s) => (
-                        <SelectItem key={s.id} value={s.id}>
-                          {s.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="min-w-[9.5rem] flex-1">
-                  <Select value={teacherFilter} onValueChange={setTeacherFilter}>
-                    <SelectTrigger className="rounded-full bg-card shadow-card">
-                      <SelectValue placeholder={t("teacher_placeholder")} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={ALL}>{t("all_teachers")}</SelectItem>
-                      {teachers.map((tm) => (
-                        <SelectItem key={tm.id} value={tm.id}>
-                          {tm.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
+              <>
+                <NativeFiltersToggle
+                  open={nativeFiltersOpen}
+                  onToggle={() => setNativeFiltersOpen((open) => !open)}
+                  closedLabel={t("filters_btn")}
+                  openLabel={t("filters_hide")}
+                  count={[subjectFilter !== ALL, teacherFilter !== ALL].filter(Boolean).length}
+                />
+                {nativeFiltersOpen && (
+                  <div className="grid grid-cols-1 gap-3 rounded-2xl bg-card p-3 shadow-card">
+                    <Select value={subjectFilter} onValueChange={setSubjectFilter}>
+                      <SelectTrigger className="h-11 rounded-full">
+                        <SelectValue placeholder={t("subject_placeholder")} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={ALL}>{t("all_subjects")}</SelectItem>
+                        {subjects.map((s) => (
+                          <SelectItem key={s.id} value={s.id}>
+                            {s.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Select value={teacherFilter} onValueChange={setTeacherFilter}>
+                      <SelectTrigger className="h-11 rounded-full">
+                        <SelectValue placeholder={t("teacher_placeholder")} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={ALL}>{t("all_teachers")}</SelectItem>
+                        {teachers.map((tm) => (
+                          <SelectItem key={tm.id} value={tm.id}>
+                            {tm.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+              </>
             )}
 
             {scheduleView === "aulas" && !isParent && conflicts.size > 0 && (
@@ -694,6 +709,8 @@ const Horarios = () => {
                 <span>{t("conflicts_banner_native", { count: conflicts.size })}</span>
               </div>
             )}
+
+            <NativeDayHeading locale={i18n.language} day={nativeSelectedDate} />
 
             <div className="space-y-0 pt-2" key={`native-view-${scheduleView}`}>
               {loading ? (
@@ -721,7 +738,7 @@ const Horarios = () => {
                 </div>
               ) : nativeTimeline.length === 0 ? (
                 <div className="rounded-2xl bg-card px-4 py-10 text-center text-sm text-muted-foreground shadow-card">
-                  {t("empty_timeline", { shift: shiftNameOf(effectiveShift) })}
+                  {isTeacher ? t("empty_timeline_teacher") : t("empty_timeline", { shift: shiftNameOf(effectiveShift) })}
                 </div>
               ) : (
                 nativeTimeline.map((row) => {
@@ -842,7 +859,9 @@ const Horarios = () => {
                           </div>
                           <p className="mt-2 inline-flex items-center gap-1 text-[11px] opacity-85">
                             <User className="h-3 w-3 shrink-0" />
-                            <span className="truncate">{teacherName}</span>
+                            <span className="truncate">
+                              {isTeacher ? classroomMap.get(s.classroom_id) ?? "—" : teacherName}
+                            </span>
                           </p>
                           {conflict ? (
                             <p className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-destructive">
@@ -879,7 +898,9 @@ const Horarios = () => {
             <p className="mt-1 text-sm text-muted-foreground">
               {isParent
                 ? t("subtitle_parent")
-                : t("subtitle_admin")}
+                : isTeacher
+                  ? t("subtitle_teacher")
+                  : t("subtitle_admin")}
             </p>
           </div>
           {scheduleView === "aulas" && !isParent && !isStudent && isAdmin && (
@@ -932,8 +953,9 @@ const Horarios = () => {
           </button>
         </div>
 
-        {scheduleView === "aulas" && !isParent && (
+        {scheduleView === "aulas" && !isParent && !isTeacher && (
         <div className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-card p-3 shadow-card sm:flex-row sm:flex-wrap sm:items-end">
+          {!isTeacher && (
           <div className="min-w-[12rem] flex-1">
             <label className="mb-1 block text-xs font-semibold text-muted-foreground">{t("filter_class")}</label>
             <Select value={classroomFilter} onValueChange={setClassroomFilter} disabled={classrooms.length === 0 || isStudent}>
@@ -943,6 +965,7 @@ const Horarios = () => {
               </SelectContent>
             </Select>
           </div>
+          )}
           <div className="w-full sm:w-40">
             <label className="mb-1 block text-xs font-semibold text-muted-foreground">{t("filter_shift")}</label>
             <Select
@@ -997,10 +1020,12 @@ const Horarios = () => {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4">
             <div className="flex items-center gap-3">
               <h2 className="text-base font-bold text-foreground">{t("weekly_heading")}</h2>
+              {!isTeacher && (
               <span className={cn("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold", SHIFT_SHAPE[effectiveShift].classes)}>
                 <ShiftIcon className="h-3.5 w-3.5" />
                 {shiftNameOf(effectiveShift)}
               </span>
+              )}
             </div>
             <span className="text-xs text-muted-foreground">
               {t("lessons_and_blocks", {

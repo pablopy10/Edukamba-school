@@ -1,6 +1,7 @@
 {
   "title": "Transport scolaire",
   "subtitle": "Itinéraires et inscriptions ; règles avancées ; liste des frais pour encaisser et émettre la facture.",
+  "subtitle_native": "Choisissez l’onglet et trouvez l’itinéraire.",
   "new_route": "Nouvel itinéraire",
   "fab_new_route": "Nouvel itinéraire",
   "fab_enroll": "Inscrire un élève",

@@ -1,6 +1,7 @@
 {
   "title": "Repas",
   "subtitle": "Formules et inscriptions ; règles avancées ; liste des frais pour encaisser et émettre la facture.",
+  "subtitle_native": "Choisissez l’onglet pour voir les formules ou les inscriptions.",
   "enroll_student": "Inscrire un élève",
   "enroll_short": "Inscrire",
   "enroll_fab": "+ Inscrire",

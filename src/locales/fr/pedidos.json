@@ -1,6 +1,10 @@
 {
   "title": "Demandes d'absence",
   "subtitle": "Créez, approuvez et gérez les demandes de votre équipe.",
+  "subtitle_native": "Touchez une demande pour voir le détail.",
+  "filters_btn": "Dates",
+  "filters_hide": "Masquer les dates",
+  "tap_for_detail": "Touchez pour voir la demande",
   "new_request": "Nouvelle demande",
   "fab_aria": "Nouvelle demande",
   "stat_total": "Total",

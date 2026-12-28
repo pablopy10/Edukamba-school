@@ -30,6 +30,13 @@ import {
 import { cn } from "@/lib/utils";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
 import { showPageKpiCards, isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME, NATIVE_MOBILE_FAB_LABELED_BUTTON_CLASSNAME } from "@/lib/nativeApp";
+import {
+  NativeChip,
+  NativeChipRow,
+  NativePageHeader,
+  NativeSearchField,
+  NATIVE_TAB_LIST_CLASSNAME,
+} from "@/components/native/NativePageChrome";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { ActivityFormDialog, type ActivityRow } from "@/components/extracurriculares/ActivityFormDialog";
@@ -471,6 +478,9 @@ const Extracurriculares = () => {
           native && ((hubTab === "atividades" && canEdit) || (hubTab === "inscricoes" && canEnroll)) && "relative pb-28",
         )}
       >
+        {native ? (
+          <NativePageHeader title={t("title")} subtitle={t("subtitle_native")} />
+        ) : (
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("title")}</h1>
@@ -508,9 +518,10 @@ const Extracurriculares = () => {
             </Button>
           )}
         </div>
+        )}
 
         <Tabs value={hubTab} onValueChange={(v) => changeHubTab(v as HubTab)} className="w-full">
-          <TabsList className="flex h-auto w-full flex-wrap gap-1 py-2">
+          <TabsList className={cn("flex h-auto w-full flex-wrap gap-1 py-2", native && NATIVE_TAB_LIST_CLASSNAME)}>
             <TabsTrigger value="atividades">{t("tab_activities")}</TabsTrigger>
             <TabsTrigger value="inscricoes">{t("tab_enrollments")}</TabsTrigger>
             {canManageChargeRules && <TabsTrigger value="regras">{t("tab_rules")}</TabsTrigger>}
@@ -558,6 +569,9 @@ const Extracurriculares = () => {
               </div>
             )}
 
+            {native ? (
+              <NativeSearchField value={search} onChange={setSearch} placeholder={t("search_placeholder")} />
+            ) : (
             <div className="flex flex-wrap items-center gap-3">
               <div className="relative flex-1 min-w-[220px]">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -591,7 +605,25 @@ const Extracurriculares = () => {
                 </div>
               )}
             </div>
+            )}
 
+            {native ? (
+              <NativeChipRow>
+                <NativeChip active={categoryFilter === "todas"} onClick={() => setCategoryFilter("todas")}>
+                  {t("filter_all")}
+                </NativeChip>
+                {(Object.keys(categoryMeta) as ActivityCategory[]).map((cat) => (
+                  <NativeChip
+                    key={cat}
+                    active={categoryFilter === cat}
+                    onClick={() => setCategoryFilter(cat)}
+                    className={categoryMeta[cat].color}
+                  >
+                    {categoryMeta[cat].label}
+                  </NativeChip>
+                ))}
+              </NativeChipRow>
+            ) : (
             <div className="flex flex-wrap items-center gap-2">
               <Filter className="h-4 w-4 text-muted-foreground" />
               <button
@@ -624,6 +656,7 @@ const Extracurriculares = () => {
                 );
               })}
             </div>
+            )}
 
             {loading ? (
               <div className="rounded-2xl bg-card p-12 text-center text-sm text-muted-foreground shadow-card">{t("loading")}</div>

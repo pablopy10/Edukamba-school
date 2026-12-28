@@ -9,6 +9,7 @@ function scopeFingerprint(s: HorariosFetchScope): string {
     s.isStudent ? "s" : "",
     s.parentClassroomIds.slice().sort().join(","),
     s.teacherClassroomIds.slice().sort().join(","),
+    s.teacherProfileId ?? "",
     s.studentClassroomId ?? "",
     s.studentSubjectIds.slice().sort().join(","),
     s.studentTeacherIds.slice().sort().join(","),

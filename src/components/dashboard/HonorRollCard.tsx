@@ -140,7 +140,7 @@ export const HonorRollCard = () => {
   }, [selectedTermId, terms, selectedYearId, minAverage]);
 
   return (
-    <div className="flex h-full flex-col gap-4 rounded-2xl bg-card p-5 shadow-card">
+    <div className="honor-roll-card flex h-full flex-col gap-4 rounded-2xl bg-card p-5 shadow-card">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-2">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-pastel-yellow text-pastel-yellow-foreground">
@@ -171,7 +171,7 @@ export const HonorRollCard = () => {
           {t("dashboard.honor_roll.empty", { min: minAverage })}
         </p>
       ) : (
-        <ol className="flex max-h-[calc(5*2.25rem+4*0.5rem)] flex-col gap-2 overflow-y-auto overscroll-contain pr-2 -mr-2">
+        <ol className="honor-roll-scroll flex max-h-[calc(5*2.25rem+4*0.5rem)] flex-col gap-2 overflow-y-auto overscroll-contain pr-2 -mr-2">
           {entries.map((e, i) => (
             <li key={e.id} className="flex h-9 shrink-0 items-center gap-3">
               <span
