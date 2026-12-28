@@ -1,4 +1,5 @@
 import type { UserRole } from "@/hooks/useUserRole";
+import { isEnrollmentRestrictedInApp } from "@/lib/nativeApp";
 import { canValidateSchoolPaymentProofs, isSchoolSettingsAdmin } from "@/lib/schoolStaffRoles";
 
 type StaffOperationalRole = Exclude<
@@ -251,6 +252,7 @@ export function isNavPathAllowedForRole(role: UserRole | null, rawPath: string):
   if (role == null) return false;
   const path = normalizeNavPath(rawPath);
   if (role === "ADMIN" || role === "SUPER_ADMIN") return true;
+  if (pathMatchesNavPrefix(path, "/matriculas") && isEnrollmentRestrictedInApp(role)) return false;
   if (pathMatchesNavPrefix(path, "/perfil")) return true;
   // Deep-links de notificação: qualquer membro (exceto aluno) pode ver as próprias.
   if (pathMatchesNavPrefix(path, "/reclamacoes") && role !== "STUDENT") return true;

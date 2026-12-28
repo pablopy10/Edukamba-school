@@ -214,3 +214,40 @@ html.capacitor-native {
 html.capacitor-native body {
   overscroll-behavior-y: contain;
 }
+
+/*
+ * iOS esconde o valor dos campos nativos de data/hora quando o input usa display:flex
+ * ou quando a largura corta o controlo. Manter o texto e o ícone visíveis.
+ */
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"],
+input[type="month"] {
+  display: block;
+  min-width: 0;
+  min-height: 2.5rem;
+  color: hsl(var(--foreground));
+  line-height: 1.25rem;
+}
+
+input[type="date"]::-webkit-datetime-edit,
+input[type="time"]::-webkit-datetime-edit,
+input[type="datetime-local"]::-webkit-datetime-edit,
+input[type="month"]::-webkit-datetime-edit,
+input[type="date"]::-webkit-datetime-edit-fields-wrapper,
+input[type="time"]::-webkit-datetime-edit-fields-wrapper,
+input[type="datetime-local"]::-webkit-datetime-edit-fields-wrapper,
+input[type="month"]::-webkit-datetime-edit-fields-wrapper {
+  display: inline-flex;
+  min-width: 0;
+  padding: 0;
+  color: inherit;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+input[type="month"]::-webkit-calendar-picker-indicator {
+  opacity: 0.72;
+  cursor: pointer;
+}

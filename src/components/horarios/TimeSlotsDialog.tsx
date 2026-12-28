@@ -193,15 +193,15 @@ export const TimeSlotsDialog = ({ open, onOpenChange, schoolId, onSaved, fullScr
                         <Label className="text-xs">{t("label_field")}</Label>
                         <Input value={slot.label ?? ""} onChange={(e) => updateSlot(idx, { label: e.target.value })} placeholder={t("label_placeholder")} />
                       </div>
-                      <div className="col-span-5 sm:col-span-2">
+                      <div className="col-span-12 sm:col-span-2">
                         <Label className="text-xs">{t("start")}</Label>
                         <Input type="time" value={slot.start_time} onChange={(e) => updateSlot(idx, { start_time: e.target.value })} />
                       </div>
-                      <div className="col-span-5 sm:col-span-2">
+                      <div className="col-span-12 sm:col-span-2">
                         <Label className="text-xs">{t("end")}</Label>
                         <Input type="time" value={slot.end_time} onChange={(e) => updateSlot(idx, { end_time: e.target.value })} />
                       </div>
-                      <div className="col-span-2 sm:col-span-2 flex items-center gap-2">
+                      <div className="col-span-12 flex items-center gap-2 sm:col-span-2">
                         <Switch checked={slot.is_break} onCheckedChange={(v) => updateSlot(idx, { is_break: v })} />
                         <Label className="text-xs">{t("break_toggle")}</Label>
                       </div>

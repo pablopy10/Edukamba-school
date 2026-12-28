@@ -474,7 +474,7 @@ const Reclamacoes = () => {
                         value={statusDraft}
                         onValueChange={(v) => setStatusDraft(v as ComplaintStatus)}
                       >
-                        <SelectTrigger className="w-[200px]">
+                        <SelectTrigger className="w-full sm:w-[200px]">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>

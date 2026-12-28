@@ -21,7 +21,7 @@ import {
   Dot,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { isMobileAppExperience } from "@/lib/nativeApp";
+import { isMobileAppExperience, showPageKpiCards } from "@/lib/nativeApp";
 import { intlLocaleTagFromLng } from "@/lib/intlLocale";
 import { resolveNotificationPath } from "@/lib/deepLink";
 
@@ -258,25 +258,26 @@ const Notificacoes = () => {
           </div>
         </div>
 
-        {/* Stats */}
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <div className="rounded-2xl bg-card p-5 shadow-card">
-            <span className="inline-block rounded-full bg-pastel-blue px-3 py-1 text-xs font-medium text-pastel-blue-foreground">{t("kpi_total")}</span>
-            <p className="mt-3 text-3xl font-bold text-foreground">{counts.total}</p>
+        {showPageKpiCards() && (
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <div className="rounded-2xl bg-card p-5 shadow-card">
+              <span className="inline-block rounded-full bg-pastel-blue px-3 py-1 text-xs font-medium text-pastel-blue-foreground">{t("kpi_total")}</span>
+              <p className="mt-3 text-3xl font-bold text-foreground">{counts.total}</p>
+            </div>
+            <div className="rounded-2xl bg-card p-5 shadow-card">
+              <span className="inline-block rounded-full bg-pastel-yellow px-3 py-1 text-xs font-medium text-pastel-yellow-foreground">{t("kpi_unread")}</span>
+              <p className="mt-3 text-3xl font-bold text-foreground">{counts.unread}</p>
+            </div>
+            <div className="rounded-2xl bg-card p-5 shadow-card">
+              <span className="inline-block rounded-full bg-pastel-green px-3 py-1 text-xs font-medium text-pastel-green-foreground">{t("kpi_read")}</span>
+              <p className="mt-3 text-3xl font-bold text-foreground">{counts.total - counts.unread - counts.archived}</p>
+            </div>
+            <div className="rounded-2xl bg-card p-5 shadow-card">
+              <span className="inline-block rounded-full bg-pastel-pink px-3 py-1 text-xs font-medium text-pastel-pink-foreground">{t("kpi_archived")}</span>
+              <p className="mt-3 text-3xl font-bold text-foreground">{counts.archived}</p>
+            </div>
           </div>
-          <div className="rounded-2xl bg-card p-5 shadow-card">
-            <span className="inline-block rounded-full bg-pastel-yellow px-3 py-1 text-xs font-medium text-pastel-yellow-foreground">{t("kpi_unread")}</span>
-            <p className="mt-3 text-3xl font-bold text-foreground">{counts.unread}</p>
-          </div>
-          <div className="rounded-2xl bg-card p-5 shadow-card">
-            <span className="inline-block rounded-full bg-pastel-green px-3 py-1 text-xs font-medium text-pastel-green-foreground">{t("kpi_read")}</span>
-            <p className="mt-3 text-3xl font-bold text-foreground">{counts.total - counts.unread - counts.archived}</p>
-          </div>
-          <div className="rounded-2xl bg-card p-5 shadow-card">
-            <span className="inline-block rounded-full bg-pastel-pink px-3 py-1 text-xs font-medium text-pastel-pink-foreground">{t("kpi_archived")}</span>
-            <p className="mt-3 text-3xl font-bold text-foreground">{counts.archived}</p>
-          </div>
-        </div>
+        )}
 
         {/* Tabs + category filter */}
         <div className="flex flex-col gap-3 rounded-2xl bg-card p-3 shadow-card md:flex-row md:items-center md:justify-between">

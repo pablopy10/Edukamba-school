@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { intlLocaleTagFromLng } from "@/lib/intlLocale";
+import { useUserRole } from "@/hooks/useUserRole";
+import { isEnrollmentRestrictedInApp } from "@/lib/nativeApp";
 
 type ResultType = "aluno" | "professor" | "matricula" | "curso" | "turma" | "evento" | "avaliacao" | "documento" | "mensagem" | "notificacao";
 
@@ -38,6 +40,8 @@ const Pesquisa = () => {
   const { t, i18n } = useTranslation("pages");
   const { t: tc } = useTranslation("common");
   const navigate = useNavigate();
+  const { role, loading: roleLoading } = useUserRole();
+  const showEnrollments = !roleLoading && !isEnrollmentRestrictedInApp(role);
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState(() => params.get("q") ?? "");
   const [filter, setFilter] = useState<FilterType>("all");
@@ -156,10 +160,12 @@ const Pesquisa = () => {
             .ilike("content", like)
             .order("created_at", { ascending: false })
             .limit(20),
-          supabase
-            .from("enrollments")
-            .select("id, status, enrolled_at, students(full_name, enrollment_number), classrooms(name)")
-            .limit(50),
+          showEnrollments
+            ? supabase
+                .from("enrollments")
+                .select("id, status, enrolled_at, students(full_name, enrollment_number), classrooms(name)")
+                .limit(50)
+            : null,
         ]);
 
         if (cancelled) return;
@@ -269,7 +275,7 @@ const Pesquisa = () => {
           });
         });
 
-        enrollmentsRes.data?.forEach((e: any) => {
+        enrollmentsRes?.data?.forEach((e) => {
           const name = e.students?.full_name ?? "";
           const num = e.students?.enrollment_number ?? "";
           if (!name.toLowerCase().includes(lower) && !num.toLowerCase().includes(lower)) return;
@@ -298,7 +304,7 @@ const Pesquisa = () => {
       cancelled = true;
       clearTimeout(handle);
     };
-  }, [query, t, i18n.language, tc]);
+  }, [query, t, i18n.language, tc, showEnrollments]);
 
   const filtered = useMemo(() => {
     if (filter === "all") return results;
@@ -324,12 +330,17 @@ const Pesquisa = () => {
   const filterTabs: { id: FilterType; label: string }[] = useMemo(
     () => [
       { id: "all", label: tc("shared.all") },
-      ...(Object.keys(typeMeta) as ResultType[]).map((k) => ({ id: k as FilterType, label: typeMeta[k].label })),
+      ...(Object.keys(typeMeta) as ResultType[])
+        .filter((k) => k !== "matricula" || showEnrollments)
+        .map((k) => ({ id: k, label: typeMeta[k].label })),
     ],
-    [typeMeta, tc],
+    [typeMeta, tc, showEnrollments],
   );
 
-  const suggestionChips = useMemo(() => t("pesquisa.suggestions", { returnObjects: true }) as string[], [t]);
+  const suggestionChips = useMemo(() => {
+    const suggestions = t("pesquisa.suggestions", { returnObjects: true }) as string[];
+    return showEnrollments ? suggestions : suggestions.filter((s) => s !== t("pesquisa.ctx_enrollment_title"));
+  }, [t, showEnrollments]);
 
   return (
     <>

@@ -325,6 +325,28 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
     };
   }, [searchOpen]);
 
+  // No iOS o teclado desloca o visual viewport; manter o painel no topo visível.
+  useEffect(() => {
+    if (!searchOpen) return;
+    const pin = () => {
+      const panel = document.querySelector<HTMLElement>('[data-native-dialog="top"]');
+      const viewport = window.visualViewport;
+      if (!panel || !viewport) return;
+      panel.style.top = `${Math.max(0, Math.round(viewport.offsetTop))}px`;
+    };
+    pin();
+    window.visualViewport?.addEventListener("resize", pin);
+    window.visualViewport?.addEventListener("scroll", pin);
+    window.addEventListener("resize", pin);
+    return () => {
+      window.visualViewport?.removeEventListener("resize", pin);
+      window.visualViewport?.removeEventListener("scroll", pin);
+      window.removeEventListener("resize", pin);
+      const panel = document.querySelector<HTMLElement>('[data-native-dialog="top"]');
+      if (panel) panel.style.top = "";
+    };
+  }, [searchOpen]);
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const term = q.trim();
@@ -442,15 +464,16 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
 
         <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
           <DialogContent
-            className="gap-4 sm:max-w-md"
+            nativeMotion="top"
+            className="gap-3 sm:max-w-md"
             onOpenAutoFocus={(event) => {
               event.preventDefault();
               focusSearchInput();
             }}
           >
-            <DialogHeader>
+            <DialogHeader className="pr-8 text-left">
               <DialogTitle>{t("topbar.search_dialog_title")}</DialogTitle>
-              <DialogDescription>{t("topbar.search_dialog_desc")}</DialogDescription>
+              <DialogDescription className="sr-only">{t("topbar.search_dialog_desc")}</DialogDescription>
             </DialogHeader>
             <form onSubmit={submit} className="flex flex-col gap-3">
               <div className="relative">
@@ -461,14 +484,15 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
                   enterKeyHint="search"
                   autoCapitalize="sentences"
                   autoComplete="off"
+                  autoCorrect="off"
                   autoFocus
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
                   placeholder={t("topbar.search_placeholder")}
-                  className="pl-10"
+                  className="h-12 pl-10 text-base"
                 />
               </div>
-              <Button type="submit" className="w-full sm:w-auto">
+              <Button type="submit" className="w-full">
                 {t("topbar.search_submit")}
               </Button>
             </form>

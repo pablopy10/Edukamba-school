@@ -182,7 +182,8 @@ function SidebarNavigation({
   const itemVisible = (item: NavItem): boolean => {
     if (native && isDashboardRouteBlockedOnNative(item.to, role)) return false;
     if (roleLoading || role === null) return false;
-    if (native && isNativePrimaryPath(role, item.to)) return false;
+    const teacherAssessments = role === "TEACHER" && item.moduleKey === "avaliacoes";
+    if (native && !teacherAssessments && isNativePrimaryPath(role, item.to)) return false;
     if (item.parentOnly && !isParent) return false;
     if (item.hideForParent && isParent) return false;
     const nativeManagerItem = native && isNativeOpsManager(role) && isNativeManagerPathAllowed(item.to);

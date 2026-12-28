@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { ArrowLeft, Mail, Phone, MapPin, Calendar, GraduationCap, BookOpen, Clock, CheckCircle2, XCircle, AlertCircle, Users, FileText, Pencil, Loader2, TrendingUp, Wallet, Bell, Upload, Paperclip, History, ArrowRightLeft, ArrowUpRight, ClipboardList } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isEnrollmentRestrictedInApp, isMobileAppExperience } from "@/lib/nativeApp";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
@@ -173,11 +174,43 @@ const StatPill = ({ label, value, color }: { label: string; value: string; color
   </div>
 );
 
+const EnrollmentStatus = ({ status }: { status: string | null }) => (
+  <span className={cn(
+    "rounded-full px-3 py-1 text-xs font-medium",
+    status === "ACTIVE" ? avatarStyles.green :
+    status === "PENDING" ? avatarStyles.yellow :
+    status === "CANCELLED" ? avatarStyles.pink :
+    "bg-muted text-foreground",
+  )}>
+    {status === "ACTIVE" ? "Confirmada" : status === "PENDING" ? "Pendente" : status === "CANCELLED" ? "Cancelada" : (status ?? "—")}
+  </span>
+);
+
+const EnrollmentGrade = ({ entry, previous }: { entry: EnrollmentHistoryRow; previous?: EnrollmentHistoryRow }) => {
+  const grade = entry.classroom?.grade_level;
+  const promoted = previous?.result === "APROVADO" && previous.classroom?.grade_level !== grade;
+  return (
+    <>
+      {grade ?? "—"}
+      {promoted && (
+        <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-pastel-green/40 px-2 py-0.5 text-[10px] font-semibold text-pastel-green-foreground">
+          <ArrowUpRight className="h-3 w-3" /> Subiu
+        </span>
+      )}
+    </>
+  );
+};
+
+const averageStyle = (avg: number) =>
+  avatarStyles[avg >= 16 ? "green" : avg >= 14 ? "blue" : avg >= 10 ? "yellow" : "pink"];
+
 const AlunoPerfil = () => {
   const { id } = useParams<{ id: string }>();
+  const useCards = isMobileAppExperience();
   const { user } = useAuth();
   const { role, loading: roleLoading } = useUserRole();
   const { canWrite: canWriteAlunos } = useModuleAccess("alunos");
+  const showEnrollments = !isEnrollmentRestrictedInApp(role);
   const isTeacher = role === "TEACHER";
   const isParent = role === "PARENT";
   const isStudent = role === "STUDENT";
@@ -313,10 +346,12 @@ const AlunoPerfil = () => {
       }
 
       // Enrollment history (across all academic years)
-      const { data: histRows } = await supabase
-        .from("enrollments")
-        .select("id, enrolled_at, status, result, result_notes, result_published_at, classrooms(id, name, grade_level), academic_years(id, label, start_date, end_date, is_active)")
-        .eq("student_id", id);
+      const { data: histRows } = showEnrollments
+        ? await supabase
+            .from("enrollments")
+            .select("id, enrolled_at, status, result, result_notes, result_published_at, classrooms(id, name, grade_level), academic_years(id, label, start_date, end_date, is_active)")
+            .eq("student_id", id)
+        : { data: [] };
       if (!cancelled) {
         const mapped = (histRows ?? []).map((r) => {
           const row = r as unknown as {
@@ -443,7 +478,7 @@ const AlunoPerfil = () => {
     return () => {
       cancelled = true;
     };
-  }, [id, roleLoading, isParent, isStudent, user?.id]);
+  }, [id, roleLoading, isParent, isStudent, user?.id, showEnrollments]);
 
   const sendReminder = async (fee: FeeRow) => {
     if (!student) return;
@@ -803,15 +838,17 @@ const AlunoPerfil = () => {
                 <p className="truncate text-sm font-medium text-foreground">{formatDate(student.birth_date)}</p>
               </div>
             </div>
-            <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-pastel-yellow/50 text-pastel-yellow-foreground">
-                <Calendar className="h-4 w-4" strokeWidth={1.75} />
+            {showEnrollments && (
+              <div className="flex items-start gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-pastel-yellow/50 text-pastel-yellow-foreground">
+                  <Calendar className="h-4 w-4" strokeWidth={1.75} />
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Matriculado em</p>
+                  <p className="text-sm font-medium text-foreground">{formatDate(enrolledAtDisplay)}</p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Matriculado em</p>
-                <p className="text-sm font-medium text-foreground">{formatDate(enrolledAtDisplay)}</p>
-              </div>
-            </div>
+            )}
           </div>
         </div>
 
@@ -824,14 +861,14 @@ const AlunoPerfil = () => {
         </div>
 
         {/* Histórico de matrículas */}
-        <div className="rounded-2xl bg-card shadow-card">
+        {showEnrollments && <div className="rounded-2xl bg-card shadow-card">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-5">
             <div className="flex items-center gap-2">
               <History className="h-5 w-5 text-pastel-blue-foreground" strokeWidth={1.75} />
               <h2 className="text-lg font-bold text-foreground">Histórico de Matrículas</h2>
             </div>
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-muted-foreground">{enrollmentHistory.length} ano(s) lectivo(s)</span>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xs text-muted-foreground">{enrollmentHistory.length} {enrollmentHistory.length === 1 ? "ano lectivo" : "anos lectivos"}</span>
               {canWriteAlunos && (
                 <Button asChild size="sm" variant="outline" className="gap-2">
                   <Link to="/matriculas">
@@ -844,6 +881,35 @@ const AlunoPerfil = () => {
           </div>
           {enrollmentHistory.length === 0 ? (
             <p className="py-8 text-center text-sm text-muted-foreground">Sem histórico de matrículas.</p>
+          ) : useCards ? (
+            <ul className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 xl:grid-cols-3">
+              {enrollmentHistory.map((entry, index) => (
+                <li key={entry.id} className="min-w-0 rounded-xl border border-border bg-card p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="flex flex-wrap items-center gap-2 font-semibold text-foreground">
+                      <span className="sr-only">Ano lectivo </span>
+                      {entry.year?.label ?? "—"}
+                      {entry.year?.is_active && (
+                        <span className="rounded-full bg-pastel-blue/50 px-2 py-0.5 text-xs font-medium text-pastel-blue-foreground">Actual</span>
+                      )}
+                    </h3>
+                    <EnrollmentStatus status={entry.status} />
+                  </div>
+                  <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Turma</dt>
+                      <dd className="mt-1 break-words font-medium text-foreground">{entry.classroom?.name ?? "—"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Classe</dt>
+                      <dd className="mt-1 break-words font-medium text-foreground">
+                        <EnrollmentGrade entry={entry} previous={enrollmentHistory[index + 1]} />
+                      </dd>
+                    </div>
+                  </dl>
+                </li>
+              ))}
+            </ul>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -856,10 +922,7 @@ const AlunoPerfil = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {enrollmentHistory.map((h, idx) => {
-                    const prev = enrollmentHistory[idx + 1];
-                    const promoted = prev && prev.result === "APROVADO" && prev.classroom?.grade_level !== h.classroom?.grade_level;
-                    return (
+                  {enrollmentHistory.map((h, idx) => (
                       <tr key={h.id} className="border-b border-border last:border-0 hover:bg-muted/40">
                         <td className="py-3 pl-5 pr-4">
                           <div className="font-medium text-foreground">
@@ -873,32 +936,18 @@ const AlunoPerfil = () => {
                           <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-foreground">{h.classroom?.name ?? "—"}</span>
                         </td>
                         <td className="py-3 pr-4 text-muted-foreground">
-                          {h.classroom?.grade_level ?? "—"}
-                          {promoted && (
-                            <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-pastel-green/40 px-2 py-0.5 text-[10px] font-semibold text-pastel-green-foreground">
-                              <ArrowUpRight className="h-3 w-3" /> Subiu
-                            </span>
-                          )}
+                          <EnrollmentGrade entry={h} previous={enrollmentHistory[idx + 1]} />
                         </td>
                         <td className="py-3 pr-4">
-                          <span className={cn(
-                            "rounded-full px-3 py-1 text-xs font-medium",
-                            h.status === "ACTIVE" ? "bg-pastel-green text-pastel-green-foreground" :
-                            h.status === "PENDING" ? "bg-pastel-yellow text-pastel-yellow-foreground" :
-                            h.status === "CANCELLED" ? "bg-pastel-pink text-pastel-pink-foreground" :
-                            "bg-muted text-foreground"
-                          )}>
-                            {h.status === "ACTIVE" ? "Confirmada" : h.status === "PENDING" ? "Pendente" : h.status === "CANCELLED" ? "Cancelada" : (h.status ?? "—")}
-                          </span>
+                          <EnrollmentStatus status={h.status} />
                         </td>
                       </tr>
-                    );
-                  })}
+                  ))}
                 </tbody>
               </table>
             </div>
           )}
-        </div>
+        </div>}
 
         {/* Saúde / Portaria (ficha 360º) */}
         <div className="rounded-2xl bg-card shadow-card">
@@ -1280,7 +1329,7 @@ const AlunoPerfil = () => {
 
         {/* Grades */}
         <div className="rounded-2xl bg-card shadow-card">
-          <div className="flex items-center justify-between border-b border-border p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-5">
             <div className="flex items-center gap-2">
               <TrendingUp className="h-5 w-5 text-pastel-lilac-foreground" strokeWidth={1.75} />
               <h2 className="text-lg font-bold text-foreground">Médias por Disciplina</h2>
@@ -1289,6 +1338,36 @@ const AlunoPerfil = () => {
           </div>
           {subjectsAvg.length === 0 ? (
             <p className="py-8 text-center text-sm text-muted-foreground">Sem notas registadas.</p>
+          ) : useCards ? (
+            <ul className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 xl:grid-cols-3">
+              {subjectsAvg.map(({ name, n, avg, color }) => {
+                const subjectId = subjectIdByName.get(name);
+                return (
+                  <li key={name} className="relative flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card p-4">
+                    <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", avatarStyles[color])}>
+                      <BookOpen className="h-4 w-4" strokeWidth={1.75} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="break-words text-sm font-semibold text-foreground">
+                        {subjectId ? (
+                          <Link
+                            to={`/disciplinas/${subjectId}`}
+                            className="underline decoration-border underline-offset-4 after:absolute after:inset-0 after:rounded-xl hover:text-primary focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                          >
+                            {name}
+                          </Link>
+                        ) : name}
+                      </h3>
+                      <p className="mt-1 text-xs text-muted-foreground">{n} {n === 1 ? "avaliação" : "avaliações"}</p>
+                    </div>
+                    <span className={cn("shrink-0 rounded-xl px-3 py-2 font-bold tabular-nums", averageStyle(avg))}>
+                      <span className="sr-only">Média: </span>
+                      {avg.toFixed(1)}<span className="text-xs font-medium">/20</span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -1318,13 +1397,7 @@ const AlunoPerfil = () => {
                       </td>
                       <td className="py-3.5 pr-4 text-center text-muted-foreground">{g.n}</td>
                       <td className="py-3.5 pr-5 text-center">
-                        <span className={cn(
-                          "inline-block min-w-[40px] rounded-full px-3 py-1 text-xs font-bold",
-                          g.avg >= 16 ? "bg-pastel-green text-pastel-green-foreground" :
-                          g.avg >= 14 ? "bg-pastel-blue text-pastel-blue-foreground" :
-                          g.avg >= 10 ? "bg-pastel-yellow text-pastel-yellow-foreground" :
-                          "bg-pastel-pink text-pastel-pink-foreground"
-                        )}>{g.avg.toFixed(1)}</span>
+                        <span className={cn("inline-block min-w-[40px] rounded-full px-3 py-1 text-xs font-bold", averageStyle(g.avg))}>{g.avg.toFixed(1)}</span>
                       </td>
                     </tr>
                     );
@@ -1460,12 +1533,12 @@ const AlunoPerfil = () => {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="min-w-0 space-y-2">
                 <Label htmlFor="proof-amount">Valor pago</Label>
                 <Input id="proof-amount" type="number" min="0" value={proofAmount} onChange={(e) => setProofAmount(e.target.value)} />
               </div>
-              <div className="space-y-2">
+              <div className="min-w-0 space-y-2">
                 <Label>Método</Label>
                 <Select value={proofMethod} onValueChange={setProofMethod}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
@@ -1481,7 +1554,7 @@ const AlunoPerfil = () => {
             </div>
             <div className="space-y-2">
               <Label htmlFor="proof-file">Comprovativo (imagem ou PDF)</Label>
-              <Input id="proof-file" type="file" accept="image/*,application/pdf" onChange={(e) => setProofFile(e.target.files?.[0] ?? null)} />
+              <Input id="proof-file" type="file" accept="image/*,application/pdf" className="min-w-0" onChange={(e) => setProofFile(e.target.files?.[0] ?? null)} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="proof-notes">Notas (opcional)</Label>

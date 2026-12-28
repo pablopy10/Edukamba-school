@@ -40,6 +40,11 @@ export function showPageKpiCards(): boolean {
   return !isMobileAppExperience();
 }
 
+/** Na app, o professor não consulta matrículas, nem pela pesquisa ou ficha do aluno. */
+export function isEnrollmentRestrictedInApp(role: UserRole): boolean {
+  return role === "TEACHER" && isMobileAppExperience();
+}
+
 /**
  * Botão flutuante de adicionar na app nativa: canto inferior direito do ecrã,
  * acima da bottom navigation (alinhado ao padding do main).
@@ -111,7 +116,7 @@ export function isDashboardRouteBlockedOnNative(pathname: string, role: UserRole
   );
 }
 
-/** Destinos da barra de baixo. A gaveta não os repete. */
+/** Destinos da barra de baixo. A gaveta só repete Avaliações para o professor. */
 export function nativePrimaryPaths(role: UserRole): string[] {
   if (role === "PARENT") return ["/dashboard", "/propinas", "/notas", "/eventos", "/chat"];
   if (role === "STUDENT") return ["/dashboard", "/presencas", "/horario", "/notas", "/eventos"];
