@@ -430,7 +430,7 @@ export function RecoverChargeDialog({ open, onOpenChange, initialOrigem, onRecov
           ]}
         />
 
-        <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto py-2 pr-1">
+        <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto py-2 pr-1">
           {step === 1 && (
           <>
           <div className="space-y-1.5">

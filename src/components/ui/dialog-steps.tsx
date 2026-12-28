@@ -78,17 +78,17 @@ export function DialogStepFooter({
 }) {
   const last = step >= stepCount;
   return (
-    <DialogFooter className="shrink-0 gap-2 sm:justify-between">
-      <Button type="button" variant="ghost" onClick={step === 1 ? onCancel : onBack} disabled={loading}>
+    <DialogFooter className="mt-auto shrink-0 gap-1 sm:justify-between">
+      <Button type="button" variant="ghost" className="w-full sm:w-auto" onClick={step === 1 ? onCancel : onBack} disabled={loading}>
         {step === 1 ? cancelLabel : backLabel}
       </Button>
       {last ? (
-        <Button type="button" onClick={onContinue} disabled={loading}>
+        <Button type="button" className="w-full sm:w-auto" onClick={onContinue} disabled={loading}>
           {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
           {loading && savingLabel ? savingLabel : submitLabel}
         </Button>
       ) : (
-        <Button type="button" onClick={onContinue} disabled={loading}>
+        <Button type="button" className="w-full sm:w-auto" onClick={onContinue} disabled={loading}>
           {continueLabel}
         </Button>
       )}

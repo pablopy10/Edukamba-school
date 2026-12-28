@@ -480,7 +480,7 @@ export function DebtAgreementsPanel({ schoolId }: { schoolId: string | null }) {
               { label: "Prestações", hint: "Valor, número e primeira data." },
             ]}
           />
-          <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto pr-1">
+          <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto pr-1">
             {step === 1 && (
             <>
             <div>

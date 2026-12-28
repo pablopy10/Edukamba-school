@@ -468,7 +468,7 @@ export default function LeadsCrm() {
               { label: "Aluno", hint: "Dados pretendidos e notas." },
             ]}
           />
-          <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto sm:grid-cols-2">
+          <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto sm:grid-cols-2">
             {step === 1 && (
               <>
                 <input

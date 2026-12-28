@@ -315,7 +315,7 @@ export const AssessmentFormDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[85vh] max-w-2xl flex-col">
+      <DialogContent className="flex max-h-[85vh] max-w-2xl flex-col overflow-hidden">
         <DialogHeader>
           <DialogTitle>{form.id ? t("title_edit") : t("title_create")}</DialogTitle>
         </DialogHeader>
@@ -330,7 +330,7 @@ export const AssessmentFormDialog = ({
           ]}
         />
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto pr-1 sm:grid-cols-2">
+        <div className="grid min-h-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto pr-1 sm:grid-cols-2">
           {step === 1 && (
             <>
               <div className="space-y-2 sm:col-span-2">

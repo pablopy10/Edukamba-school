@@ -39,8 +39,15 @@ export function useNativeDialogPresentation(className?: ClassValue): {
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(node);
-    for (const child of Array.from(node.children)) {
-      if (child instanceof HTMLElement) observer.observe(child);
+    const body = Array.from(node.children).find(
+      (child): child is HTMLElement => child instanceof HTMLElement && child.dataset.dialogBody != null,
+    );
+    const blocks = body ? [node, body] : [node];
+    for (const block of blocks) {
+      observer.observe(block);
+      for (const child of Array.from(block.children)) {
+        if (child instanceof HTMLElement) observer.observe(child);
+      }
     }
     window.addEventListener("resize", measure);
     return () => {

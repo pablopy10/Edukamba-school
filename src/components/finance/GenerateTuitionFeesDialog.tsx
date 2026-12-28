@@ -190,7 +190,7 @@ export function GenerateTuitionFeesDialog({
               { label: "Alunos", hint: "Confirme os alunos a processar." },
             ]}
           />
-          <div className="min-h-0 flex-1 overflow-y-auto pr-1 grid gap-3">
+          <div className="min-h-0 flex-1 overflow-y-auto pr-1 grid content-start gap-3">
             {step === 1 && (
             <>
             <div className="grid gap-2">

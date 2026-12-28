@@ -1559,7 +1559,7 @@ export const DomainChargeRulesPanel = forwardRef<DomainChargeRulesPanelHandle, P
               <DialogDescription>{ruleDetailDesc}</DialogDescription>
             </DialogHeader>
             {ruleDetailRule ? (
-              <div className="grid min-h-0 flex-1 gap-4">
+              <div className="grid min-h-0 flex-1 content-start gap-4">
                 <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-border bg-muted/25 p-3 text-sm">
                   <div className="min-w-[200px] space-y-1">
                     <p className="font-medium text-foreground">

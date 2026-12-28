@@ -7639,7 +7639,7 @@ export function PagamentosFinanceHub({
             </DialogDescription>
           </DialogHeader>
           {ruleDetailRule ? (
-            <div className="grid min-h-0 flex-1 gap-4">
+            <div className="grid min-h-0 flex-1 content-start gap-4">
               <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-border bg-muted/25 p-3 text-sm">
                 <div className="min-w-[200px] space-y-1">
                   <p className="font-medium text-foreground">{tuitionT("detail_target_prefix", { target: formatFeeRuleTarget(ruleDetailRule, tuitionT) })}</p>
@@ -7948,7 +7948,7 @@ export function PagamentosFinanceHub({
               { label: "Confirmar", hint: "Comprovativo, notas e fatura." },
             ]}
           />
-          <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto pr-1">
+          <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto pr-1">
             {recordSteps.step === 1 && (
             <>
             {!recordNeedsFile && !isParent && (

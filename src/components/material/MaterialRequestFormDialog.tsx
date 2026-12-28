@@ -161,7 +161,7 @@ export const MaterialRequestFormDialog = ({
             { label: t("step_3"), hint: t("step_3_hint") },
           ]}
         />
-        <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto py-1 pr-1 sm:grid-cols-2">
+        <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto py-1 pr-1 sm:grid-cols-2">
           {step === 1 && (
             <>
               <div className="sm:col-span-2">

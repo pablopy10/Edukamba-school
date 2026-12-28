@@ -39,7 +39,8 @@ describe("nativeDialogPresentation", () => {
     expect(NATIVE_DIALOG_SHEET_CLASSNAME).toContain("!min-w-0");
     expect(NATIVE_DIALOG_SHEET_CLASSNAME).toContain("overflow-y-auto");
     expect(NATIVE_DIALOG_FULL_CLASSNAME).toContain("!min-w-0");
-    expect(NATIVE_DIALOG_FULL_CLASSNAME).toContain("overflow-y-auto");
+    expect(NATIVE_DIALOG_FULL_CLASSNAME).toContain("overflow-hidden");
+    expect(NATIVE_DIALOG_FULL_CLASSNAME).toContain("!flex-col");
   });
 
   it("keeps the search panel at the top, above the keyboard", () => {

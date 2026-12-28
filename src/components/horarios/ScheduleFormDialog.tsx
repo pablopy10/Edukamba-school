@@ -230,7 +230,7 @@ export const ScheduleFormDialog = ({
           ]}
         />
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto pr-1 sm:grid-cols-2">
+        <div className="grid min-h-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto pr-1 sm:grid-cols-2">
           {step === 1 && (
             <>
               <div className="space-y-2">

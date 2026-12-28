@@ -251,3 +251,50 @@ input[type="month"]::-webkit-calendar-picker-indicator {
   opacity: 0.72;
   cursor: pointer;
 }
+
+/*
+ * Diálogos da app: os campos ficam agrupados no topo e as ações ficam no fundo,
+ * empilhadas e juntas. As grelhas não esticam as linhas para preencher a altura.
+ */
+[data-native-dialog="sheet"] .grid,
+[data-native-dialog="full"] .grid {
+  align-content: start;
+}
+
+[data-native-dialog="full"] > [data-dialog-body] > [data-dialog-header] {
+  flex-shrink: 0;
+}
+
+[data-native-dialog="full"] > [data-dialog-body] > [data-dialog-footer],
+[data-native-dialog="full"] > [data-dialog-body] > *:has(> [data-dialog-footer]) {
+  margin-top: auto;
+  flex-shrink: 0;
+  background: hsl(var(--background));
+}
+
+[data-native-dialog] [data-dialog-footer] {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0.25rem;
+  width: 100%;
+}
+
+[data-native-dialog] [data-dialog-footer] > * {
+  width: 100%;
+  margin-left: 0;
+  margin-top: 0;
+}
+
+@media (max-width: 639px) {
+  [data-dialog-footer] {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 0.25rem;
+  }
+
+  [data-dialog-footer] > button {
+    width: 100%;
+  }
+}

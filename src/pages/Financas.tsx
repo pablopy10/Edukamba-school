@@ -805,7 +805,7 @@ const Financas = () => {
               { label: t("expenses.step_2"), hint: t("expenses.step_2_hint") },
             ]}
           />
-          <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto pr-1">
+          <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto pr-1">
             {expSteps.step === 1 && (
               <>
                 <div className="grid gap-2">
@@ -933,7 +933,7 @@ const Financas = () => {
               { label: t("recurring.step_2"), hint: t("recurring.step_2_hint") },
             ]}
           />
-          <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto pr-1">
+          <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto pr-1">
             {recSteps.step === 1 && (
               <>
                 <div className="grid gap-2">

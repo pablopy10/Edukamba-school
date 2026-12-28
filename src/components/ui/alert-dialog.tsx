@@ -33,7 +33,7 @@ AlertDialogOverlay.displayName = AlertDialogPrimitive.Overlay.displayName;
 const AlertDialogContent = React.forwardRef<
   React.ElementRef<typeof AlertDialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content>
->(({ className, ...props }, ref) => {
+>(({ className, children, ...props }, ref) => {
   const { native, mode, setContentNode } = useNativeDialogPresentation(className);
 
   const setRefs = React.useCallback(
@@ -58,19 +58,37 @@ const AlertDialogContent = React.forwardRef<
           native && (mode === "full" ? NATIVE_DIALOG_FULL_CLASSNAME : NATIVE_DIALOG_SHEET_CLASSNAME),
         )}
         {...props}
-      />
+      >
+        {native ? (
+          <div
+            data-dialog-body=""
+            className={cn(
+              "flex min-h-0 flex-col [gap:inherit]",
+              mode === "full" && "flex-1 overflow-y-auto overscroll-contain",
+            )}
+          >
+            {children}
+          </div>
+        ) : (
+          children
+        )}
+      </AlertDialogPrimitive.Content>
     </AlertDialogPortal>
   );
 });
 AlertDialogContent.displayName = AlertDialogPrimitive.Content.displayName;
 
 const AlertDialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn("flex flex-col space-y-2 text-center sm:text-left", className)} {...props} />
+  <div data-dialog-header="" className={cn("flex flex-col space-y-2 text-center sm:text-left", className)} {...props} />
 );
 AlertDialogHeader.displayName = "AlertDialogHeader";
 
 const AlertDialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn("flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2", className)} {...props} />
+  <div
+    data-dialog-footer=""
+    className={cn("flex flex-col-reverse gap-1 sm:flex-row sm:justify-end sm:gap-2", className)}
+    {...props}
+  />
 );
 AlertDialogFooter.displayName = "AlertDialogFooter";
 
@@ -104,7 +122,7 @@ const AlertDialogCancel = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <AlertDialogPrimitive.Cancel
     ref={ref}
-    className={cn(buttonVariants({ variant: "outline" }), "mt-2 sm:mt-0", className)}
+    className={cn(buttonVariants({ variant: "outline" }), "mt-0", className)}
     {...props}
   />
 ));
