@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Mail, Phone, Calendar, GraduationCap, BookOpen, Clock, FileText, Pencil, Award, Users, Briefcase, TrendingUp, Loader2, Plus, ThumbsUp, AlertTriangle, Trash2, Star, MessageCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,6 +11,8 @@ import { academicDegreeLabel } from "@/lib/teacherAcademic";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { isMobileAppExperience } from "@/lib/nativeApp";
 import { navigateToDirectChat } from "@/lib/directChat";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { NATIVE_TAB_LIST_CLASSNAME } from "@/components/native/NativePageChrome";
 
 type AvatarColor = "lilac" | "blue" | "yellow" | "green" | "pink";
 
@@ -105,9 +107,24 @@ const StatPill = ({ label, value, color }: { label: string; value: string; color
   </div>
 );
 
+const TEACHER_PROFILE_TABS = ["visao", "horario", "turmas", "avaliacoes", "feedback"] as const;
+type TeacherProfileTab = (typeof TEACHER_PROFILE_TABS)[number];
+
 const ProfessorPerfil = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { role } = useUserRole();
+  const requestedTab = searchParams.get("tab");
+  const profileTab: TeacherProfileTab =
+    requestedTab && TEACHER_PROFILE_TABS.includes(requestedTab as TeacherProfileTab)
+      ? (requestedTab as TeacherProfileTab)
+      : "visao";
+  const setProfileTab = (value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value === "visao") next.delete("tab");
+    else next.set("tab", value);
+    setSearchParams(next, { replace: true });
+  };
   const isParent = role === "PARENT";
   const { canWrite: canWriteProfessores } = useModuleAccess("professores");
   const native = isMobileAppExperience();
@@ -436,6 +453,16 @@ const ProfessorPerfil = () => {
           <StatPill label="Disciplinas" value={String(subjectsList.length)} color="green" />
         </div>
 
+        <Tabs value={profileTab} onValueChange={setProfileTab} className="flex flex-col gap-4">
+          <TabsList className={cn("flex h-auto w-full flex-wrap justify-start gap-1", native && NATIVE_TAB_LIST_CLASSNAME)}>
+            <TabsTrigger value="visao" className={cn(native && "shrink-0")}>Visão geral</TabsTrigger>
+            <TabsTrigger value="horario" className={cn(native && "shrink-0")}>Horário</TabsTrigger>
+            <TabsTrigger value="turmas" className={cn(native && "shrink-0")}>Turmas</TabsTrigger>
+            <TabsTrigger value="avaliacoes" className={cn(native && "shrink-0")}>Avaliações</TabsTrigger>
+            <TabsTrigger value="feedback" className={cn(native && "shrink-0")}>Feedback</TabsTrigger>
+          </TabsList>
+
+        <TabsContent value="horario" className="mt-0">
         {/* Schedule + sidebar */}
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
           <div className="rounded-2xl bg-card p-5 shadow-card xl:col-span-2">
@@ -475,43 +502,6 @@ const ProfessorPerfil = () => {
           <div className="flex flex-col gap-6">
             <div className="rounded-2xl bg-card p-5 shadow-card">
               <div className="mb-4 flex items-center gap-2">
-                <Award className="h-5 w-5 text-pastel-yellow-foreground" strokeWidth={1.75} />
-                <h2 className="text-lg font-bold text-foreground">Detalhes</h2>
-              </div>
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                <div>
-                  <p className="text-xs text-muted-foreground">Nº Funcionário</p>
-                  <p className="font-medium text-foreground">{teacher.employee_id || "—"}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Experiência na escola</p>
-                  <p className="font-medium text-foreground">{yearsExp !== null ? `${yearsExp} anos` : "—"}</p>
-                </div>
-                <div className="col-span-2">
-                  <p className="text-xs text-muted-foreground">Onde estudou</p>
-                  <p className="font-medium text-foreground">{teacher.education_institution?.trim() || "—"}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Grau académico</p>
-                  <p className="font-medium text-foreground">{academicDegreeLabel(teacher.academic_degree)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Área de estudo</p>
-                  <p className="font-medium text-foreground">{teacher.field_of_study?.trim() || "—"}</p>
-                </div>
-                <div className="col-span-2">
-                  <p className="text-xs text-muted-foreground">Data de nascimento</p>
-                  <p className="font-medium text-foreground">
-                    {teacher.birth_date
-                      ? `${formatDate(teacher.birth_date)}${ageYears !== null ? ` (${ageYears} ${ageYears === 1 ? "ano" : "anos"})` : ""}`
-                      : "—"}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="rounded-2xl bg-card p-5 shadow-card">
-              <div className="mb-4 flex items-center gap-2">
                 <BookOpen className="h-5 w-5 text-pastel-blue-foreground" strokeWidth={1.75} />
                 <h2 className="text-lg font-bold text-foreground">Disciplinas</h2>
               </div>
@@ -529,8 +519,10 @@ const ProfessorPerfil = () => {
             </div>
           </div>
         </div>
+        </TabsContent>
 
         {/* Classes */}
+        <TabsContent value="turmas" className="mt-0">
         <div className="rounded-2xl bg-card shadow-card">
           <div className="flex items-center gap-2 border-b border-border p-5">
             <Users className="h-5 w-5 text-pastel-pink-foreground" strokeWidth={1.75} />
@@ -554,8 +546,10 @@ const ProfessorPerfil = () => {
             </div>
           )}
         </div>
+        </TabsContent>
 
         {/* Assessments created */}
+        <TabsContent value="avaliacoes" className="mt-0">
         <div className="rounded-2xl bg-card shadow-card">
           <div className="flex items-center gap-2 border-b border-border p-5">
             <FileText className="h-5 w-5 text-pastel-lilac-foreground" strokeWidth={1.75} />
@@ -619,8 +613,10 @@ const ProfessorPerfil = () => {
             </div>
           )}
         </div>
+        </TabsContent>
 
         {/* Teacher feedback (praise / complaints) */}
+        <TabsContent value="feedback" className="mt-0">
         <div className="rounded-2xl bg-card shadow-card">
           <div className="flex flex-col gap-3 border-b border-border p-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-2">
@@ -718,9 +714,47 @@ const ProfessorPerfil = () => {
             </div>
           )}
         </div>
+        </TabsContent>
 
-        {/* Summary */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <TabsContent value="visao" className="mt-0">
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+          <div className="rounded-2xl bg-card p-5 shadow-card">
+            <div className="mb-4 flex items-center gap-2">
+              <Award className="h-5 w-5 text-pastel-yellow-foreground" strokeWidth={1.75} />
+              <h2 className="text-lg font-bold text-foreground">Detalhes</h2>
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div>
+                <p className="text-xs text-muted-foreground">Nº Funcionário</p>
+                <p className="font-medium text-foreground">{teacher.employee_id || "—"}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Experiência na escola</p>
+                <p className="font-medium text-foreground">{yearsExp !== null ? `${yearsExp} anos` : "—"}</p>
+              </div>
+              <div className="col-span-2">
+                <p className="text-xs text-muted-foreground">Onde estudou</p>
+                <p className="font-medium text-foreground">{teacher.education_institution?.trim() || "—"}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Grau académico</p>
+                <p className="font-medium text-foreground">{academicDegreeLabel(teacher.academic_degree)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Área de estudo</p>
+                <p className="font-medium text-foreground">{teacher.field_of_study?.trim() || "—"}</p>
+              </div>
+              <div className="col-span-2">
+                <p className="text-xs text-muted-foreground">Data de nascimento</p>
+                <p className="font-medium text-foreground">
+                  {teacher.birth_date
+                    ? `${formatDate(teacher.birth_date)}${ageYears !== null ? ` (${ageYears} ${ageYears === 1 ? "ano" : "anos"})` : ""}`
+                    : "—"}
+                </p>
+              </div>
+            </div>
+          </div>
+
           <div className="rounded-2xl bg-card p-5 shadow-card">
             <div className="mb-4 flex items-center gap-2">
               <TrendingUp className="h-5 w-5 text-pastel-green-foreground" strokeWidth={1.75} />
@@ -746,6 +780,8 @@ const ProfessorPerfil = () => {
             </div>
           </div>
         </div>
+        </TabsContent>
+        </Tabs>
 
         {teacher.profile_id && (
           <TeacherFeedbackDialog

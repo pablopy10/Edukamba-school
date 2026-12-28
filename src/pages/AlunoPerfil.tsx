@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Mail, Phone, MapPin, Calendar, GraduationCap, BookOpen, Clock, CheckCircle2, XCircle, AlertCircle, Users, FileText, Pencil, Loader2, TrendingUp, Wallet, Bell, Upload, Paperclip, History, ArrowRightLeft, ArrowUpRight, ClipboardList } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isEnrollmentRestrictedInApp, isMobileAppExperience } from "@/lib/nativeApp";
+import { NATIVE_TAB_LIST_CLASSNAME } from "@/components/native/NativePageChrome";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
@@ -204,9 +205,14 @@ const EnrollmentGrade = ({ entry, previous }: { entry: EnrollmentHistoryRow; pre
 const averageStyle = (avg: number) =>
   avatarStyles[avg >= 16 ? "green" : avg >= 14 ? "blue" : avg >= 10 ? "yellow" : "pink"];
 
+const STUDENT_PROFILE_TABS = ["visao", "academico", "percurso", "pagamentos"] as const;
+type StudentProfileTab = (typeof STUDENT_PROFILE_TABS)[number];
+
 const AlunoPerfil = () => {
   const { id } = useParams<{ id: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const useCards = isMobileAppExperience();
+  const native = useCards;
   const { user } = useAuth();
   const { role, loading: roleLoading } = useUserRole();
   const { canWrite: canWriteAlunos } = useModuleAccess("alunos");
@@ -214,6 +220,17 @@ const AlunoPerfil = () => {
   const isTeacher = role === "TEACHER";
   const isParent = role === "PARENT";
   const isStudent = role === "STUDENT";
+  const requestedTab = searchParams.get("tab");
+  const profileTab: StudentProfileTab =
+    requestedTab && STUDENT_PROFILE_TABS.includes(requestedTab as StudentProfileTab) && !(requestedTab === "pagamentos" && isTeacher)
+      ? (requestedTab as StudentProfileTab)
+      : "visao";
+  const setProfileTab = (value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value === "visao") next.delete("tab");
+    else next.set("tab", value);
+    setSearchParams(next, { replace: true });
+  };
   const [loading, setLoading] = useState(true);
   const [student, setStudent] = useState<StudentRow | null>(null);
   const [guardian, setGuardian] = useState<{ full_name: string; phone: string | null } | null>(null);
@@ -860,6 +877,15 @@ const AlunoPerfil = () => {
           <StatPill label="Disciplinas" value={String(subjectsCount)} color="yellow" />
         </div>
 
+        <Tabs value={profileTab} onValueChange={setProfileTab} className="flex flex-col gap-4">
+          <TabsList className={cn("flex h-auto w-full flex-wrap justify-start gap-1", native && NATIVE_TAB_LIST_CLASSNAME)}>
+            <TabsTrigger value="visao" className={cn(native && "shrink-0")}>Visão geral</TabsTrigger>
+            <TabsTrigger value="academico" className={cn(native && "shrink-0")}>Académico</TabsTrigger>
+            <TabsTrigger value="percurso" className={cn(native && "shrink-0")}>Percurso</TabsTrigger>
+            {!isTeacher && <TabsTrigger value="pagamentos" className={cn(native && "shrink-0")}>Pagamentos</TabsTrigger>}
+          </TabsList>
+
+        <TabsContent value="percurso" className="mt-0 flex flex-col gap-6">
         {/* Histórico de matrículas */}
         {showEnrollments && <div className="rounded-2xl bg-card shadow-card">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-5">
@@ -974,9 +1000,11 @@ const AlunoPerfil = () => {
             canEdit={canWriteAlunos && !isParent}
           />
         </div>
+        </TabsContent>
 
         {/* Pagamentos */}
         {!isTeacher && (
+        <TabsContent value="pagamentos" className="mt-0">
         <div className="rounded-2xl bg-card shadow-card">
           <div className="flex items-center gap-2 border-b border-border p-5">
             <Wallet className="h-5 w-5 text-pastel-yellow-foreground" strokeWidth={1.75} />
@@ -984,11 +1012,11 @@ const AlunoPerfil = () => {
           </div>
           <Tabs defaultValue="propinas" className="w-full">
             <div className="px-5 pt-4">
-              <TabsList>
-                <TabsTrigger value="propinas">Propinas</TabsTrigger>
-                <TabsTrigger value="extracurriculares">Extracurriculares</TabsTrigger>
-                <TabsTrigger value="transporte">Transporte</TabsTrigger>
-                <TabsTrigger value="faturas">Faturas</TabsTrigger>
+              <TabsList className={cn(native && NATIVE_TAB_LIST_CLASSNAME, native && "h-auto w-full justify-start")}>
+                <TabsTrigger value="propinas" className={cn(native && "shrink-0")}>Propinas</TabsTrigger>
+                <TabsTrigger value="extracurriculares" className={cn(native && "shrink-0")}>Extracurriculares</TabsTrigger>
+                <TabsTrigger value="transporte" className={cn(native && "shrink-0")}>Transporte</TabsTrigger>
+                <TabsTrigger value="faturas" className={cn(native && "shrink-0")}>Faturas</TabsTrigger>
               </TabsList>
             </div>
 
@@ -1256,11 +1284,13 @@ const AlunoPerfil = () => {
             </TabsContent>
           </Tabs>
         </div>
+        </TabsContent>
         )}
 
-        {/* Schedule + guardian */}
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-          <div className="rounded-2xl bg-card p-5 shadow-card xl:col-span-2">
+        <TabsContent value="academico" className="mt-0 flex flex-col gap-6">
+        {/* Schedule */}
+        <div className="grid grid-cols-1 gap-6">
+          <div className="rounded-2xl bg-card p-5 shadow-card">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Clock className="h-5 w-5 text-pastel-blue-foreground" strokeWidth={1.75} />
@@ -1302,28 +1332,6 @@ const AlunoPerfil = () => {
                 ))}
               </div>
             )}
-          </div>
-
-          <div className="flex flex-col gap-6">
-            <div className="rounded-2xl bg-card p-5 shadow-card">
-              <div className="mb-4 flex items-center gap-2">
-                <Users className="h-5 w-5 text-pastel-pink-foreground" strokeWidth={1.75} />
-                <h2 className="text-lg font-bold text-foreground">Encarregado de Educação</h2>
-              </div>
-              {guardian ? (
-                <div className="flex items-center gap-3">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-pastel-pink font-bold text-pastel-pink-foreground">
-                    {initialsOf(guardian.full_name)}
-                  </div>
-                  <div>
-                    <p className="font-semibold text-foreground">{guardian.full_name}</p>
-                    <p className="text-xs text-muted-foreground">{guardian.phone || "Sem contacto"}</p>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">Sem encarregado associado.</p>
-              )}
-            </div>
           </div>
         </div>
 
@@ -1490,9 +1498,32 @@ const AlunoPerfil = () => {
             )}
           </div>
         </div>
+        </TabsContent>
+
+        <TabsContent value="visao" className="mt-0">
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <div className="rounded-2xl bg-card p-5 shadow-card xl:col-span-1">
+          <div className="mb-4 flex items-center gap-2">
+            <Users className="h-5 w-5 text-pastel-pink-foreground" strokeWidth={1.75} />
+            <h2 className="text-lg font-bold text-foreground">Encarregado de Educação</h2>
+          </div>
+          {guardian ? (
+            <div className="flex items-center gap-3">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-pastel-pink font-bold text-pastel-pink-foreground">
+                {initialsOf(guardian.full_name)}
+              </div>
+              <div>
+                <p className="font-semibold text-foreground">{guardian.full_name}</p>
+                <p className="text-xs text-muted-foreground">{guardian.phone || "Sem contacto"}</p>
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">Sem encarregado associado.</p>
+          )}
+        </div>
 
         {/* Teachers */}
-        <div className="rounded-2xl bg-card shadow-card">
+        <div className="rounded-2xl bg-card shadow-card xl:col-span-2">
           <div className="flex items-center gap-2 border-b border-border p-5">
             <Users className="h-5 w-5 text-pastel-pink-foreground" strokeWidth={1.75} />
             <h2 className="text-lg font-bold text-foreground">Professores</h2>
@@ -1520,6 +1551,9 @@ const AlunoPerfil = () => {
             </div>
           )}
         </div>
+        </div>
+        </TabsContent>
+        </Tabs>
       </div>
 
       <Dialog open={!!proofDialogFee} onOpenChange={(o) => { if (!o) setProofDialogFee(null); }}>
