@@ -93,8 +93,7 @@ export const HonorRollCard = () => {
             avg: Number(row.average) || 0,
           }))
           .filter((e) => e.avg >= minAverage)
-          .sort((a, b) => b.avg - a.avg)
-          .slice(0, 20);
+          .sort((a, b) => b.avg - a.avg);
       } else {
         let q = supabase
           .from("grades")
@@ -131,8 +130,7 @@ export const HonorRollCard = () => {
           .filter(([, b]) => b.count > 0)
           .map(([id, b]) => ({ id, name: b.name, avg: b.sum / b.count }))
           .filter((e) => e.avg >= minAverage)
-          .sort((a, b) => b.avg - a.avg)
-          .slice(0, 20);
+          .sort((a, b) => b.avg - a.avg);
       }
 
       if (!cancelled) setEntries(ranked);
@@ -173,9 +171,9 @@ export const HonorRollCard = () => {
           {t("dashboard.honor_roll.empty", { min: minAverage })}
         </p>
       ) : (
-        <ol className="flex max-h-64 flex-col gap-2 overflow-y-auto pr-2 -mr-2">
+        <ol className="flex max-h-[calc(5*2.25rem+4*0.5rem)] flex-col gap-2 overflow-y-auto overscroll-contain pr-2 -mr-2">
           {entries.map((e, i) => (
-            <li key={e.id} className="flex items-center gap-3">
+            <li key={e.id} className="flex h-9 shrink-0 items-center gap-3">
               <span
                 className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${medalColor(i)}`}
               >
