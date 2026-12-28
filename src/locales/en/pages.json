@@ -1507,6 +1507,7 @@
     "student_search_placeholder": "Search students…",
     "week_prev_aria": "Previous week",
     "week_next_aria": "Next week",
+    "today": "Today",
     "native_weekend_banner": "Weekend — attendance cannot be edited on this day.",
     "native_enrollment_abbr": "#",
     "native_legend_late_compact": "Late",

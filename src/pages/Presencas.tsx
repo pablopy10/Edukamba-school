@@ -9,8 +9,6 @@ import {
   FileText,
   AlertTriangle,
   Search,
-  ChevronLeft,
-  ChevronRight,
   Cloud,
 } from "lucide-react";
 import { cn, compareNatural } from "@/lib/utils";
@@ -67,6 +65,7 @@ import {
 } from "@/lib/offline/presencasQueries";
 import { supabaseRestTable } from "@/lib/supabaseRestUrls";
 import { isMobileAppExperience, showPageKpiCards } from "@/lib/nativeApp";
+import { NativePageHeader, NativeWeekStrip } from "@/components/native/NativePageChrome";
 import { useTranslation } from "react-i18next";
 import { uploadFileToR2 } from "@/lib/r2/uploadFileToR2";
 import { fetchEnrollmentClassroomIdsForStudents } from "@/lib/classroomRoster";
@@ -103,14 +102,6 @@ const STATUS_VISUAL: Record<Status, { bg: string; Icon: typeof Check }> = {
   DISCIPLINARY: { bg: "bg-pastel-lilac text-pastel-lilac-foreground", Icon: AlertTriangle },
 };
 
-/** Monday–Sunday week range formatted for UI (locale-aware). */
-const formatWeekRangeLocale = (locale: string, weekDays: Date[]) => {
-  const a = weekDays[0];
-  const b = weekDays[6];
-  const opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
-  return `${new Intl.DateTimeFormat(locale, opts).format(a)} – ${new Intl.DateTimeFormat(locale, opts).format(b)}`;
-};
-
 /** Long month label for selectors (January, …). */
 const monthLabelLocale = (locale: string, monthIndex0: number) =>
   new Intl.DateTimeFormat(locale, { month: "long" }).format(new Date(2020, monthIndex0, 1));
@@ -140,9 +131,6 @@ const getWeekDaysMonSun = (d: Date) => {
     return x;
   });
 };
-
-const sameCalendarDay = (a: Date, b: Date) =>
-  a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
 const initialsOf = (name: string) =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? "").join("") || "?";
@@ -555,16 +543,6 @@ const Presencas = () => {
     setMonth0(normalized.getMonth());
   }, []);
 
-  const shiftNativeWeek = useCallback((deltaWeeks: number) => {
-    setNativeSelectedDay((prev) => {
-      const base = new Date(prev.getFullYear(), prev.getMonth(), prev.getDate());
-      base.setDate(base.getDate() + deltaWeeks * 7);
-      base.setHours(0, 0, 0, 0);
-      setYear(base.getFullYear());
-      setMonth0(base.getMonth());
-      return base;
-    });
-  }, []);
 
   /** Professor: mesma janela alargada e âncora que `prefetchTeacherData` — cache hit offline ao mudar de página. */
   const presencasAnchorPrint = readPresencasWideRangeAnchorIso();
@@ -714,6 +692,14 @@ const Presencas = () => {
 
   const nativeSelectedIso = fmtISO(nativeSelectedDay);
   const isNativeDayWeekend = nativeSelectedDay.getDay() === 0 || nativeSelectedDay.getDay() === 6;
+  const nativeMarkedDays = useMemo(() => {
+    const marked = new Set<string>();
+    for (const key of Object.keys(attendance)) {
+      const iso = key.split("__")[1];
+      if (iso) marked.add(iso);
+    }
+    return marked;
+  }, [attendance]);
 
   type ApplyAttendanceVars = {
     student: Student;
@@ -1137,82 +1123,36 @@ const Presencas = () => {
         {native ? (
           <div className="flex flex-col gap-5 pb-4">
             <section className="space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1 pr-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-                    {navT("attendance")}
-                  </span>
-                  <h2 className="text-xl font-semibold tracking-tight text-foreground">
-                    {formatWeekRangeLocale(i18n.language, nativeWeekDays)}
-                  </h2>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {canEdit ? t("subtitle_native_editor") : t("subtitle_native_viewer")}
-                  </p>
-                </div>
-                {!isParent && !isStudent ? (
-                  <Select value={classroomId} onValueChange={setClassroomId} disabled={classrooms.length === 0}>
-                    <SelectTrigger className="h-10 w-[min(46vw,11.5rem)] shrink-0 rounded-full border-border/80 bg-card px-3 text-left text-sm shadow-card">
-                      <SelectValue placeholder={t("pick_class_placeholder")} />
-                    </SelectTrigger>
-                    <SelectContent align="end">
-                      {roleForAcl !== "TEACHER" && <SelectItem value="all">{t("all_classes")}</SelectItem>}
-                      {classrooms.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : null}
-              </div>
-
-              <div className="flex w-full max-w-full items-stretch gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="h-auto min-h-[5.25rem] w-10 shrink-0 rounded-2xl border-border/80 shadow-card"
-                  aria-label={t("week_prev_aria")}
-                  onClick={() => shiftNativeWeek(-1)}
-                >
-                  <ChevronLeft className="h-5 w-5" />
-                </Button>
-                <div className="flex min-w-0 flex-1 gap-1">
-                  {nativeWeekDays.map((d) => {
-                    const isWk = d.getDay() === 0 || d.getDay() === 6;
-                    const selected = sameCalendarDay(d, nativeSelectedDay);
-                    return (
-                      <button
-                        key={d.toISOString()}
-                        type="button"
-                        onClick={() => pickNativeDay(d)}
-                        className={cn(
-                          "flex min-h-[5.25rem] min-w-0 flex-1 flex-col items-center justify-center rounded-2xl border px-0.5 py-1 transition-all active:scale-[0.98]",
-                          selected
-                            ? "border-primary bg-primary text-primary-foreground shadow-md ring-2 ring-primary/15"
-                            : "border-border/80 bg-card text-foreground shadow-card",
-                          isWk && !selected && "opacity-70",
-                        )}
-                      >
-                        <span className={cn("truncate text-[10px] font-semibold uppercase leading-tight sm:text-[11px]", selected ? "text-primary-foreground/85" : "text-muted-foreground")}>
-                          {formatWeekdayShort(d)}
-                        </span>
-                        <span className="mt-0.5 text-base font-semibold tabular-nums sm:text-lg">{d.getDate()}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="h-auto min-h-[5.25rem] w-10 shrink-0 rounded-2xl border-border/80 shadow-card"
-                  aria-label={t("week_next_aria")}
-                  onClick={() => shiftNativeWeek(1)}
-                >
-                  <ChevronRight className="h-5 w-5" />
-                </Button>
-              </div>
+              <NativePageHeader
+                title={navT("attendance")}
+                subtitle={canEdit ? t("subtitle_native_editor") : t("subtitle_native_viewer")}
+                action={
+                  !isParent && !isStudent ? (
+                    <Select value={classroomId} onValueChange={setClassroomId} disabled={classrooms.length === 0}>
+                      <SelectTrigger className="h-10 w-[min(46vw,11.5rem)] shrink-0 rounded-full border-border/80 bg-card px-3 text-left text-sm shadow-card">
+                        <SelectValue placeholder={t("pick_class_placeholder")} />
+                      </SelectTrigger>
+                      <SelectContent align="end">
+                        {roleForAcl !== "TEACHER" && <SelectItem value="all">{t("all_classes")}</SelectItem>}
+                        {classrooms.map((c) => (
+                          <SelectItem key={c.id} value={c.id}>
+                            {c.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : null
+                }
+              />
+              <NativeWeekStrip
+                locale={i18n.language}
+                selectedDay={nativeSelectedDay}
+                onSelectDay={pickNativeDay}
+                markedIso={nativeMarkedDays}
+                todayLabel={t("today")}
+                prevAria={t("week_prev_aria")}
+                nextAria={t("week_next_aria")}
+              />
             </section>
 
             <div className="relative">
