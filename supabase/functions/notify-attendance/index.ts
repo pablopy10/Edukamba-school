@@ -11,12 +11,11 @@
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { sendBrevoEmail } from "../_shared/brevo.ts";
 import {
   claimNotificationDelivery,
   releaseNotificationDelivery,
 } from "../_shared/notificationDelivery.ts";
-
-const BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
 
 const STATUS_PT: Record<string, string> = {
   ABSENT: "Falta",
@@ -290,18 +289,11 @@ Deno.serve(async (req) => {
         link,
       });
 
-      const brevoRes = await fetch(BREVO_API_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "api-key": brevoKey,
-        },
-        body: JSON.stringify({
-          sender: { name: brevoSenderName, email: brevoSender },
-          to: [{ email: parentEmail, name: recipientName }],
-          subject: `${statusEmoji} Registo de Presença — ${studentName}`,
-          htmlContent,
-        }),
+      const brevoRes = await sendBrevoEmail(brevoKey, {
+        sender: { name: brevoSenderName, email: brevoSender },
+        to: [{ email: parentEmail, name: recipientName }],
+        subject: `${statusEmoji} Registo de Presença — ${studentName}`,
+        htmlContent,
       });
 
       if (!brevoRes.ok) {

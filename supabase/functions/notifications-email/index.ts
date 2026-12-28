@@ -24,13 +24,13 @@
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { sendBrevoEmail } from "../_shared/brevo.ts";
 import {
   claimNotificationDelivery,
   releaseNotificationDelivery,
 } from "../_shared/notificationDelivery.ts";
 
 const USER_EMAIL_CHANNEL = "user_email";
-const BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
 
 // ─── Auth ────────────────────────────────────────────────────────────────────
 
@@ -452,17 +452,9 @@ Deno.serve(async (req) => {
     htmlContent,
   };
 
-  const brevoRes = await fetch(BREVO_API_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "api-key": brevoKey,
-    },
-    body: JSON.stringify(brevoPayload),
-  });
-
-  const brevoText = await brevoRes.text();
+  const brevoRes = await sendBrevoEmail(brevoKey, brevoPayload);
   if (!brevoRes.ok) {
+    const brevoText = await brevoRes.text();
     // Retornar 200 para o webhook não entrar em retry loop.
     // O detalhe do erro fica nos logs do Edge Function (Supabase Dashboard → Edge Functions → Logs).
     await releaseNotificationDelivery(admin, notificationId, "email");

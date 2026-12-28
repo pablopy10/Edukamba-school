@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { sendBrevoEmail } from "../_shared/brevo.ts";
 import {
   claimNotificationDelivery,
   releaseNotificationDelivery,
@@ -8,8 +9,6 @@ const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
-
-const BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
 
 type GuardianPaymentMode = "proof_attachment" | "in_person";
 
@@ -126,15 +125,11 @@ async function sendEmail(opts: {
 }): Promise<boolean> {
   const html = buildPaymentHtml(opts);
   try {
-    const res = await fetch(BREVO_API_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "api-key": opts.brevoKey },
-      body: JSON.stringify({
-        sender: { name: opts.senderName, email: opts.senderEmail },
-        to: [{ email: opts.recipientEmail, name: opts.recipientName }],
-        subject: `${opts.schoolName} — ${opts.title}`,
-        htmlContent: html,
-      }),
+    const res = await sendBrevoEmail(opts.brevoKey, {
+      sender: { name: opts.senderName, email: opts.senderEmail },
+      to: [{ email: opts.recipientEmail, name: opts.recipientName }],
+      subject: `${opts.schoolName} — ${opts.title}`,
+      htmlContent: html,
     });
     if (!res.ok) {
       console.error(`cobrar-email: Brevo [${res.status}] to=${opts.recipientEmail} — ${await res.text()}`);

@@ -9,6 +9,7 @@
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { oneSignalLaunchUrls } from "./launchUrls.ts";
 import {
   claimNotificationDelivery,
   releaseNotificationDelivery,
@@ -297,15 +298,8 @@ Deno.serve(async (req) => {
     ...(logoUrl ? { ios_attachments: { logo: logoUrl } } : {}),
     // PWA / Chrome web push
     ...(logoUrl ? { chrome_web_icon: logoUrl } : {}),
+    ...oneSignalLaunchUrls(appUrl, spaPath),
   };
-
-  // Cold start: URL absoluta abre browser/PWA; app_url abre Capacitor via custom scheme.
-  if (spaPath && appUrl) {
-    const absolute = `${appUrl}${spaPath}`;
-    basePayload.url = absolute;
-    basePayload.web_url = absolute;
-    basePayload.app_url = `edukamba://${spaPath.replace(/^\//, "")}`;
-  }
 
   const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const validSubscriptionIds = subscriptionIds.filter((subId) => uuidRe.test(subId));
