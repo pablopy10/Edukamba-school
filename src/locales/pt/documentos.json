@@ -105,7 +105,11 @@
     "save": "Guardar alterações",
     "create": "Criar documento",
     "existing_file": "Ficheiro existente",
-    "field_editor_sr": "Configurar campos do documento"
+    "field_editor_sr": "Configurar campos do documento",
+    "step_1": "Documento",
+    "step_1_hint": "Título, categoria e descrição.",
+    "step_2": "Envio",
+    "step_2_hint": "Validade, obrigatoriedade e ficheiro PDF."
   },
   "viewer": {
     "title": "Documento assinado",

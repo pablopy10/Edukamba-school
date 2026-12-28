@@ -33,6 +33,8 @@ import {
 } from "recharts";
 import { SchoolSubscriptionInvoicesPanel } from "@/components/finance/SchoolSubscriptionInvoicesPanel";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
+import { DialogStepFooter, DialogStepNav } from "@/components/ui/dialog-steps";
+import { useDialogSteps } from "@/hooks/useDialogSteps";
 
 type Expense = {
   id: string;
@@ -67,6 +69,7 @@ const fmtAOA = (n: number) =>
 const Financas = () => {
   const { t } = useTranslation("pages", { keyPrefix: "financas" });
   const { t: tCommon } = useTranslation("common");
+  const { t: tShared } = useTranslation("pages");
 
   const monthShort = useMemo(
     () => tCommon("dashboard.chart_months_short", { returnObjects: true }) as string[],
@@ -105,6 +108,7 @@ const Financas = () => {
   const [year, setYear] = useState<number>(new Date().getFullYear());
 
   const [expDialog, setExpDialog] = useState(false);
+  const expSteps = useDialogSteps(expDialog);
   const [editingExp, setEditingExp] = useState<Expense | null>(null);
   const [expForm, setExpForm] = useState({
     description: "",
@@ -125,6 +129,7 @@ const Financas = () => {
 
   // Recurring expense state
   const [recDialog, setRecDialog] = useState(false);
+  const recSteps = useDialogSteps(recDialog);
   const [editingRec, setEditingRec] = useState<RecurringExpense | null>(null);
   const [recForm, setRecForm] = useState({
     description: "",
@@ -250,9 +255,17 @@ const Financas = () => {
     setReceiptFile(null);
     setExpDialog(true);
   };
+  const validateExpenseStep = (from: number) => {
+    if (from === 1 && !expForm.description.trim()) {
+      toast({ title: t("toast.description_required"), variant: "destructive" });
+      return false;
+    }
+    return true;
+  };
+
   const saveExp = async () => {
     if (!schoolId) return;
-    if (!expForm.description.trim()) { toast({ title: t("toast.description_required"), variant: "destructive" }); return; }
+    if (!validateExpenseStep(1)) return;
 
     let receiptUrl: string | undefined;
     if (receiptFile) {
@@ -351,9 +364,17 @@ const Financas = () => {
     });
     setRecDialog(true);
   };
+  const validateRecurringStep = (from: number) => {
+    if (from === 1 && !recForm.description.trim()) {
+      toast({ title: t("toast.description_required"), variant: "destructive" });
+      return false;
+    }
+    return true;
+  };
+
   const saveRec = async () => {
     if (!schoolId) return;
-    if (!recForm.description.trim()) { toast({ title: t("toast.description_required"), variant: "destructive" }); return; }
+    if (!validateRecurringStep(1)) return;
     const payload: Record<string, unknown> = {
       school_id: schoolId,
       description: recForm.description.trim(),
@@ -771,58 +792,79 @@ const Financas = () => {
 
       {/* EXPENSE DIALOG */}
       <Dialog open={expDialog} onOpenChange={setExpDialog}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="flex max-h-[min(90dvh,44rem)] max-w-lg flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>{editingExp ? t("expenses.dialog_edit") : t("expenses.dialog_new")}</DialogTitle>
             <DialogDescription>{t("expenses.dialog_desc")}</DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4">
-            <div className="grid gap-2">
-              <Label>{t("expenses.label_description")}</Label>
-              <Input value={expForm.description} onChange={(e) => setExpForm({ ...expForm, description: e.target.value })} />
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <Label>{t("expenses.label_amount")}</Label>
-                <Input type="number" min="0" value={expForm.amount} onChange={(e) => setExpForm({ ...expForm, amount: e.target.value })} />
-              </div>
-              <div className="grid gap-2">
-                <Label>{t("expenses.label_date")}</Label>
-                <Input type="date" value={expForm.expense_date} onChange={(e) => setExpForm({ ...expForm, expense_date: e.target.value })} />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <Label>{t("expenses.label_category")}</Label>
-                <Select value={expForm.category_id || "_none"} onValueChange={(v) => setExpForm({ ...expForm, category_id: v === "_none" ? "" : v })}>
-                  <SelectTrigger><SelectValue placeholder={t("expenses.no_category")} /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="_none">{t("expenses.no_category")}</SelectItem>
-                    {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-2">
-                <Label>{t("expenses.label_payment_method")}</Label>
-                <Input value={expForm.payment_method} onChange={(e) => setExpForm({ ...expForm, payment_method: e.target.value })} placeholder={t("expenses.payment_method_placeholder")} />
-              </div>
-            </div>
-            <div className="grid gap-2">
-              <Label>{t("expenses.label_notes")}</Label>
-              <Textarea rows={2} value={expForm.notes} onChange={(e) => setExpForm({ ...expForm, notes: e.target.value })} />
-            </div>
-            <div className="grid gap-2">
-              <Label>{t("expenses.label_receipt")}</Label>
-              <Input type="file" accept="image/*,application/pdf" onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)} />
-              {editingExp?.receipt_url && !receiptFile && (
-                <p className="text-xs text-muted-foreground">{t("expenses.receipt_kept_hint")}</p>
-              )}
-            </div>
+          <DialogStepNav
+            current={expSteps.step}
+            onSelect={(target) => expSteps.goTo(target, validateExpenseStep)}
+            steps={[
+              { label: t("expenses.step_1"), hint: t("expenses.step_1_hint") },
+              { label: t("expenses.step_2"), hint: t("expenses.step_2_hint") },
+            ]}
+          />
+          <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto pr-1">
+            {expSteps.step === 1 && (
+              <>
+                <div className="grid gap-2">
+                  <Label>{t("expenses.label_description")}</Label>
+                  <Input value={expForm.description} onChange={(e) => setExpForm({ ...expForm, description: e.target.value })} />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="grid gap-2">
+                    <Label>{t("expenses.label_amount")}</Label>
+                    <Input type="number" min="0" value={expForm.amount} onChange={(e) => setExpForm({ ...expForm, amount: e.target.value })} />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label>{t("expenses.label_date")}</Label>
+                    <Input type="date" value={expForm.expense_date} onChange={(e) => setExpForm({ ...expForm, expense_date: e.target.value })} />
+                  </div>
+                </div>
+                <div className="grid gap-2">
+                  <Label>{t("expenses.label_category")}</Label>
+                  <Select value={expForm.category_id || "_none"} onValueChange={(v) => setExpForm({ ...expForm, category_id: v === "_none" ? "" : v })}>
+                    <SelectTrigger><SelectValue placeholder={t("expenses.no_category")} /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="_none">{t("expenses.no_category")}</SelectItem>
+                      {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </>
+            )}
+            {expSteps.step === 2 && (
+              <>
+                <div className="grid gap-2">
+                  <Label>{t("expenses.label_payment_method")}</Label>
+                  <Input value={expForm.payment_method} onChange={(e) => setExpForm({ ...expForm, payment_method: e.target.value })} placeholder={t("expenses.payment_method_placeholder")} />
+                </div>
+                <div className="grid gap-2">
+                  <Label>{t("expenses.label_notes")}</Label>
+                  <Textarea rows={2} value={expForm.notes} onChange={(e) => setExpForm({ ...expForm, notes: e.target.value })} />
+                </div>
+                <div className="grid gap-2">
+                  <Label>{t("expenses.label_receipt")}</Label>
+                  <Input type="file" accept="image/*,application/pdf" onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)} />
+                  {editingExp?.receipt_url && !receiptFile && (
+                    <p className="text-xs text-muted-foreground">{t("expenses.receipt_kept_hint")}</p>
+                  )}
+                </div>
+              </>
+            )}
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setExpDialog(false)}>{t("common.cancel")}</Button>
-            <Button onClick={saveExp}>{t("common.save")}</Button>
-          </DialogFooter>
+          <DialogStepFooter
+            step={expSteps.step}
+            stepCount={2}
+            onCancel={() => setExpDialog(false)}
+            onBack={expSteps.goBack}
+            onContinue={() => (expSteps.step === 2 ? void saveExp() : expSteps.goNext(2, validateExpenseStep))}
+            cancelLabel={t("common.cancel")}
+            backLabel={tShared("shared.back")}
+            continueLabel={tShared("shared.continue")}
+            submitLabel={t("common.save")}
+          />
         </DialogContent>
       </Dialog>
 
@@ -876,88 +918,111 @@ const Financas = () => {
 
       {/* RECURRING DIALOG */}
       <Dialog open={recDialog} onOpenChange={setRecDialog}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="flex max-h-[min(90dvh,44rem)] max-w-lg flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>{editingRec ? t("recurring.dialog_edit") : t("recurring.dialog_new")}</DialogTitle>
             <DialogDescription>
               {t("recurring.dialog_desc")}
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4">
-            <div className="grid gap-2">
-              <Label>{t("expenses.label_description")}</Label>
-              <Input
-                value={recForm.description}
-                onChange={(e) => setRecForm({ ...recForm, description: e.target.value })}
-                placeholder={t("recurring.description_placeholder")}
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <Label>{t("expenses.label_amount")}</Label>
-                <Input type="number" min="0" value={recForm.amount}
-                  onChange={(e) => setRecForm({ ...recForm, amount: e.target.value })} />
-              </div>
-              <div className="grid gap-2">
-                <Label>{t("recurring.label_frequency")}</Label>
-                <Select value={recForm.frequency} onValueChange={(v) => setRecForm({ ...recForm, frequency: v as RecurringFrequency })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="mensal">{t("frequency.mensal")}</SelectItem>
-                    <SelectItem value="trimestral">{t("frequency.trimestral")}</SelectItem>
-                    <SelectItem value="semestral">{t("frequency.semestral")}</SelectItem>
-                    <SelectItem value="anual">{t("frequency.anual")}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <Label>{t("recurring.label_start")}</Label>
-                <Input type="date" value={recForm.start_date}
-                  onChange={(e) => setRecForm({ ...recForm, start_date: e.target.value })} />
-              </div>
-              <div className="grid gap-2">
-                <Label>{t("recurring.label_end_optional")}</Label>
-                <Input type="date" value={recForm.end_date}
-                  onChange={(e) => setRecForm({ ...recForm, end_date: e.target.value })} />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <Label>{t("expenses.label_category")}</Label>
-                <Select value={recForm.category_id || "_none"} onValueChange={(v) => setRecForm({ ...recForm, category_id: v === "_none" ? "" : v })}>
-                  <SelectTrigger><SelectValue placeholder={t("expenses.no_category")} /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="_none">{t("expenses.no_category")}</SelectItem>
-                    {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-2">
-                <Label>{t("expenses.label_payment_method")}</Label>
-                <Input value={recForm.payment_method}
-                  onChange={(e) => setRecForm({ ...recForm, payment_method: e.target.value })}
-                  placeholder={t("expenses.payment_method_placeholder")} />
-              </div>
-            </div>
-            <div className="grid gap-2">
-              <Label>{t("expenses.label_notes")}</Label>
-              <Textarea rows={2} value={recForm.notes}
-                onChange={(e) => setRecForm({ ...recForm, notes: e.target.value })} />
-            </div>
-            <div className="flex items-center justify-between rounded-lg border p-3">
-              <div>
-                <p className="text-sm font-medium">{t("recurring.active_label")}</p>
-                <p className="text-xs text-muted-foreground">{t("recurring.active_hint")}</p>
-              </div>
-              <Switch checked={recForm.is_active} onCheckedChange={(v) => setRecForm({ ...recForm, is_active: v })} />
-            </div>
+          <DialogStepNav
+            current={recSteps.step}
+            onSelect={(target) => recSteps.goTo(target, validateRecurringStep)}
+            steps={[
+              { label: t("recurring.step_1"), hint: t("recurring.step_1_hint") },
+              { label: t("recurring.step_2"), hint: t("recurring.step_2_hint") },
+            ]}
+          />
+          <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto pr-1">
+            {recSteps.step === 1 && (
+              <>
+                <div className="grid gap-2">
+                  <Label>{t("expenses.label_description")}</Label>
+                  <Input
+                    value={recForm.description}
+                    onChange={(e) => setRecForm({ ...recForm, description: e.target.value })}
+                    placeholder={t("recurring.description_placeholder")}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="grid gap-2">
+                    <Label>{t("expenses.label_amount")}</Label>
+                    <Input type="number" min="0" value={recForm.amount}
+                      onChange={(e) => setRecForm({ ...recForm, amount: e.target.value })} />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label>{t("recurring.label_frequency")}</Label>
+                    <Select value={recForm.frequency} onValueChange={(v) => setRecForm({ ...recForm, frequency: v as RecurringFrequency })}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="mensal">{t("frequency.mensal")}</SelectItem>
+                        <SelectItem value="trimestral">{t("frequency.trimestral")}</SelectItem>
+                        <SelectItem value="semestral">{t("frequency.semestral")}</SelectItem>
+                        <SelectItem value="anual">{t("frequency.anual")}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="grid gap-2">
+                    <Label>{t("recurring.label_start")}</Label>
+                    <Input type="date" value={recForm.start_date}
+                      onChange={(e) => setRecForm({ ...recForm, start_date: e.target.value })} />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label>{t("recurring.label_end_optional")}</Label>
+                    <Input type="date" value={recForm.end_date}
+                      onChange={(e) => setRecForm({ ...recForm, end_date: e.target.value })} />
+                  </div>
+                </div>
+              </>
+            )}
+            {recSteps.step === 2 && (
+              <>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="grid gap-2">
+                    <Label>{t("expenses.label_category")}</Label>
+                    <Select value={recForm.category_id || "_none"} onValueChange={(v) => setRecForm({ ...recForm, category_id: v === "_none" ? "" : v })}>
+                      <SelectTrigger><SelectValue placeholder={t("expenses.no_category")} /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="_none">{t("expenses.no_category")}</SelectItem>
+                        {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label>{t("expenses.label_payment_method")}</Label>
+                    <Input value={recForm.payment_method}
+                      onChange={(e) => setRecForm({ ...recForm, payment_method: e.target.value })}
+                      placeholder={t("expenses.payment_method_placeholder")} />
+                  </div>
+                </div>
+                <div className="grid gap-2">
+                  <Label>{t("expenses.label_notes")}</Label>
+                  <Textarea rows={2} value={recForm.notes}
+                    onChange={(e) => setRecForm({ ...recForm, notes: e.target.value })} />
+                </div>
+                <div className="flex items-center justify-between rounded-lg border p-3">
+                  <div>
+                    <p className="text-sm font-medium">{t("recurring.active_label")}</p>
+                    <p className="text-xs text-muted-foreground">{t("recurring.active_hint")}</p>
+                  </div>
+                  <Switch checked={recForm.is_active} onCheckedChange={(v) => setRecForm({ ...recForm, is_active: v })} />
+                </div>
+              </>
+            )}
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRecDialog(false)}>{t("common.cancel")}</Button>
-            <Button onClick={saveRec}>{t("common.save")}</Button>
-          </DialogFooter>
+          <DialogStepFooter
+            step={recSteps.step}
+            stepCount={2}
+            onCancel={() => setRecDialog(false)}
+            onBack={recSteps.goBack}
+            onContinue={() => (recSteps.step === 2 ? void saveRec() : recSteps.goNext(2, validateRecurringStep))}
+            cancelLabel={t("common.cancel")}
+            backLabel={tShared("shared.back")}
+            continueLabel={tShared("shared.continue")}
+            submitLabel={t("common.save")}
+          />
         </DialogContent>
       </Dialog>
 

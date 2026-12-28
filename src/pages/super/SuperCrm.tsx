@@ -3,11 +3,13 @@ import { Loader2, Plus, UserMinus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { DialogStepFooter, DialogStepNav } from "@/components/ui/dialog-steps";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useDialogSteps } from "@/hooks/useDialogSteps";
 import { toast } from "sonner";
 
 type LeadRow = {
@@ -39,6 +41,8 @@ const SuperCrm = () => {
   const [profilesById, setProfilesById] = useState<Record<string, string>>({});
 
   const [newOpen, setNewOpen] = useState(false);
+  const { step, goTo, goNext, goBack } = useDialogSteps(newOpen);
+  const stepCount = 2;
   const [busy, setBusy] = useState(false);
   const [newLead, setNewLead] = useState({
     organization_name: "",
@@ -175,59 +179,95 @@ const SuperCrm = () => {
               Novo lead
             </Button>
           </DialogTrigger>
-          <DialogContent className="sm:max-w-md">
+          <DialogContent className="flex max-h-[min(90dvh,44rem)] flex-col overflow-hidden sm:max-w-md">
             <DialogHeader>
               <DialogTitle>Novo lead</DialogTitle>
             </DialogHeader>
-            <div className="grid gap-3 py-2">
-              <div className="space-y-1">
-                <Label htmlFor="org">Organização / escola prospect</Label>
-                <Input id="org" value={newLead.organization_name} onChange={(e) => setNewLead({ ...newLead, organization_name: e.target.value })} />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <Label htmlFor="cn">Nome contacto</Label>
-                  <Input id="cn" value={newLead.contact_name} onChange={(e) => setNewLead({ ...newLead, contact_name: e.target.value })} />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="mail">Email</Label>
-                  <Input id="mail" type="email" value={newLead.contact_email} onChange={(e) => setNewLead({ ...newLead, contact_email: e.target.value })} />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <Label htmlFor="ph">Telefone</Label>
-                  <Input id="ph" value={newLead.phone} onChange={(e) => setNewLead({ ...newLead, phone: e.target.value })} />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="es">Licenças (estim.)</Label>
-                  <Input
-                    id="es"
-                    type="number"
-                    value={newLead.estimated_seats}
-                    onChange={(e) => setNewLead({ ...newLead, estimated_seats: e.target.value })}
-                  />
-                </div>
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="nif">NIF fiscal</Label>
-                <Input
-                  id="nif"
-                  value={newLead.nif}
-                  onChange={(e) => setNewLead({ ...newLead, nif: e.target.value })}
-                  placeholder="0000000000 (10 dígitos)"
-                  maxLength={10}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="nts">Notas internas</Label>
-                <Textarea id="nts" rows={3} value={newLead.notes} onChange={(e) => setNewLead({ ...newLead, notes: e.target.value })} />
-              </div>
+            <DialogStepNav
+              current={step}
+              onSelect={(target) => goTo(target, (from) => {
+                if (from === 1 && !newLead.organization_name.trim()) {
+                  toast.error("Indique a organização.");
+                  return false;
+                }
+                return true;
+              })}
+              steps={[
+                { label: "Contacto", hint: "Organização, pessoa e telefone." },
+                { label: "Detalhes", hint: "Licenças, NIF e notas internas." },
+              ]}
+            />
+            <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto py-1">
+              {step === 1 && (
+                <>
+                  <div className="space-y-1">
+                    <Label htmlFor="org">Organização / escola prospect *</Label>
+                    <Input id="org" value={newLead.organization_name} onChange={(e) => setNewLead({ ...newLead, organization_name: e.target.value })} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <Label htmlFor="cn">Nome contacto</Label>
+                      <Input id="cn" value={newLead.contact_name} onChange={(e) => setNewLead({ ...newLead, contact_name: e.target.value })} />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="mail">Email</Label>
+                      <Input id="mail" type="email" value={newLead.contact_email} onChange={(e) => setNewLead({ ...newLead, contact_email: e.target.value })} />
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="ph">Telefone</Label>
+                    <Input id="ph" value={newLead.phone} onChange={(e) => setNewLead({ ...newLead, phone: e.target.value })} />
+                  </div>
+                </>
+              )}
+              {step === 2 && (
+                <>
+                  <div className="space-y-1">
+                    <Label htmlFor="es">Licenças (estim.)</Label>
+                    <Input
+                      id="es"
+                      type="number"
+                      value={newLead.estimated_seats}
+                      onChange={(e) => setNewLead({ ...newLead, estimated_seats: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="nif">NIF fiscal</Label>
+                    <Input
+                      id="nif"
+                      value={newLead.nif}
+                      onChange={(e) => setNewLead({ ...newLead, nif: e.target.value })}
+                      placeholder="0000000000 (10 dígitos)"
+                      maxLength={10}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="nts">Notas internas</Label>
+                    <Textarea id="nts" rows={3} value={newLead.notes} onChange={(e) => setNewLead({ ...newLead, notes: e.target.value })} />
+                  </div>
+                </>
+              )}
             </div>
-            <DialogFooter>
-              <Button
-                disabled={busy}
-                onClick={async () => {
+            <DialogStepFooter
+              step={step}
+              stepCount={stepCount}
+              loading={busy}
+              onCancel={() => setNewOpen(false)}
+              onBack={goBack}
+              onContinue={() => {
+                if (step < stepCount) {
+                  if (!newLead.organization_name.trim()) {
+                    toast.error("Indique a organização.");
+                    return;
+                  }
+                  goNext(stepCount);
+                  return;
+                }
+                void (async () => {
+                  if (!newLead.organization_name.trim()) {
+                    toast.error("Indique a organização.");
+                    return;
+                  }
                   await upsertLead(
                     {
                       organization_name: newLead.organization_name,
@@ -243,11 +283,13 @@ const SuperCrm = () => {
                   );
                   setNewOpen(false);
                   setNewLead({ organization_name: "", contact_name: "", contact_email: "", phone: "", nif: "", estimated_seats: "", notes: "" });
-                }}
-              >
-                Guardar
-              </Button>
-            </DialogFooter>
+                })();
+              }}
+              cancelLabel="Cancelar"
+              backLabel="Voltar"
+              continueLabel="Continuar"
+              submitLabel="Guardar"
+            />
           </DialogContent>
         </Dialog>
       </div>

@@ -127,7 +127,13 @@
     "description_placeholder": "Explain why this item is needed…",
     "cancel": "Cancel",
     "save": "Save",
-    "saving": "Saving…"
+    "saving": "Saving…",
+    "step_1": "Item",
+    "step_1_hint": "What to bring, quantity and day.",
+    "step_2": "Target",
+    "step_2_hint": "Class or student, and recipient.",
+    "step_3": "Reason",
+    "step_3_hint": "Explain the request to the guardian."
   },
   "delivery_dialog": {
     "title": "Mark deliveries — {{item}}",
@@ -216,6 +222,12 @@
     "cancel": "Cancel",
     "save": "Save",
     "saving": "Saving…",
+    "step_1": "Item",
+    "step_1_hint": "Name, category and code.",
+    "step_2": "Stock",
+    "step_2_hint": "Quantity, unit and location.",
+    "step_3": "Sale",
+    "step_3_hint": "Availability and prices if listed for sale.",
     "for_sale": "For Sale",
     "for_sale_desc": "Available for purchase by guardians and students",
     "purchase_price": "Purchase Price *",
@@ -255,7 +267,13 @@
     "description_placeholder": "Explain why this item is needed…",
     "cancel": "Cancel",
     "save": "Save",
-    "saving": "Saving…"
+    "saving": "Saving…",
+    "step_1": "Item",
+    "step_1_hint": "What to bring, quantity and day.",
+    "step_2": "Target",
+    "step_2_hint": "Class or student, and recipient.",
+    "step_3": "Reason",
+    "step_3_hint": "Explain the request to the guardian."
   },
   "delivery_dialog": {
     "title": "Mark deliveries — {{item}}",

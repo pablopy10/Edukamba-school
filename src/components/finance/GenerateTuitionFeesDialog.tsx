@@ -9,13 +9,14 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, PlayCircle } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { DialogStepFooter, DialogStepNav } from "@/components/ui/dialog-steps";
+import { useDialogSteps } from "@/hooks/useDialogSteps";
 
 type YearLite = { id: string; label: string; is_active?: boolean | null };
 type StudentLite = { id: string; full_name: string; classroom_id: string | null };
@@ -43,6 +44,8 @@ export function GenerateTuitionFeesDialog({
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
   const [running, setRunning] = useState(false);
+  const { step, goTo, goNext, goBack } = useDialogSteps(open);
+  const stepCount = 2;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -108,12 +111,25 @@ export function GenerateTuitionFeesDialog({
     setSelected(next);
   };
 
+  const validateStep = (from: number) => {
+    if (from === 1 && !yearId) {
+      toast({ title: "Seleccione o ano letivo", variant: "destructive" });
+      return false;
+    }
+    if (from === 1 && scope === "classroom" && !classroomId) {
+      toast({ title: "Seleccione a turma", variant: "destructive" });
+      return false;
+    }
+    if (from === 2 && !targetIds.length) {
+      toast({ title: "Seleccione alunos", variant: "destructive" });
+      return false;
+    }
+    return true;
+  };
+
   const run = async () => {
     if (!schoolId || !yearId) return;
-    if (!targetIds.length) {
-      toast({ title: "Seleccione alunos", variant: "destructive" });
-      return;
-    }
+    if (!validateStep(2)) return;
     setRunning(true);
     let total = 0;
     let errors = 0;
@@ -165,7 +181,18 @@ export function GenerateTuitionFeesDialog({
             <Loader2 className="h-6 w-6 animate-spin" />
           </div>
         ) : (
+          <>
+          <DialogStepNav
+            current={step}
+            onSelect={(target) => goTo(target, validateStep)}
+            steps={[
+              { label: "Âmbito", hint: "Ano letivo e quem entra na geração." },
+              { label: "Alunos", hint: "Confirme os alunos a processar." },
+            ]}
+          />
           <div className="min-h-0 flex-1 overflow-y-auto pr-1 grid gap-3">
+            {step === 1 && (
+            <>
             <div className="grid gap-2">
               <Label>Ano letivo</Label>
               <Select value={yearId} onValueChange={setYearId}>
@@ -207,8 +234,10 @@ export function GenerateTuitionFeesDialog({
                 </Select>
               </div>
             )}
+            </>
+            )}
 
-            {scope === "students" && (
+            {step === 2 && scope === "students" && (
               <div className="grid gap-2">
                 <div className="flex items-center justify-between gap-2">
                   <Label>Alunos ({selectedIds.length})</Label>
@@ -237,22 +266,31 @@ export function GenerateTuitionFeesDialog({
               </div>
             )}
 
+            {step === 2 && (
             <p className="text-xs text-muted-foreground">
               {targetIds.length} aluno(s) serão processados. Só entram períodos com vencimento no passado ou no mês
               corrente.
             </p>
+            )}
           </div>
+          </>
         )}
 
-        <DialogFooter className="shrink-0">
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={running}>
-            Cancelar
-          </Button>
-          <Button onClick={() => void run()} disabled={running || loading || !yearId || !targetIds.length}>
-            {running ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlayCircle className="mr-2 h-4 w-4" />}
-            Gerar
-          </Button>
-        </DialogFooter>
+        {!loading && (
+        <DialogStepFooter
+          step={step}
+          stepCount={stepCount}
+          loading={running}
+          onCancel={() => onOpenChange(false)}
+          onBack={goBack}
+          onContinue={() => (step === stepCount ? void run() : goNext(stepCount, validateStep))}
+          cancelLabel="Cancelar"
+          backLabel="Voltar"
+          continueLabel="Continuar"
+          submitLabel="Gerar"
+          savingLabel="A gerar..."
+        />
+        )}
       </DialogContent>
     </Dialog>
   );

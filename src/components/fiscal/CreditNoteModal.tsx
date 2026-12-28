@@ -3,11 +3,9 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -34,6 +32,8 @@ import {
 import { downloadCreditNotePdfById, openCreditNotePdfInNewTabById } from "@/lib/fiscal/downloadCreditNotePdf";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { DialogStepFooter, DialogStepNav } from "@/components/ui/dialog-steps";
+import { useDialogSteps } from "@/hooks/useDialogSteps";
 
 const fmtKz = (n: number): string => {
   const formatted = new Intl.NumberFormat("pt-PT", {
@@ -72,6 +72,8 @@ export const CreditNoteModal: React.FC<CreditNoteModalProps> = ({
   onSuccess,
 }) => {
   const [loading, setLoading] = useState(false);
+  const { step, goTo, goNext, goBack } = useDialogSteps(isOpen);
+  const stepCount = 3;
   const [creditMode, setCreditMode] = useState<"full" | "partial">("full");
   const [reasonCode, setReasonCode] = useState<CreditNoteReasonCode>("value_error");
   const [customReason, setCustomReason] = useState("");
@@ -104,7 +106,43 @@ export const CreditNoteModal: React.FC<CreditNoteModalProps> = ({
 
   const isOvercredit = currentCreditAmount > remainingBalance + 0.01;
 
+  const validateStep = (from: number) => {
+    if (from === 1 && (currentCreditAmount <= 0 || isOvercredit)) {
+      toast({
+        title: "Valor inválido",
+        description: isOvercredit
+          ? `Máximo disponível: ${fmtKz(remainingBalance)}.`
+          : "Indique um valor válido para a nota de crédito.",
+        variant: "destructive",
+      });
+      return false;
+    }
+    if (from === 2) {
+      try {
+        const resolvedReason = resolveCreditNoteReasonText(reasonCode, customReason);
+        if (resolvedReason.length < 6) {
+          toast({
+            title: "Motivo muito curto",
+            description: "O motivo deve ter pelo menos 6 caracteres.",
+            variant: "destructive",
+          });
+          return false;
+        }
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : String(e);
+        toast({ title: "Motivo obrigatório", description: msg, variant: "destructive" });
+        return false;
+      }
+    }
+    if (from === 3 && !confirmIrreversible) {
+      toast({ title: "Confirme a emissão", description: "Marque a confirmação antes de emitir.", variant: "destructive" });
+      return false;
+    }
+    return true;
+  };
+
   const handleSubmit = async () => {
+    if (!validateStep(1) || !validateStep(2) || !validateStep(3)) return;
     let resolvedReason = "";
     try {
       resolvedReason = resolveCreditNoteReasonText(reasonCode, customReason);
@@ -211,7 +249,7 @@ export const CreditNoteModal: React.FC<CreditNoteModalProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={(v) => !loading && !v && onClose()}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="flex max-h-[min(90dvh,44rem)] max-w-md flex-col overflow-hidden">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
             <Receipt className="h-4 w-4 text-amber-600" />
@@ -226,8 +264,17 @@ export const CreditNoteModal: React.FC<CreditNoteModalProps> = ({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-5 py-1">
-          {/* 1. Valor */}
+        <DialogStepNav
+          current={step}
+          onSelect={(target) => goTo(target, validateStep)}
+          steps={[
+            { label: "Valor", hint: "Quanto anular nesta fatura." },
+            { label: "Motivo", hint: "Motivo e destino do valor." },
+            { label: "Confirmar", hint: "Reveja e confirme a emissão." },
+          ]}
+        />
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto py-1 pr-1">
+          {step === 1 && (
           <div className="space-y-2">
             <Label className="text-sm font-medium">Valor a anular</Label>
             <div className="grid grid-cols-2 gap-2">
@@ -281,8 +328,10 @@ export const CreditNoteModal: React.FC<CreditNoteModalProps> = ({
               </div>
             )}
           </div>
+          )}
 
-          {/* 2. Motivo */}
+          {step === 2 && (
+          <>
           <div className="space-y-2">
             <Label className="text-sm font-medium">Motivo</Label>
             <Select
@@ -358,7 +407,10 @@ export const CreditNoteModal: React.FC<CreditNoteModalProps> = ({
               </Select>
             )}
           </div>
+          </>
+          )}
 
+          {step === 3 && (
           <label className="flex items-start gap-2 text-xs text-muted-foreground">
             <Checkbox
               id="confirm-credit"
@@ -372,22 +424,22 @@ export const CreditNoteModal: React.FC<CreditNoteModalProps> = ({
               documento fiscal não pode ser anulado.
             </span>
           </label>
+          )}
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
-          <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
-            Cancelar
-          </Button>
-          <Button
-            type="button"
-            onClick={() => void handleSubmit()}
-            disabled={loading || currentCreditAmount <= 0 || isOvercredit || !confirmIrreversible}
-            className="gap-2"
-          >
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Receipt className="h-4 w-4" />}
-            Emitir {fmtKz(currentCreditAmount)}
-          </Button>
-        </DialogFooter>
+        <DialogStepFooter
+          step={step}
+          stepCount={stepCount}
+          loading={loading}
+          onCancel={onClose}
+          onBack={goBack}
+          onContinue={() => (step === stepCount ? void handleSubmit() : goNext(stepCount, validateStep))}
+          cancelLabel="Cancelar"
+          backLabel="Voltar"
+          continueLabel="Continuar"
+          submitLabel={`Emitir ${fmtKz(currentCreditAmount)}`}
+          savingLabel="A emitir..."
+        />
       </DialogContent>
     </Dialog>
   );

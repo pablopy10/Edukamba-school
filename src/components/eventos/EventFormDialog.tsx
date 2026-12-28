@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogStepFooter, DialogStepNav } from "@/components/ui/dialog-steps";
+import { useDialogSteps } from "@/hooks/useDialogSteps";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
@@ -56,8 +57,11 @@ type Props = {
 export function EventFormDialog({ open, onOpenChange, schoolId, event, defaultDate, onSaved }: Props) {
   const native = isMobileAppExperience();
   const { t, i18n } = useTranslation("pages", { keyPrefix: "eventos" });
+  const { t: tShared } = useTranslation("pages");
   const { selectedYearId } = useAcademicYear();
   const [saving, setSaving] = useState(false);
+  const { step, goTo, goNext, goBack } = useDialogSteps(open);
+  const stepCount = 3;
   const localeTag = useMemo(() => intlLocaleForI18nLang(i18n.language ?? "pt"), [i18n.language]);
 
   const eventTypeOptions = useMemo(
@@ -188,28 +192,33 @@ export function EventFormDialog({ open, onOpenChange, schoolId, event, defaultDa
     });
   };
 
-  const handleSave = async () => {
-    if (!form.title.trim()) {
+  const validateStep = (current: number) => {
+    if (current === 1 && !form.title.trim()) {
       toast.error(t("form.toast_title_required"));
-      return;
+      return false;
     }
-    if (!form.event_date) {
+    if (current === 2 && !form.event_date) {
       toast.error(t("form.toast_date_required"));
-      return;
+      return false;
     }
-    if (!schoolId) {
-      toast.error(t("form.toast_school_required"));
-      return;
-    }
-    if (audiencePreset === "students" || audiencePreset === "educators") {
+    if (current === 3 && (audiencePreset === "students" || audiencePreset === "educators")) {
       if (!selectedYearId) {
         toast.error(t("form.toast_year_pick_for_audience"));
-        return;
+        return false;
       }
       if (audienceClassroomIds.length === 0) {
         toast.error(t("form.toast_pick_classroom"));
-        return;
+        return false;
       }
+    }
+    return true;
+  };
+
+  const handleSave = async () => {
+    if (!validateStep(1) || !validateStep(2) || !validateStep(3)) return;
+    if (!schoolId) {
+      toast.error(t("form.toast_school_required"));
+      return;
     }
 
     const parsed = formPresetToParsed(audiencePreset, audienceClassroomIds, null);
@@ -258,166 +267,192 @@ export function EventFormDialog({ open, onOpenChange, schoolId, event, defaultDa
           <DialogTitle>{event ? t("form.dialog_edit") : t("form.dialog_new")}</DialogTitle>
         </DialogHeader>
 
+        <DialogStepNav
+          current={step}
+          onSelect={(target) => goTo(target, validateStep)}
+          steps={[
+            { label: t("form.step_1"), hint: t("form.step_1_hint") },
+            { label: t("form.step_2"), hint: t("form.step_2_hint") },
+            { label: t("form.step_3"), hint: t("form.step_3_hint") },
+          ]}
+        />
+
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pr-1">
           <div className="grid gap-4 py-1">
-            <div className="grid gap-2">
-              <Label htmlFor="title">{t("form.label_title")}</Label>
-              <Input id="title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
-            </div>
+            {step === 1 && (
+              <>
+                <div className="grid gap-2">
+                  <Label htmlFor="title">{t("form.label_title")}</Label>
+                  <Input id="title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+                </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="grid gap-2">
-                <Label>{t("form.label_type")}</Label>
-                <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v })}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {eventTypeOptions.map((opt) => (
-                      <SelectItem key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="date">{t("form.label_date")}</Label>
-                <Input
-                  id="date"
-                  type="date"
-                  value={form.event_date}
-                  onChange={(e) => setForm({ ...form, event_date: e.target.value })}
-                />
-              </div>
-            </div>
+                <div className="grid gap-2">
+                  <Label>{t("form.label_type")}</Label>
+                  <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v })}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {eventTypeOptions.map((opt) => (
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
-            <label className="flex items-start gap-3 rounded-xl border border-border px-3 py-2.5 text-sm">
-              <Checkbox checked={isPublic} onCheckedChange={(v) => setIsPublic(v === true)} className="mt-0.5" />
-              <span>
-                <span className="font-medium">Publicar no website</span>
-                <span className="mt-0.5 block text-xs text-muted-foreground">
-                  Visível no site institucional (recomendado para comunicados).
-                </span>
-              </span>
-            </label>
+                <label className="flex items-start gap-3 rounded-xl border border-border px-3 py-2.5 text-sm">
+                  <Checkbox checked={isPublic} onCheckedChange={(v) => setIsPublic(v === true)} className="mt-0.5" />
+                  <span>
+                    <span className="font-medium">Publicar no website</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      Visível no site institucional (recomendado para comunicados).
+                    </span>
+                  </span>
+                </label>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="grid gap-2">
-                <Label htmlFor="start">{t("form.label_start")}</Label>
-                <Input
-                  id="start"
-                  type="time"
-                  value={form.start_time}
-                  onChange={(e) => setForm({ ...form, start_time: e.target.value })}
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="end">{t("form.label_end")}</Label>
-                <Input
-                  id="end"
-                  type="time"
-                  value={form.end_time}
-                  onChange={(e) => setForm({ ...form, end_time: e.target.value })}
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="grid gap-2">
-                <Label htmlFor="location">{t("form.label_location")}</Label>
-                <Input id="location" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="organizer">{t("form.label_organizer")}</Label>
-                <Input
-                  id="organizer"
-                  value={form.organizer}
-                  onChange={(e) => setForm({ ...form, organizer: e.target.value })}
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-2">
-              <Label>{t("form.label_audience")}</Label>
-              <Select
-                value={audiencePreset}
-                onValueChange={(v) => {
-                  const p = v as EventAudienceFormPreset;
-                  setAudiencePreset(p);
-                  if (p === "all" || p === "staff") setAudienceClassroomIds([]);
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {audienceOptions.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-[11px] text-muted-foreground">{t("form.audience_help")}</p>
-            </div>
-
-            {showTurmaPicker && (
-              <div className="grid gap-2 rounded-xl border border-border bg-muted/20 p-3">
-                <Label>{t("form.label_classrooms")}</Label>
-                {!selectedYearId ? (
-                  <p className="rounded-md border border-dashed border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
-                    {t("form.pick_year_for_classrooms")}
-                  </p>
-                ) : classrooms.length === 0 ? (
-                  <p className="rounded-md border border-dashed border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
-                    {t("form.no_classrooms_year")}
-                  </p>
-                ) : (
-                  <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
-                    {classrooms.map((c) => (
-                      <label
-                        key={c.id}
-                        className="flex cursor-pointer items-center gap-2 rounded-lg border border-transparent px-2 py-1 hover:bg-muted/40"
-                      >
-                        <Checkbox
-                          checked={audienceClassroomIds.includes(c.id)}
-                          onCheckedChange={(ch) => toggleClassroom(c.id, !!ch)}
-                        />
-                        <span className="text-sm text-foreground">{c.name}</span>
-                      </label>
-                    ))}
-                  </div>
-                )}
-                {audiencePreset === "students" && (
-                  <p className="text-[11px] text-muted-foreground">{t("form.hint_audience_students")}</p>
-                )}
-                {audiencePreset === "educators" && (
-                  <p className="text-[11px] text-muted-foreground">{t("form.hint_audience_educators")}</p>
-                )}
-              </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="description">{t("form.label_description")}</Label>
+                  <Textarea
+                    id="description"
+                    rows={3}
+                    value={form.description}
+                    onChange={(e) => setForm({ ...form, description: e.target.value })}
+                  />
+                </div>
+              </>
             )}
 
-            <div className="grid gap-2">
-              <Label htmlFor="description">{t("form.label_description")}</Label>
-              <Textarea
-                id="description"
-                rows={3}
-                value={form.description}
-                onChange={(e) => setForm({ ...form, description: e.target.value })}
-              />
-            </div>
+            {step === 2 && (
+              <>
+                <div className="grid gap-2">
+                  <Label htmlFor="date">{t("form.label_date")}</Label>
+                  <Input
+                    id="date"
+                    type="date"
+                    value={form.event_date}
+                    onChange={(e) => setForm({ ...form, event_date: e.target.value })}
+                  />
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-2">
+                    <Label htmlFor="start">{t("form.label_start")}</Label>
+                    <Input
+                      id="start"
+                      type="time"
+                      value={form.start_time}
+                      onChange={(e) => setForm({ ...form, start_time: e.target.value })}
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="end">{t("form.label_end")}</Label>
+                    <Input
+                      id="end"
+                      type="time"
+                      value={form.end_time}
+                      onChange={(e) => setForm({ ...form, end_time: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-2">
+                    <Label htmlFor="location">{t("form.label_location")}</Label>
+                    <Input id="location" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="organizer">{t("form.label_organizer")}</Label>
+                    <Input
+                      id="organizer"
+                      value={form.organizer}
+                      onChange={(e) => setForm({ ...form, organizer: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+
+            {step === 3 && (
+              <>
+                <div className="grid gap-2">
+                  <Label>{t("form.label_audience")}</Label>
+                  <Select
+                    value={audiencePreset}
+                    onValueChange={(v) => {
+                      const p = v as EventAudienceFormPreset;
+                      setAudiencePreset(p);
+                      if (p === "all" || p === "staff") setAudienceClassroomIds([]);
+                    }}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {audienceOptions.map((o) => (
+                        <SelectItem key={o.value} value={o.value}>
+                          {o.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-[11px] text-muted-foreground">{t("form.audience_help")}</p>
+                </div>
+
+                {showTurmaPicker && (
+                  <div className="grid gap-2 rounded-xl border border-border bg-muted/20 p-3">
+                    <Label>{t("form.label_classrooms")}</Label>
+                    {!selectedYearId ? (
+                      <p className="rounded-md border border-dashed border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+                        {t("form.pick_year_for_classrooms")}
+                      </p>
+                    ) : classrooms.length === 0 ? (
+                      <p className="rounded-md border border-dashed border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+                        {t("form.no_classrooms_year")}
+                      </p>
+                    ) : (
+                      <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
+                        {classrooms.map((c) => (
+                          <label
+                            key={c.id}
+                            className="flex cursor-pointer items-center gap-2 rounded-lg border border-transparent px-2 py-1 hover:bg-muted/40"
+                          >
+                            <Checkbox
+                              checked={audienceClassroomIds.includes(c.id)}
+                              onCheckedChange={(ch) => toggleClassroom(c.id, !!ch)}
+                            />
+                            <span className="text-sm text-foreground">{c.name}</span>
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                    {audiencePreset === "students" && (
+                      <p className="text-[11px] text-muted-foreground">{t("form.hint_audience_students")}</p>
+                    )}
+                    {audiencePreset === "educators" && (
+                      <p className="text-[11px] text-muted-foreground">{t("form.hint_audience_educators")}</p>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
           </div>
         </div>
 
-        <DialogFooter className="shrink-0 border-t border-border pt-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-            {t("form.cancel")}
-          </Button>
-          <Button onClick={handleSave} disabled={saving}>
-            {saving ? t("form.saving") : t("form.save")}
-          </Button>
-        </DialogFooter>
+        <DialogStepFooter
+          step={step}
+          stepCount={stepCount}
+          loading={saving}
+          onCancel={() => onOpenChange(false)}
+          onBack={goBack}
+          onContinue={() => (step === stepCount ? void handleSave() : goNext(stepCount, validateStep))}
+          cancelLabel={t("form.cancel")}
+          backLabel={tShared("shared.back")}
+          continueLabel={tShared("shared.continue")}
+          submitLabel={t("form.save")}
+          savingLabel={t("form.saving")}
+        />
       </DialogContent>
     </Dialog>
   );

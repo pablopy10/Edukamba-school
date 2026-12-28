@@ -60,6 +60,10 @@
     "no_category": "Sem categoria",
     "payment_method_placeholder": "Ex: Transferência",
     "receipt_kept_hint": "Comprovativo existente será mantido.",
+    "step_1": "Despesa",
+    "step_1_hint": "Descrição, valor, data e categoria.",
+    "step_2": "Pagamento",
+    "step_2_hint": "Método, notas e comprovativo.",
     "delete_title": "Apagar despesa?",
     "delete_desc": "Esta ação não pode ser desfeita."
   },
@@ -91,6 +95,10 @@
     "label_end_optional": "Fim (opcional)",
     "active_label": "Recorrência ativa",
     "active_hint": "Quando ativa, gera novas ocorrências automaticamente.",
+    "step_1": "Valor",
+    "step_1_hint": "Descrição, montante, frequência e datas.",
+    "step_2": "Detalhes",
+    "step_2_hint": "Categoria, pagamento, notas e estado.",
     "delete_title": "Apagar despesa recorrente?",
     "delete_desc": "Os lançamentos já criados nas despesas serão mantidos. Deixarão apenas de ser geradas novas ocorrências."
   },

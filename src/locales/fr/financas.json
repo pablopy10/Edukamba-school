@@ -60,6 +60,10 @@
     "no_category": "Sans catégorie",
     "payment_method_placeholder": "Ex. : virement",
     "receipt_kept_hint": "Le justificatif existant sera conservé.",
+    "step_1": "Dépense",
+    "step_1_hint": "Description, montant, date et catégorie.",
+    "step_2": "Paiement",
+    "step_2_hint": "Mode, notes et justificatif.",
     "delete_title": "Supprimer la dépense ?",
     "delete_desc": "Cette action est irréversible."
   },
@@ -91,6 +95,10 @@
     "label_end_optional": "Fin (facultatif)",
     "active_label": "Récurrence active",
     "active_hint": "Lorsqu'elle est active, de nouvelles occurrences sont générées automatiquement.",
+    "step_1": "Montant",
+    "step_1_hint": "Description, montant, fréquence et dates.",
+    "step_2": "Détails",
+    "step_2_hint": "Catégorie, paiement, notes et état.",
     "delete_title": "Supprimer la dépense récurrente ?",
     "delete_desc": "Les écritures déjà créées en dépenses seront conservées. Seules les nouvelles occurrences ne seront plus générées."
   },

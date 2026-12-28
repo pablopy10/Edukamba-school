@@ -10,6 +10,7 @@
     "confirm": "Confirmer",
     "close": "Fermer",
     "back": "Retour",
+    "continue": "Continuer",
     "submit": "Envoyer",
     "optional": "(facultatif)",
     "yes": "Oui",
@@ -444,7 +445,13 @@
       "aud_all": "Tous",
       "aud_students": "Élèves",
       "aud_educators": "Responsables légaux",
-      "aud_staff": "Personnel"
+      "aud_staff": "Personnel",
+      "step_1": "Événement",
+      "step_1_hint": "Titre, type et description.",
+      "step_2": "Agenda",
+      "step_2_hint": "Date, horaire et lieu.",
+      "step_3": "Public",
+      "step_3_hint": "Qui notifier et quelles classes."
     }
   },
   "extracurriculares": {
@@ -695,6 +702,10 @@
       "toast_created_desc": "Identifiants envoyés par e-mail à {{email}}.",
       "toast_generic_error_title": "Erreur",
       "submit_create": "Créer l’enseignant",
+      "step_1": "Compte",
+      "step_1_hint": "Nom, contact et accès.",
+      "step_2": "Fonction",
+      "step_2_hint": "Matière, formation et identification.",
       "degree_twelfth_year": "12e année",
       "degree_bachelors": "Licence",
       "degree_masters": "Master",
@@ -806,7 +817,11 @@
       "toast_created": "Élève créé",
       "toast_school_not_found": "Aucun établissement lié à cet utilisateur.",
       "toast_generic_error": "Erreur",
-      "submit_create": "Créer l’élève"
+      "submit_create": "Créer l’élève",
+      "step_1": "Données",
+      "step_1_hint": "Nom, contact et identification.",
+      "step_2": "École",
+      "step_2_hint": "Classe, date de naissance et numéro d’inscription."
     }
   },
   "matriculas": {
@@ -914,6 +929,14 @@
       "already_published_hint": "Déjà notifié — décocher ne supprime pas les notifications envoyées.",
       "submit_create_both": "Créer élève et inscription",
       "submit_renew": "Renouveler l’inscription",
+      "step_1": "Élève",
+      "step_1_hint": "Nouvel élève ou inscription existante.",
+      "step_2": "Classe",
+      "step_2_hint": "Année, classe et statut.",
+      "step_3": "Facturation",
+      "step_3_hint": "Montant et mode de facturation.",
+      "step_3_result": "Résultat",
+      "step_3_result_hint": "Résultat de l’année et avis au responsable.",
       "toast_student_required": "Élève requis",
       "toast_duplicate_title": "Doublon sur l’année",
       "toast_duplicate_same_year": "Cet élève est déjà inscrit pour l’année scolaire sélectionnée.",
@@ -1076,7 +1099,11 @@
       "toast_school_missing": "Aucun établissement lié à cet utilisateur.",
       "toast_generic_error": "Erreur",
       "submit_create": "Créer la classe",
-      "unnamed_staff": "Sans nom"
+      "unnamed_staff": "Sans nom",
+      "step_1": "Classe",
+      "step_1_hint": "Nom, niveau et période.",
+      "step_2": "Liens",
+      "step_2_hint": "Cours, année scolaire et professeur principal."
     }
   },
   "disciplinas": {
@@ -1293,7 +1320,11 @@
       "toast_generic_error": "Erreur",
       "cancel": "Annuler",
       "submit_edit": "Enregistrer les modifications",
-      "submit_create": "Créer le responsable"
+      "submit_create": "Créer le responsable",
+      "step_1": "Contact",
+      "step_1_hint": "Nom, e-mail et accès.",
+      "step_2": "Élèves",
+      "step_2_hint": "Enfants associés à ce responsable."
     }
   },
   "horarios": {
@@ -1399,7 +1430,11 @@
       "toast_saved_hint": "Emploi du temps enregistré.",
       "submit_edit": "Enregistrer les modifications",
       "submit_create": "Créer le cours",
-      "error_save_prefix": "Impossible d’enregistrer : {{message}}"
+      "error_save_prefix": "Impossible d’enregistrer : {{message}}",
+      "step_1": "Cours",
+      "step_1_hint": "Classe, matière et enseignant.",
+      "step_2": "Horaire",
+      "step_2_hint": "Jour, créneau, salle et heures."
     },
     "time_slots": {
       "title": "Configurer les créneaux de l’établissement",
@@ -1597,6 +1632,14 @@
       "toast_updated": "Évaluation mise à jour",
       "toast_created": "Évaluation créée",
       "btn_cancel": "Annuler",
+      "btn_back": "Retour",
+      "btn_continue": "Continuer",
+      "step_1": "Évaluation",
+      "step_2": "Classe",
+      "step_3": "Horaire",
+      "step_1_hint": "Indiquez un titre et choisissez le type d’évaluation.",
+      "step_2_hint": "Choisissez la classe, la matière et l’enseignant.",
+      "step_3_hint": "Indiquez la date, l’heure et le poids. Les alertes apparaissent avant la création.",
       "submit_edit": "Enregistrer les modifications",
       "submit_create": "Créer l’évaluation"
     }
@@ -1984,7 +2027,11 @@
       "success_title": "Demande envoyée",
       "success_desc": "Nous avons bien reçu votre demande. Nous vous contacterons à {{email}}.",
       "toast_error_title": "Envoi impossible",
-      "toast_error_desc": "Réessayez dans un instant."
+      "toast_error_desc": "Réessayez dans un instant.",
+      "step_1": "Contact",
+      "step_1_hint": "Nom, e-mail et téléphone.",
+      "step_2": "Demande",
+      "step_2_hint": "École et ce que vous souhaitez voir."
     },
     "plans_form": {
       "title": "Recevoir les offres par e-mail",
@@ -2001,7 +2048,11 @@
       "success_title": "Demande reçue",
       "success_desc": "Les offres seront envoyées à {{email}}. Notre équipe répondra sous peu.",
       "toast_error_title": "Envoi impossible",
-      "toast_error_desc": "Réessayez dans un instant."
+      "toast_error_desc": "Réessayez dans un instant.",
+      "step_1": "Contact",
+      "step_1_hint": "Nom, e-mail et téléphone.",
+      "step_2": "Demande",
+      "step_2_hint": "École et notes pour la proposition."
     }
   }
 }

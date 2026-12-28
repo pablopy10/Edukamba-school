@@ -10,6 +10,7 @@
     "confirm": "Confirm",
     "close": "Close",
     "back": "Back",
+    "continue": "Continue",
     "submit": "Submit",
     "optional": "(optional)",
     "yes": "Yes",
@@ -444,7 +445,13 @@
       "aud_all": "Everyone",
       "aud_students": "Students",
       "aud_educators": "Guardians",
-      "aud_staff": "Staff"
+      "aud_staff": "Staff",
+      "step_1": "Event",
+      "step_1_hint": "Title, type and description.",
+      "step_2": "Schedule",
+      "step_2_hint": "Date, time and place.",
+      "step_3": "Audience",
+      "step_3_hint": "Who should be notified and which classes."
     }
   },
   "extracurriculares": {
@@ -695,6 +702,10 @@
       "toast_created_desc": "Credentials sent by email to {{email}}.",
       "toast_generic_error_title": "Error",
       "submit_create": "Create teacher",
+      "step_1": "Account",
+      "step_1_hint": "Name, contact and access.",
+      "step_2": "Role",
+      "step_2_hint": "Subject, education and identification.",
       "degree_twelfth_year": "12th grade",
       "degree_bachelors": "Bachelor's",
       "degree_masters": "Master's",
@@ -806,7 +817,11 @@
       "toast_created": "Student created",
       "toast_school_not_found": "No school linked to your user.",
       "toast_generic_error": "Error",
-      "submit_create": "Create student"
+      "submit_create": "Create student",
+      "step_1": "Details",
+      "step_1_hint": "Name, contact and identification.",
+      "step_2": "School",
+      "step_2_hint": "Class, birth date and enrolment number."
     }
   },
   "matriculas": {
@@ -914,6 +929,14 @@
       "already_published_hint": "Already notified — clearing this does not remove past notifications.",
       "submit_create_both": "Create student & enrolment",
       "submit_renew": "Renew enrolment",
+      "step_1": "Student",
+      "step_1_hint": "New student or existing enrolment.",
+      "step_2": "Class",
+      "step_2_hint": "Academic year, class and status.",
+      "step_3": "Billing",
+      "step_3_hint": "Amount and billing method.",
+      "step_3_result": "Outcome",
+      "step_3_result_hint": "Year result and guardian notice.",
       "toast_student_required": "Student required",
       "toast_duplicate_title": "Duplicate enrolment",
       "toast_duplicate_same_year": "This student already has an enrolment in the selected academic year.",
@@ -1076,7 +1099,11 @@
       "toast_school_missing": "No school linked to your user.",
       "toast_generic_error": "Error",
       "submit_create": "Create class",
-      "unnamed_staff": "Unnamed"
+      "unnamed_staff": "Unnamed",
+      "step_1": "Class",
+      "step_1_hint": "Name, grade and period.",
+      "step_2": "Links",
+      "step_2_hint": "Course, academic year and homeroom teacher."
     }
   },
   "disciplinas": {
@@ -1293,7 +1320,11 @@
       "toast_generic_error": "Error",
       "cancel": "Cancel",
       "submit_edit": "Save changes",
-      "submit_create": "Create guardian"
+      "submit_create": "Create guardian",
+      "step_1": "Contact",
+      "step_1_hint": "Name, email and access.",
+      "step_2": "Students",
+      "step_2_hint": "Children linked to this guardian."
     }
   },
   "horarios": {
@@ -1399,7 +1430,11 @@
       "toast_saved_hint": "Timetable saved successfully.",
       "submit_edit": "Save changes",
       "submit_create": "Create lesson",
-      "error_save_prefix": "Could not save: {{message}}"
+      "error_save_prefix": "Could not save: {{message}}",
+      "step_1": "Lesson",
+      "step_1_hint": "Class, subject and teacher.",
+      "step_2": "Time",
+      "step_2_hint": "Day, shift, room and hours."
     },
     "time_slots": {
       "title": "Configure school periods",
@@ -1597,6 +1632,14 @@
       "toast_updated": "Assessment updated",
       "toast_created": "Assessment created",
       "btn_cancel": "Cancel",
+      "btn_back": "Back",
+      "btn_continue": "Continue",
+      "step_1": "Assessment",
+      "step_2": "Class",
+      "step_3": "Schedule",
+      "step_1_hint": "Add a title and choose the assessment type.",
+      "step_2_hint": "Choose the class, subject and teacher.",
+      "step_3_hint": "Set the date, time and weight. Warnings appear before you create it.",
       "submit_edit": "Save changes",
       "submit_create": "Create assessment"
     }
@@ -1897,7 +1940,11 @@
       "success_title": "Request sent",
       "success_desc": "We’ve received your request. We’ll contact you at {{email}}.",
       "toast_error_title": "Could not send",
-      "toast_error_desc": "Please try again in a moment."
+      "toast_error_desc": "Please try again in a moment.",
+      "step_1": "Contact",
+      "step_1_hint": "Name, email and phone.",
+      "step_2": "Request",
+      "step_2_hint": "School and what you want to see."
     },
     "plans_form": {
       "title": "Get plans by email",
@@ -1914,7 +1961,11 @@
       "success_title": "Request received",
       "success_desc": "The plans will be sent to {{email}}. Our team will reply shortly.",
       "toast_error_title": "Could not send",
-      "toast_error_desc": "Please try again in a moment."
+      "toast_error_desc": "Please try again in a moment.",
+      "step_1": "Contact",
+      "step_1_hint": "Name, email and phone.",
+      "step_2": "Request",
+      "step_2_hint": "School and notes for the proposal."
     }
   }
 }

@@ -33,7 +33,14 @@ export function NativeRoleToday({
         </section>
       )}
 
-      {role !== "STUDENT" && role !== "PARENT" && (
+      {role === "TEACHER" && (
+        <section className="grid grid-cols-1 gap-4">
+          <HonorRollCard />
+          <ComplaintsCard />
+        </section>
+      )}
+
+      {role !== "STUDENT" && role !== "PARENT" && role !== "TEACHER" && (
         <section className="grid grid-cols-1 gap-4">
           <ComplaintsCard />
         </section>

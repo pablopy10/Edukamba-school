@@ -60,6 +60,10 @@
     "no_category": "No category",
     "payment_method_placeholder": "e.g. Bank transfer",
     "receipt_kept_hint": "Existing receipt will be kept.",
+    "step_1": "Expense",
+    "step_1_hint": "Description, amount, date and category.",
+    "step_2": "Payment",
+    "step_2_hint": "Method, notes and receipt.",
     "delete_title": "Delete expense?",
     "delete_desc": "This action cannot be undone."
   },
@@ -91,6 +95,10 @@
     "label_end_optional": "End (optional)",
     "active_label": "Active recurrence",
     "active_hint": "When active, new occurrences are generated automatically.",
+    "step_1": "Amount",
+    "step_1_hint": "Description, amount, frequency and dates.",
+    "step_2": "Details",
+    "step_2_hint": "Category, payment, notes and status.",
     "delete_title": "Delete recurring expense?",
     "delete_desc": "Entries already created as expenses will be kept. Only new occurrences will stop being generated."
   },

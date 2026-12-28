@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -15,6 +14,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { DialogStepFooter, DialogStepNav } from "@/components/ui/dialog-steps";
+import { useDialogSteps } from "@/hooks/useDialogSteps";
 
 export type LandingLeadKind = "demo" | "plans";
 
@@ -35,6 +36,9 @@ export function DemoRequestDialog({ open, onOpenChange, kind = "demo" }: Props) 
   const [website, setWebsite] = useState(""); // honeypot
   const [submitting, setSubmitting] = useState(false);
   const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
+  const { step, goTo, goNext, goBack } = useDialogSteps(open && !submittedEmail);
+  const stepCount = 2;
+  const { t: tShared } = useTranslation("pages");
 
   const reset = () => {
     setFullName("");
@@ -50,9 +54,22 @@ export function DemoRequestDialog({ open, onOpenChange, kind = "demo" }: Props) 
     if (!open) reset();
   }, [open]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const validateStep = (from: number) => {
+    if (from === 1 && (!fullName.trim() || !email.trim())) {
+      toast({ title: t("toast_error_title"), description: t("toast_error_desc"), variant: "destructive" });
+      return false;
+    }
+    if (from === 2 && !schoolName.trim()) {
+      toast({ title: t("toast_error_title"), description: t("toast_error_desc"), variant: "destructive" });
+      return false;
+    }
+    return true;
+  };
+
+  const handleSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (submitting) return;
+    if (!validateStep(1) || !validateStep(2)) return;
     setSubmitting(true);
     const trimmedEmail = email.trim();
     try {
@@ -82,7 +99,7 @@ export function DemoRequestDialog({ open, onOpenChange, kind = "demo" }: Props) 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="flex max-h-[min(90dvh,44rem)] flex-col overflow-hidden sm:max-w-md">
         {submittedEmail ? (
           <div className="flex flex-col items-center gap-4 py-4 text-center">
             <div className="flex h-14 w-14 items-center justify-center rounded-full bg-pastel-green text-pastel-green-foreground">
@@ -104,7 +121,25 @@ export function DemoRequestDialog({ open, onOpenChange, kind = "demo" }: Props) 
               <DialogTitle>{t("title")}</DialogTitle>
               <DialogDescription>{t("subtitle")}</DialogDescription>
             </DialogHeader>
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (step === stepCount) void handleSubmit(e);
+                else goNext(stepCount, validateStep);
+              }}
+              className="flex min-h-0 flex-1 flex-col gap-4"
+            >
+              <DialogStepNav
+                current={step}
+                onSelect={(target) => goTo(target, validateStep)}
+                steps={[
+                  { label: t("step_1"), hint: t("step_1_hint") },
+                  { label: t("step_2"), hint: t("step_2_hint") },
+                ]}
+              />
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+              {step === 1 && (
+              <>
               <div className="space-y-2">
                 <Label htmlFor={`${kind}-name`}>{t("full_name")}</Label>
                 <Input
@@ -142,6 +177,10 @@ export function DemoRequestDialog({ open, onOpenChange, kind = "demo" }: Props) 
                   className="rounded-xl"
                 />
               </div>
+              </>
+              )}
+              {step === 2 && (
+              <>
               <div className="space-y-2">
                 <Label htmlFor={`${kind}-school`}>{t("school_name")}</Label>
                 <Input
@@ -166,6 +205,8 @@ export function DemoRequestDialog({ open, onOpenChange, kind = "demo" }: Props) 
                   className="rounded-xl resize-none"
                 />
               </div>
+              </>
+              )}
               <div className="absolute -left-[9999px] h-0 w-0 overflow-hidden opacity-0" aria-hidden>
                 <Label htmlFor={`${kind}-website`}>Website</Label>
                 <Input
@@ -176,15 +217,19 @@ export function DemoRequestDialog({ open, onOpenChange, kind = "demo" }: Props) 
                   onChange={(e) => setWebsite(e.target.value)}
                 />
               </div>
-              <DialogFooter className="gap-2 sm:gap-0">
-                <Button type="button" variant="outline" className="rounded-full" onClick={() => onOpenChange(false)}>
-                  {t("cancel")}
-                </Button>
-                <Button type="submit" disabled={submitting} className="rounded-full gap-2">
-                  {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  {t("submit")}
-                </Button>
-              </DialogFooter>
+              </div>
+              <DialogStepFooter
+                step={step}
+                stepCount={stepCount}
+                loading={submitting}
+                onCancel={() => onOpenChange(false)}
+                onBack={goBack}
+                onContinue={() => (step === stepCount ? void handleSubmit() : goNext(stepCount, validateStep))}
+                cancelLabel={t("cancel")}
+                backLabel={tShared("shared.back")}
+                continueLabel={tShared("shared.continue")}
+                submitLabel={t("submit")}
+              />
             </form>
           </>
         )}

@@ -127,7 +127,13 @@
     "description_placeholder": "Expliquez pourquoi ce matériel est nécessaire…",
     "cancel": "Annuler",
     "save": "Enregistrer",
-    "saving": "Enregistrement…"
+    "saving": "Enregistrement…",
+    "step_1": "Matériel",
+    "step_1_hint": "Quoi apporter, quantité et jour.",
+    "step_2": "Destinataire",
+    "step_2_hint": "Classe ou élève, et destinataire.",
+    "step_3": "Motif",
+    "step_3_hint": "Expliquez la demande au responsable."
   },
   "delivery_dialog": {
     "title": "Marquer les livraisons — {{item}}",
@@ -216,6 +222,12 @@
     "cancel": "Annuler",
     "save": "Enregistrer",
     "saving": "Enregistrement…",
+    "step_1": "Article",
+    "step_1_hint": "Nom, catégorie et code.",
+    "step_2": "Stock",
+    "step_2_hint": "Quantité, unité et emplacement.",
+    "step_3": "Vente",
+    "step_3_hint": "Disponibilité et prix s’il est en vente.",
     "for_sale": "En vente",
     "for_sale_desc": "Disponible à l'achat pour les responsables et les élèves",
     "purchase_price": "Prix d'achat *",
@@ -255,7 +267,13 @@
     "description_placeholder": "Expliquez pourquoi ce matériel est nécessaire…",
     "cancel": "Annuler",
     "save": "Enregistrer",
-    "saving": "Enregistrement…"
+    "saving": "Enregistrement…",
+    "step_1": "Matériel",
+    "step_1_hint": "Quoi apporter, quantité et jour.",
+    "step_2": "Destinataire",
+    "step_2_hint": "Classe ou élève, et destinataire.",
+    "step_3": "Motif",
+    "step_3_hint": "Expliquez la demande au responsable."
   },
   "delivery_dialog": {
     "title": "Marquer les livraisons — {{item}}",

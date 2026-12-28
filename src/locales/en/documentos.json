@@ -105,7 +105,11 @@
     "save": "Save changes",
     "create": "Create document",
     "existing_file": "Existing file",
-    "field_editor_sr": "Configure document fields"
+    "field_editor_sr": "Configure document fields",
+    "step_1": "Document",
+    "step_1_hint": "Title, category and description.",
+    "step_2": "Delivery",
+    "step_2_hint": "Expiry, required flag and PDF file."
   },
   "viewer": {
     "title": "Signed document",

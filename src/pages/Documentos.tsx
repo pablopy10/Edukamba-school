@@ -30,6 +30,8 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
+import { DialogStepFooter, DialogStepNav } from "@/components/ui/dialog-steps";
+import { useDialogSteps } from "@/hooks/useDialogSteps";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -157,6 +159,9 @@ export default function Documentos() {
   const [activeTab, setActiveTab] = useState<"todos" | "pendentes" | "respostas">("todos");
 
   const [dialogOpen, setDialogOpen] = useState(false);
+  const { step, goTo, goNext, goBack } = useDialogSteps(dialogOpen);
+  const stepCount = 2;
+  const { t: tShared } = useTranslation("pages");
   const [editing, setEditing] = useState<Document | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
@@ -425,11 +430,16 @@ export default function Documentos() {
     setDialogOpen(true);
   };
 
-  const handleSave = async () => {
-    if (!form.title.trim()) {
+  const validateDocStep = (current: number) => {
+    if (current === 1 && !form.title.trim()) {
       toast({ title: t("toast.title_required"), variant: "destructive" });
-      return;
+      return false;
     }
+    return true;
+  };
+
+  const handleSave = async () => {
+    if (!validateDocStep(1)) return;
     if (!schoolId) return;
     setSaving(true);
     const payload = {
@@ -1103,100 +1113,125 @@ export default function Documentos() {
             </DialogDescription>
           </DialogHeader>
 
+          <div className="px-6 pt-4">
+            <DialogStepNav
+              current={step}
+              onSelect={(target) => goTo(target, validateDocStep)}
+              steps={[
+                { label: t("dialog.step_1"), hint: t("dialog.step_1_hint") },
+                { label: t("dialog.step_2"), hint: t("dialog.step_2_hint") },
+              ]}
+            />
+          </div>
           <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
-            <div className="space-y-1.5">
-              <Label>{t("dialog.title_label")}</Label>
-              <Input
-                value={form.title}
-                onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-                placeholder={t("dialog.title_placeholder")}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label>{t("dialog.category_label")}</Label>
-                <Select value={form.category} onValueChange={(v) => setForm((f) => ({ ...f, category: v as DocCategory }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="assinatura">{t("category.assinatura")}</SelectItem>
-                    <SelectItem value="formulario">{t("category.formulario")}</SelectItem>
-                    <SelectItem value="informativo">{t("category.informativo")}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label>{t("dialog.recipients_label")}</Label>
-                <div className="flex h-10 items-center rounded-xl border border-border bg-muted/40 px-3 text-sm text-muted-foreground">
-                  {t("target.PARENT")}
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>{t("dialog.description_label")}</Label>
-              <Textarea
-                value={form.description}
-                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-                placeholder={t("dialog.description_placeholder")}
-                rows={3}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label>{t("dialog.expires_label")}</Label>
-                <Input
-                  type="date"
-                  value={form.expires_at}
-                  onChange={(e) => setForm((f) => ({ ...f, expires_at: e.target.value }))}
-                />
-              </div>
-              <div className="flex items-end pb-0.5">
-                <label className="flex cursor-pointer items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={form.required}
-                    onChange={(e) => setForm((f) => ({ ...f, required: e.target.checked }))}
-                    className="h-4 w-4 rounded border-border accent-pastel-blue-foreground"
+            {step === 1 && (
+              <>
+                <div className="space-y-1.5">
+                  <Label>{t("dialog.title_label")}</Label>
+                  <Input
+                    value={form.title}
+                    onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+                    placeholder={t("dialog.title_placeholder")}
                   />
-                  <span className="font-medium">{t("dialog.required_checkbox")}</span>
-                </label>
-              </div>
-            </div>
+                </div>
 
-            <div className="space-y-1.5">
-              <Label>{t("dialog.pdf_label")}</Label>
-              <DocumentUpload
-                schoolId={schoolId}
-                currentUrl={form.pdf_template_url || null}
-                currentFileName={form.pdf_template_name || null}
-                accept=".pdf"
-                onUpload={(url, name) => setForm((f) => ({ ...f, pdf_template_url: url, pdf_template_name: name }))}
-                onClear={() => setForm((f) => ({ ...f, pdf_template_url: "", pdf_template_name: "", signature_fields: null }))}
-              />
-              {form.pdf_template_url && (
-                <button
-                  type="button"
-                  onClick={() => setFieldEditorOpen(true)}
-                  className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-pastel-blue/60 bg-pastel-blue/10 py-2.5 text-sm font-semibold text-pastel-blue-foreground hover:bg-pastel-blue/20"
-                >
-                  <Settings2 className="h-4 w-4" />
-                  {form.signature_fields && form.signature_fields.length > 0
-                    ? t("dialog.configure_fields_count", { count: form.signature_fields.length })
-                    : t("dialog.configure_fields")}
-                </button>
-              )}
-            </div>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label>{t("dialog.category_label")}</Label>
+                    <Select value={form.category} onValueChange={(v) => setForm((f) => ({ ...f, category: v as DocCategory }))}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="assinatura">{t("category.assinatura")}</SelectItem>
+                        <SelectItem value="formulario">{t("category.formulario")}</SelectItem>
+                        <SelectItem value="informativo">{t("category.informativo")}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>{t("dialog.recipients_label")}</Label>
+                    <div className="flex h-10 items-center rounded-xl border border-border bg-muted/40 px-3 text-sm text-muted-foreground">
+                      {t("target.PARENT")}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label>{t("dialog.description_label")}</Label>
+                  <Textarea
+                    value={form.description}
+                    onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                    placeholder={t("dialog.description_placeholder")}
+                    rows={3}
+                  />
+                </div>
+              </>
+            )}
+
+            {step === 2 && (
+              <>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label>{t("dialog.expires_label")}</Label>
+                    <Input
+                      type="date"
+                      value={form.expires_at}
+                      onChange={(e) => setForm((f) => ({ ...f, expires_at: e.target.value }))}
+                    />
+                  </div>
+                  <div className="flex items-end pb-0.5">
+                    <label className="flex cursor-pointer items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={form.required}
+                        onChange={(e) => setForm((f) => ({ ...f, required: e.target.checked }))}
+                        className="h-4 w-4 rounded border-border accent-pastel-blue-foreground"
+                      />
+                      <span className="font-medium">{t("dialog.required_checkbox")}</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label>{t("dialog.pdf_label")}</Label>
+                  <DocumentUpload
+                    schoolId={schoolId}
+                    currentUrl={form.pdf_template_url || null}
+                    currentFileName={form.pdf_template_name || null}
+                    accept=".pdf"
+                    onUpload={(url, name) => setForm((f) => ({ ...f, pdf_template_url: url, pdf_template_name: name }))}
+                    onClear={() => setForm((f) => ({ ...f, pdf_template_url: "", pdf_template_name: "", signature_fields: null }))}
+                  />
+                  {form.pdf_template_url && (
+                    <button
+                      type="button"
+                      onClick={() => setFieldEditorOpen(true)}
+                      className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-pastel-blue/60 bg-pastel-blue/10 py-2.5 text-sm font-semibold text-pastel-blue-foreground hover:bg-pastel-blue/20"
+                    >
+                      <Settings2 className="h-4 w-4" />
+                      {form.signature_fields && form.signature_fields.length > 0
+                        ? t("dialog.configure_fields_count", { count: form.signature_fields.length })
+                        : t("dialog.configure_fields")}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
           </div>
 
-          <DialogFooter className="shrink-0 gap-2 border-t border-border px-6 py-4">
-            <Button variant="ghost" onClick={() => setDialogOpen(false)} disabled={saving}>{t("dialog.cancel")}</Button>
-            <Button onClick={handleSave} disabled={saving}>
-              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {editing ? t("dialog.save") : t("dialog.create")}
-            </Button>
-          </DialogFooter>
+          <div className="border-t border-border px-6 py-4">
+            <DialogStepFooter
+              step={step}
+              stepCount={stepCount}
+              loading={saving}
+              onCancel={() => setDialogOpen(false)}
+              onBack={goBack}
+              onContinue={() => (step === stepCount ? void handleSave() : goNext(stepCount, validateDocStep))}
+              cancelLabel={t("dialog.cancel")}
+              backLabel={tShared("shared.back")}
+              continueLabel={tShared("shared.continue")}
+              submitLabel={editing ? t("dialog.save") : t("dialog.create")}
+            />
+          </div>
         </DialogContent>
       </Dialog>
 

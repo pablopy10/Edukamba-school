@@ -10,7 +10,6 @@ import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -25,6 +24,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { DialogStepFooter, DialogStepNav } from "@/components/ui/dialog-steps";
+import { useDialogSteps } from "@/hooks/useDialogSteps";
 
 const fmtAOA = (n: number) =>
   new Intl.NumberFormat("pt-PT", { style: "currency", currency: "AOA", maximumFractionDigits: 0 }).format(n || 0);
@@ -105,6 +106,8 @@ export function DebtAgreementsPanel({ schoolId }: { schoolId: string | null }) {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [installments, setInstallments] = useState<Installment[]>([]);
   const [editing, setEditing] = useState<Agreement | null>(null);
+  const { step, goTo, goNext, goBack } = useDialogSteps(!!editing);
+  const stepCount = 2;
   const [editForm, setEditForm] = useState<FormState>(emptyForm());
   const [editStatus, setEditStatus] = useState("active");
   const [hasPaid, setHasPaid] = useState(false);
@@ -465,11 +468,21 @@ export function DebtAgreementsPanel({ schoolId }: { schoolId: string | null }) {
       </CardContent>
 
       <Dialog open={!!editing} onOpenChange={(open) => { if (!open) setEditing(null); }}>
-        <DialogContent>
+        <DialogContent className="flex max-h-[min(90dvh,44rem)] flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Editar acordo</DialogTitle>
           </DialogHeader>
-          <div className="grid gap-3">
+          <DialogStepNav
+            current={step}
+            onSelect={(target) => goTo(target)}
+            steps={[
+              { label: "Acordo", hint: "Aluno, título e estado." },
+              { label: "Prestações", hint: "Valor, número e primeira data." },
+            ]}
+          />
+          <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto pr-1">
+            {step === 1 && (
+            <>
             <div>
               <Label>Aluno</Label>
               <Select
@@ -500,11 +513,13 @@ export function DebtAgreementsPanel({ schoolId }: { schoolId: string | null }) {
                 </SelectContent>
               </Select>
             </div>
-            {hasPaid ? (
+            </>
+            )}
+            {step === 2 && hasPaid ? (
               <p className="text-xs text-muted-foreground">
                 Já há prestações pagas: o calendário e o total não são recalculados. Pode alterar aluno, título e estado.
               </p>
-            ) : (
+            ) : step === 2 ? (
               <>
                 <div>
                   <Label>Total AOA</Label>
@@ -533,15 +548,21 @@ export function DebtAgreementsPanel({ schoolId }: { schoolId: string | null }) {
                 </div>
                 <p className="text-xs text-muted-foreground">As prestações em aberto serão recalculadas.</p>
               </>
-            )}
+            ) : null}
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditing(null)}>Cancelar</Button>
-            <Button disabled={saving} onClick={() => void saveEdit()}>
-              {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              Guardar
-            </Button>
-          </DialogFooter>
+          <DialogStepFooter
+            step={step}
+            stepCount={stepCount}
+            loading={saving}
+            onCancel={() => setEditing(null)}
+            onBack={goBack}
+            onContinue={() => (step === stepCount ? void saveEdit() : goNext(stepCount))}
+            cancelLabel="Cancelar"
+            backLabel="Voltar"
+            continueLabel="Continuar"
+            submitLabel="Guardar"
+            savingLabel="A guardar..."
+          />
         </DialogContent>
       </Dialog>
 

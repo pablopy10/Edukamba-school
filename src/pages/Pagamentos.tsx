@@ -39,6 +39,8 @@ import { useParentChildren } from "@/hooks/useParentChildren";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DialogStepFooter, DialogStepNav } from "@/components/ui/dialog-steps";
+import { useDialogSteps } from "@/hooks/useDialogSteps";
 import { Switch } from "@/components/ui/switch";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -664,6 +666,7 @@ export function PagamentosFinanceHub({
     | { kind: "enrollment"; fee: EnrollmentFeeRow }
     | null
   >(null);
+  const recordSteps = useDialogSteps(!!recordDialog);
   const [recordFile, setRecordFile] = useState<File | null>(null);
   const [recordAmount, setRecordAmount] = useState("");
   const [recordMethod, setRecordMethod] = useState("transferencia");
@@ -7916,7 +7919,7 @@ export function PagamentosFinanceHub({
 
       {/* RECORD PAYMENT DIALOG (staff registers proof and validates immediately) */}
       <Dialog open={!!recordDialog} onOpenChange={(o) => { if (!o && !recordUploading) setRecordDialog(null); }}>
-        <DialogContent>
+        <DialogContent className="flex max-h-[min(90dvh,44rem)] flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>{recordNeedsFile ? (isParent ? "Anexar comprovativo" : "Registar pagamento") : "Registar pagamento presencial"}</DialogTitle>
             <DialogDescription>
@@ -7937,13 +7940,17 @@ export function PagamentosFinanceHub({
                 : ""}
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-3">
-            {recordNeedsFile && (
-              <div className="grid gap-2">
-                <Label htmlFor="record-file">Comprovativo (PDF ou imagem)</Label>
-                <Input id="record-file" type="file" accept="image/*,application/pdf" onChange={(e) => setRecordFile(e.target.files?.[0] ?? null)} />
-              </div>
-            )}
+          <DialogStepNav
+            current={recordSteps.step}
+            onSelect={(target) => recordSteps.goTo(target)}
+            steps={[
+              { label: "Valor", hint: "Montante, método e eventual excedente." },
+              { label: "Confirmar", hint: "Comprovativo, notas e fatura." },
+            ]}
+          />
+          <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto pr-1">
+            {recordSteps.step === 1 && (
+            <>
             {!recordNeedsFile && !isParent && (
               <p className="rounded-lg border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
                 Esta escola permite registar valores recebidos presencialmente sem obrigar ao envio digital do comprovativo.
@@ -8049,6 +8056,16 @@ export function PagamentosFinanceHub({
                 </SelectContent>
               </Select>
             </div>
+            </>
+            )}
+            {recordSteps.step === 2 && (
+            <>
+            {recordNeedsFile && (
+              <div className="grid gap-2">
+                <Label htmlFor="record-file">Comprovativo (PDF ou imagem)</Label>
+                <Input id="record-file" type="file" accept="image/*,application/pdf" onChange={(e) => setRecordFile(e.target.files?.[0] ?? null)} />
+              </div>
+            )}
             <div className="grid gap-2">
               <Label htmlFor="record-notes">Notas (opcional)</Label>
               <Textarea id="record-notes" rows={2} value={recordNotes} onChange={(e) => setRecordNotes(e.target.value)} placeholder="Ex.: nº do recibo, observações..." />
@@ -8068,14 +8085,32 @@ export function PagamentosFinanceHub({
                 </span>
               </label>
             )}
+            </>
+            )}
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRecordDialog(null)} disabled={recordUploading}>Cancelar</Button>
-            <Button onClick={submitStaffPayment} disabled={recordUploading || (recordNeedsFile && !recordFile)} className="gap-2">
-              {recordUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-              {isParent ? "Submeter para validação" : recordEmitInvoice ? "Registar e emitir FR" : "Registar pagamento"}
-            </Button>
-          </DialogFooter>
+          <DialogStepFooter
+            step={recordSteps.step}
+            stepCount={2}
+            loading={recordUploading}
+            onCancel={() => setRecordDialog(null)}
+            onBack={recordSteps.goBack}
+            onContinue={() => {
+              if (recordSteps.step < 2) {
+                recordSteps.goNext(2);
+                return;
+              }
+              if (recordNeedsFile && !recordFile) {
+                toast({ title: "Selecione um ficheiro", description: "É necessário anexar o comprovativo.", variant: "destructive" });
+                return;
+              }
+              void submitStaffPayment();
+            }}
+            cancelLabel="Cancelar"
+            backLabel="Voltar"
+            continueLabel="Continuar"
+            submitLabel={isParent ? "Submeter para validação" : recordEmitInvoice ? "Registar e emitir FR" : "Registar pagamento"}
+            savingLabel="A guardar..."
+          />
         </DialogContent>
       </Dialog>
 

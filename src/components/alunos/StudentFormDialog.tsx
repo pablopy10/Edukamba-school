@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogStepFooter, DialogStepNav } from "@/components/ui/dialog-steps";
+import { useDialogSteps } from "@/hooks/useDialogSteps";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/hooks/use-toast";
-import { Loader2 } from "lucide-react";
 import { sortByName } from "@/lib/utils";
 import { invokeAdminUpdateUserEmail } from "@/lib/admin/invokeAdminUpdateUserEmail";
 import { invokeAdminUpdateUserPassword } from "@/lib/admin/invokeAdminUpdateUserPassword";
@@ -58,6 +58,8 @@ export const StudentFormDialog = ({ open, onOpenChange, classrooms, student, onS
   const [classroomId, setClassroomId] = useState<string>("");
   const [avatarColor, setAvatarColor] = useState("blue");
   const [password, setPassword] = useState("");
+  const { step, goTo, goNext, goBack } = useDialogSteps(open);
+  const stepCount = 2;
 
   useEffect(() => {
     if (open) {
@@ -80,11 +82,16 @@ export const StudentFormDialog = ({ open, onOpenChange, classrooms, student, onS
     }
   }, [open, student]);
 
-  const handleSubmit = async () => {
-    if (!fullName.trim()) {
+  const validateStep = (current: number) => {
+    if (current === 1 && !fullName.trim()) {
       toast({ title: t("alunos.form.toast_name_required"), variant: "destructive" });
-      return;
+      return false;
     }
+    return true;
+  };
+
+  const handleSubmit = async () => {
+    if (!validateStep(1)) return;
     setLoading(true);
     try {
       if (isEdit && student) {
@@ -168,7 +175,7 @@ export const StudentFormDialog = ({ open, onOpenChange, classrooms, student, onS
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="flex max-h-[min(90dvh,44rem)] max-w-lg flex-col overflow-hidden">
         <DialogHeader>
           <DialogTitle>{isEdit ? t("alunos.form.title_edit") : t("alunos.form.title_create")}</DialogTitle>
           <DialogDescription>
@@ -176,99 +183,119 @@ export const StudentFormDialog = ({ open, onOpenChange, classrooms, student, onS
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <Label htmlFor="fn">{t("alunos.form.full_name")}</Label>
-            <Input
-              id="fn"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder={t("alunos.form.placeholder_full_name")}
-            />
-          </div>
-          <div>
-            <Label htmlFor="em">
-              {t("alunos.form.email")}
-              {student?.user_id ? ` ${t("alunos.form.email_login_note")}` : ""}
-            </Label>
-            <Input id="em" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t("alunos.form.placeholder_email")} />
-          </div>
-          {isEdit && student?.user_id ? (
-            <div className="sm:col-span-2 space-y-1.5">
-              <Label htmlFor="spw">{t("alunos.form.password_new")}</Label>
-              <Input
-                id="spw"
-                type="text"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={t("alunos.form.password_placeholder")}
-                autoComplete="new-password"
-              />
-              <p className="text-xs text-muted-foreground">{t("alunos.form.password_hint_edit")}</p>
-            </div>
-          ) : null}
-          <div>
-            <Label htmlFor="ph">{t("alunos.form.phone")}</Label>
-            <Input id="ph" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={t("alunos.form.placeholder_phone")} />
-          </div>
-          <div>
-            <Label htmlFor="nif">NIF</Label>
-            <Input id="nif" value={taxId} onChange={(e) => setTaxId(e.target.value)} placeholder="001699891LA037" maxLength={14} />
-          </div>
-          <div>
-            <Label htmlFor="en">{t("alunos.form.enrollment_number")}</Label>
-            <Input id="en" value={enrollmentNumber} onChange={(e) => setEnrollmentNumber(e.target.value)} placeholder={t("alunos.form.placeholder_enrollment_number")} />
-          </div>
-          <div>
-            <Label htmlFor="bd">{t("alunos.form.birth_date")}</Label>
-            <Input id="bd" type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
-          </div>
-          <div>
-            <Label>{t("alunos.form.gender")}</Label>
-            <Select value={gender} onValueChange={setGender}>
-              <SelectTrigger><SelectValue placeholder={t("alunos.form.select_placeholder")} /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="M">{t("alunos.form.gender_m")}</SelectItem>
-                <SelectItem value="F">{t("alunos.form.gender_f")}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <Label>{t("alunos.form.classroom")}</Label>
-            <Select value={classroomId} onValueChange={setClassroomId}>
-              <SelectTrigger><SelectValue placeholder={t("alunos.form.select_placeholder")} /></SelectTrigger>
-              <SelectContent>
-                {sortByName(classrooms).map((c) => (
-                  <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="sm:col-span-2">
-            <Label>{t("alunos.form.avatar_color")}</Label>
-            <div className="mt-2 flex gap-2">
-              {COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setAvatarColor(c)}
-                  className={`h-8 w-8 rounded-full bg-pastel-${c} ring-offset-2 transition ${avatarColor === c ? "ring-2 ring-foreground" : ""}`}
-                  aria-label={c}
+        <DialogStepNav
+          current={step}
+          onSelect={(target) => goTo(target, validateStep)}
+          steps={[
+            { label: t("alunos.form.step_1"), hint: t("alunos.form.step_1_hint") },
+            { label: t("alunos.form.step_2"), hint: t("alunos.form.step_2_hint") },
+          ]}
+        />
+
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto pr-1 sm:grid-cols-2">
+          {step === 1 && (
+            <>
+              <div className="sm:col-span-2">
+                <Label htmlFor="fn">{t("alunos.form.full_name")}</Label>
+                <Input
+                  id="fn"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder={t("alunos.form.placeholder_full_name")}
                 />
-              ))}
-            </div>
-          </div>
+              </div>
+              <div>
+                <Label htmlFor="em">
+                  {t("alunos.form.email")}
+                  {student?.user_id ? ` ${t("alunos.form.email_login_note")}` : ""}
+                </Label>
+                <Input id="em" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t("alunos.form.placeholder_email")} />
+              </div>
+              {isEdit && student?.user_id ? (
+                <div className="sm:col-span-2 space-y-1.5">
+                  <Label htmlFor="spw">{t("alunos.form.password_new")}</Label>
+                  <Input
+                    id="spw"
+                    type="text"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={t("alunos.form.password_placeholder")}
+                    autoComplete="new-password"
+                  />
+                  <p className="text-xs text-muted-foreground">{t("alunos.form.password_hint_edit")}</p>
+                </div>
+              ) : null}
+              <div>
+                <Label htmlFor="ph">{t("alunos.form.phone")}</Label>
+                <Input id="ph" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={t("alunos.form.placeholder_phone")} />
+              </div>
+              <div>
+                <Label htmlFor="nif">NIF</Label>
+                <Input id="nif" value={taxId} onChange={(e) => setTaxId(e.target.value)} placeholder="001699891LA037" maxLength={14} />
+              </div>
+            </>
+          )}
+          {step === 2 && (
+            <>
+              <div>
+                <Label htmlFor="en">{t("alunos.form.enrollment_number")}</Label>
+                <Input id="en" value={enrollmentNumber} onChange={(e) => setEnrollmentNumber(e.target.value)} placeholder={t("alunos.form.placeholder_enrollment_number")} />
+              </div>
+              <div>
+                <Label htmlFor="bd">{t("alunos.form.birth_date")}</Label>
+                <Input id="bd" type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
+              </div>
+              <div>
+                <Label>{t("alunos.form.gender")}</Label>
+                <Select value={gender} onValueChange={setGender}>
+                  <SelectTrigger><SelectValue placeholder={t("alunos.form.select_placeholder")} /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="M">{t("alunos.form.gender_m")}</SelectItem>
+                    <SelectItem value="F">{t("alunos.form.gender_f")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>{t("alunos.form.classroom")}</Label>
+                <Select value={classroomId} onValueChange={setClassroomId}>
+                  <SelectTrigger><SelectValue placeholder={t("alunos.form.select_placeholder")} /></SelectTrigger>
+                  <SelectContent>
+                    {sortByName(classrooms).map((c) => (
+                      <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="sm:col-span-2">
+                <Label>{t("alunos.form.avatar_color")}</Label>
+                <div className="mt-2 flex gap-2">
+                  {COLORS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setAvatarColor(c)}
+                      className={`h-8 w-8 rounded-full bg-pastel-${c} ring-offset-2 transition ${avatarColor === c ? "ring-2 ring-foreground" : ""}`}
+                      aria-label={c}
+                    />
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
-            {t("shared.cancel")}
-          </Button>
-          <Button onClick={handleSubmit} disabled={loading}>
-            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {isEdit ? t("shared.save") : t("alunos.form.submit_create")}
-          </Button>
-        </DialogFooter>
+        <DialogStepFooter
+          step={step}
+          stepCount={stepCount}
+          loading={loading}
+          onCancel={() => onOpenChange(false)}
+          onBack={goBack}
+          onContinue={() => (step === stepCount ? void handleSubmit() : goNext(stepCount, validateStep))}
+          cancelLabel={t("shared.cancel")}
+          backLabel={t("shared.back")}
+          continueLabel={t("shared.continue")}
+          submitLabel={isEdit ? t("shared.save") : t("alunos.form.submit_create")}
+        />
       </DialogContent>
     </Dialog>
   );

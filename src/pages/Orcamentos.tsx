@@ -39,6 +39,9 @@ import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
+import { DialogStepFooter, DialogStepNav } from "@/components/ui/dialog-steps";
+import { useDialogSteps } from "@/hooks/useDialogSteps";
+import { useTranslation } from "react-i18next";
 
 const CONSUMER_FALLBACK_NIF = "999999999";
 
@@ -104,9 +107,12 @@ const Orcamentos = () => {
   const { user } = useAuth();
   const { role } = useUserRole();
   const { canWrite } = useModuleAccess("orcamentos");
+  const { t: tShared } = useTranslation("pages");
   const [rows, setRows] = useState<ProformaRow[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const { step, goTo, goNext, goBack } = useDialogSteps(dialogOpen);
+  const stepCount = 3;
   const [schoolId, setSchoolId] = useState<string | null>(null);
   const [schoolName, setSchoolName] = useState("Escola");
   const [schoolNif, setSchoolNif] = useState<string | null>(null);
@@ -357,9 +363,26 @@ const Orcamentos = () => {
     setDialogOpen(true);
   };
 
+  const validateQuoteStep = (from: number) => {
+    if (from === 1) {
+      if ((clientType === "encarregado" || clientType === "aluno") && !selectedPersonId) {
+        toast.error(clientType === "encarregado" ? "Seleccione o encarregado" : "Seleccione o aluno");
+        return false;
+      }
+      if (!form.clientName.trim()) {
+        toast.error("Nome do cliente é obrigatório");
+        return false;
+      }
+    }
+    if (from === 2 && form.items.some((it) => !it.description.trim())) {
+      toast.error("Todos os itens precisam de descrição");
+      return false;
+    }
+    return true;
+  };
+
   const handleCreateProforma = async () => {
-    if (!form.clientName.trim()) { toast.error("Nome do cliente é obrigatório"); return; }
-    if (form.items.some((it) => !it.description.trim())) { toast.error("Todos os itens precisam de descrição"); return; }
+    if (!validateQuoteStep(1) || !validateQuoteStep(2)) return;
 
     setBusy(true);
     try {
@@ -557,7 +580,7 @@ const Orcamentos = () => {
   };
 
   const rowsList = useMemo(() => rows ?? [], [rows]);
-  const { paged, pageFrom, pageTo, page, totalPages, goPrev, goNext, canPrev, canNext } =
+  const { paged, pageFrom, pageTo, page, totalPages, goPrev, goNext: goNextPage, canPrev, canNext } =
     useClientPagination(rowsList, "orcamentos");
 
   const [convertingId, setConvertingId] = useState<string | null>(null);
@@ -666,13 +689,23 @@ const Orcamentos = () => {
               <DialogTrigger asChild>
                 <Button className="gap-2"><Plus className="w-4 h-4" /> Novo Orçamento</Button>
               </DialogTrigger>
-            <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+            <DialogContent className="flex max-h-[min(90dvh,48rem)] max-w-3xl flex-col overflow-hidden">
               <DialogHeader>
                 <DialogTitle>{editingRow ? "Editar Orçamento" : "Novo Orçamento / Fatura Pró-Forma"}</DialogTitle>
                 <DialogDescription>Crie um orçamento com múltiplas taxas de IVA por item.</DialogDescription>
               </DialogHeader>
+              <DialogStepNav
+                current={step}
+                onSelect={(target) => goTo(target, validateQuoteStep)}
+                steps={[
+                  { label: "Cliente", hint: "Quem recebe o orçamento e a data." },
+                  { label: "Itens", hint: "Serviços, quantidades e IVA." },
+                  { label: "Resumo", hint: "Totais, impostos e nota final." },
+                ]}
+              />
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
 
-              {/* Client Type Selection */}
+              {step === 1 && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <Label>Tipo de Cliente</Label>
@@ -755,9 +788,10 @@ const Orcamentos = () => {
                   </>
                 )}
               </div>
+              )}
 
-              {/* Items with per-line IVA */}
-              <div className="mt-4">
+              {step === 2 && (
+              <div>
                 <div className="flex justify-between items-center mb-3">
                   <h3 className="font-semibold">Itens</h3>
                   <Button variant="outline" size="sm" onClick={handleAddItem}><Plus className="w-4 h-4 mr-1" /> Item</Button>
@@ -806,9 +840,13 @@ const Orcamentos = () => {
                     </div>
                   ))}
                 </div>
+              </div>
+              )}
 
-                {/* Tax Summary */}
-                <div className="bg-muted/50 p-3 rounded mt-3 text-sm space-y-2">
+              {step === 3 && (
+              <>
+              <div>
+                <div className="bg-muted/50 p-3 rounded text-sm space-y-2">
                   {totalsCalc.hasDiscount && (
                     <div className="grid grid-cols-2 gap-2 text-xs border-b pb-2 mb-1">
                       <span>Subtotal Bruto:</span><span className="text-right">{totalsCalc.subtotalBruto} {currencyLabel}</span>
@@ -862,13 +900,22 @@ const Orcamentos = () => {
                 <Label>Nota adicional (opcional)</Label>
                 <Textarea value={form.footerNote} onChange={(e) => setForm({ ...form, footerNote: e.target.value })} rows={2} />
               </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
-                <Button onClick={handleCreateProforma} disabled={busy}>
-                  {busy && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                  {editingRow ? "Guardar Alterações" : "Criar Orçamento"}
-                </Button>
-              </DialogFooter>
+              </>
+              )}
+              </div>
+              <DialogStepFooter
+                step={step}
+                stepCount={stepCount}
+                loading={busy}
+                onCancel={() => setDialogOpen(false)}
+                onBack={goBack}
+                onContinue={() => (step === stepCount ? void handleCreateProforma() : goNext(stepCount, validateQuoteStep))}
+                cancelLabel="Cancelar"
+                backLabel={tShared("shared.back")}
+                continueLabel={tShared("shared.continue")}
+                submitLabel={editingRow ? "Guardar Alterações" : "Criar Orçamento"}
+                savingLabel="A guardar..."
+              />
             </DialogContent>
           </Dialog>
           )}
@@ -958,7 +1005,7 @@ const Orcamentos = () => {
               currentPage={page}
               totalPages={totalPages}
               onPrev={goPrev}
-              onNext={goNext}
+              onNext={goNextPage}
               canPrev={canPrev}
               canNext={canNext}
               disabled={busy}

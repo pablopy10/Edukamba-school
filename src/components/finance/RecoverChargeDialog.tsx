@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { useAuth } from "@/hooks/useAuth";
@@ -13,18 +12,18 @@ import {
   type FeeRecurrence,
 } from "@/lib/finance/chargeRuleBillingPeriod";
 import { domainChargeRpcName } from "@/lib/finance/chargeRulePeriods";
-import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { DialogStepFooter, DialogStepNav } from "@/components/ui/dialog-steps";
+import { useDialogSteps } from "@/hooks/useDialogSteps";
 
 export type RecoverChargeOrigem =
   | "propinas"
@@ -78,6 +77,8 @@ export function RecoverChargeDialog({ open, onOpenChange, initialOrigem, onRecov
   const [schoolId, setSchoolId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loadingMeta, setLoadingMeta] = useState(false);
+  const { step, goTo, goNext, goBack } = useDialogSteps(open);
+  const stepCount = 2;
 
   const [origem, setOrigem] = useState<RecoverChargeOrigem>(normalizeOrigem(initialOrigem));
   const [studentId, setStudentId] = useState("");
@@ -296,10 +297,24 @@ export function RecoverChargeDialog({ open, onOpenChange, initialOrigem, onRecov
   const needsPeriod = needsRule;
   const needsEvent = origem === "eventos";
 
-  const canSubmit =
-    Boolean(schoolId && studentId && yearId && reason.trim().length >= 5) &&
+  const canAdvance =
+    Boolean(schoolId && studentId && yearId) &&
     (!needsRule || Boolean(ruleId && periodIndex !== "")) &&
     (!needsEvent || Boolean(eventId));
+
+  const canSubmit = canAdvance && reason.trim().length >= 5;
+
+  const validateStep = (from: number) => {
+    if (from === 1 && !canAdvance) {
+      toast({ title: "Complete a origem, o aluno e o período", variant: "destructive" });
+      return false;
+    }
+    if (from === 2 && reason.trim().length < 5) {
+      toast({ title: "Indique o motivo da recuperação", variant: "destructive" });
+      return false;
+    }
+    return true;
+  };
 
   const submit = async () => {
     if (!schoolId || !canSubmit) return;
@@ -399,15 +414,25 @@ export function RecoverChargeDialog({ open, onOpenChange, initialOrigem, onRecov
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="flex max-h-[min(90dvh,44rem)] flex-col overflow-hidden sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Recuperar cobrança</DialogTitle>
           <DialogDescription>
             Cria uma cobrança em falta quando a geração automática falhou. Requer motivo para auditoria.
           </DialogDescription>
         </DialogHeader>
+        <DialogStepNav
+          current={step}
+          onSelect={(target) => goTo(target, validateStep)}
+          steps={[
+            { label: "Cobrança", hint: "Origem, ano letivo, aluno e período." },
+            { label: "Motivo", hint: "Justificação para a auditoria." },
+          ]}
+        />
 
-        <div className="grid gap-4 py-2">
+        <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto py-2 pr-1">
+          {step === 1 && (
+          <>
           <div className="space-y-1.5">
             <Label>Origem</Label>
             <Select value={origem} onValueChange={(v) => setOrigem(v as RecoverChargeOrigem)}>
@@ -516,7 +541,10 @@ export function RecoverChargeDialog({ open, onOpenChange, initialOrigem, onRecov
               Usa a matrícula ACTIVE do aluno neste ano e o valor da regra (ou definições da escola).
             </p>
           )}
+          </>
+          )}
 
+          {step === 2 && (
           <div className="space-y-1.5">
             <Label>Motivo da recuperação *</Label>
             <Textarea
@@ -527,17 +555,22 @@ export function RecoverChargeDialog({ open, onOpenChange, initialOrigem, onRecov
             />
             <p className="text-[11px] text-muted-foreground">Mínimo 5 caracteres. Fica registado na auditoria.</p>
           </div>
+          )}
         </div>
 
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
-            Cancelar
-          </Button>
-          <Button type="button" onClick={() => void submit()} disabled={!canSubmit || busy}>
-            {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Recuperar
-          </Button>
-        </DialogFooter>
+        <DialogStepFooter
+          step={step}
+          stepCount={stepCount}
+          loading={busy}
+          onCancel={() => onOpenChange(false)}
+          onBack={goBack}
+          onContinue={() => (step === stepCount ? void submit() : goNext(stepCount, validateStep))}
+          cancelLabel="Cancelar"
+          backLabel="Voltar"
+          continueLabel="Continuar"
+          submitLabel="Recuperar"
+          savingLabel="A recuperar..."
+        />
       </DialogContent>
     </Dialog>
   );

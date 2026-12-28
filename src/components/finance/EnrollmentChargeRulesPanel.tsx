@@ -29,6 +29,8 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Loader2, Pencil, Plus, Trash2, Users, Eye } from "lucide-react";
+import { DialogStepFooter, DialogStepNav } from "@/components/ui/dialog-steps";
+import { useDialogSteps } from "@/hooks/useDialogSteps";
 import { canValidateSchoolPaymentProofs } from "@/lib/schoolStaffRoles";
 import { sendNotificationWithPush } from "@/lib/notifications/sendNotificationWithPush";
 
@@ -73,6 +75,8 @@ export function EnrollmentChargeRulesPanel({ schoolId, role }: Props) {
   const [loading, setLoading] = useState(true);
 
   const [ruleDialog, setRuleDialog] = useState(false);
+  const { step, goTo, goNext, goBack } = useDialogSteps(ruleDialog);
+  const stepCount = 2;
   const [editingRule, setEditingRule] = useState<EnrollmentRuleRow | null>(null);
   const [ruleForm, setRuleForm] = useState({
     target_scope: "all_enrolled" as ChargeTargetScope,
@@ -155,16 +159,21 @@ export function EnrollmentChargeRulesPanel({ schoolId, role }: Props) {
     setRuleDialog(true);
   };
 
+  const validateRuleStep = (from: number) => {
+    if (from === 1 && ruleForm.target_scope === "classrooms" && ruleForm.classroom_ids.length === 0) {
+      toast({ title: "Seleccione pelo menos uma turma", variant: "destructive" });
+      return false;
+    }
+    if (from === 1 && ruleForm.target_scope === "students" && ruleForm.student_ids.length === 0) {
+      toast({ title: "Seleccione pelo menos um aluno", variant: "destructive" });
+      return false;
+    }
+    return true;
+  };
+
   const saveRule = async () => {
     if (!schoolId) return;
-    if (ruleForm.target_scope === "classrooms" && ruleForm.classroom_ids.length === 0) {
-      toast({ title: "Seleccione pelo menos uma turma", variant: "destructive" });
-      return;
-    }
-    if (ruleForm.target_scope === "students" && ruleForm.student_ids.length === 0) {
-      toast({ title: "Seleccione pelo menos um aluno", variant: "destructive" });
-      return;
-    }
+    if (!validateRuleStep(1)) return;
 
     const base = {
       school_id: schoolId,
@@ -437,12 +446,22 @@ export function EnrollmentChargeRulesPanel({ schoolId, role }: Props) {
       </Card>
 
       <Dialog open={ruleDialog} onOpenChange={setRuleDialog}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent className="flex max-h-[min(90dvh,44rem)] max-w-lg flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>{editingRule ? "Editar regra" : "Nova regra"}</DialogTitle>
             <DialogDescription>Válida para matrículas confirmadas neste ano letivo (selecionado acima).</DialogDescription>
           </DialogHeader>
-          <div className="grid gap-3">
+          <DialogStepNav
+            current={step}
+            onSelect={(target) => goTo(target, validateRuleStep)}
+            steps={[
+              { label: "Alvo", hint: "Quem fica abrangido por esta regra." },
+              { label: "Valores", hint: "Montantes, prazo e notas." },
+            ]}
+          />
+          <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto pr-1">
+            {step === 1 && (
+            <>
             <div className="grid gap-2">
               <Label>Alvo da cobrança</Label>
               <Select
@@ -505,7 +524,11 @@ export function EnrollmentChargeRulesPanel({ schoolId, role }: Props) {
                 </ScrollArea>
               </div>
             )}
+            </>
+            )}
 
+            {step === 2 && (
+            <>
             <div className="grid grid-cols-2 gap-2">
               <div className="grid gap-2">
                 <Label>Primeira matrícula (Kz)</Label>
@@ -545,15 +568,20 @@ export function EnrollmentChargeRulesPanel({ schoolId, role }: Props) {
               <Label>Notas</Label>
               <Textarea rows={2} value={ruleForm.notes} onChange={(e) => setRuleForm((f) => ({ ...f, notes: e.target.value }))} />
             </div>
+            </>
+            )}
           </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setRuleDialog(false)}>
-              Cancelar
-            </Button>
-            <Button type="button" onClick={() => void saveRule()}>
-              Guardar
-            </Button>
-          </DialogFooter>
+          <DialogStepFooter
+            step={step}
+            stepCount={stepCount}
+            onCancel={() => setRuleDialog(false)}
+            onBack={goBack}
+            onContinue={() => (step === stepCount ? void saveRule() : goNext(stepCount, validateRuleStep))}
+            cancelLabel="Cancelar"
+            backLabel="Voltar"
+            continueLabel="Continuar"
+            submitLabel="Guardar"
+          />
         </DialogContent>
       </Dialog>
 

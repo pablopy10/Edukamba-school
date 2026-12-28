@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogStepFooter, DialogStepNav } from "@/components/ui/dialog-steps";
+import { useDialogSteps } from "@/hooks/useDialogSteps";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/hooks/use-toast";
-import { Loader2 } from "lucide-react";
 import { invokeAdminUpdateUserEmail } from "@/lib/admin/invokeAdminUpdateUserEmail";
 import { invokeAdminUpdateUserPassword } from "@/lib/admin/invokeAdminUpdateUserPassword";
 import { useTranslation } from "react-i18next";
@@ -44,6 +44,9 @@ export const GuardianFormDialog = ({ open, onOpenChange, students, guardian, onS
   const [studentSearch, setStudentSearch] = useState("");
   const [password, setPassword] = useState("");
   const { t } = useTranslation("pages", { keyPrefix: "educadores.form" });
+  const { t: tShared } = useTranslation("pages");
+  const { step, goTo, goNext, goBack } = useDialogSteps(open);
+  const stepCount = 2;
 
   useEffect(() => {
     if (open) {
@@ -66,11 +69,16 @@ export const GuardianFormDialog = ({ open, onOpenChange, students, guardian, onS
   const toggleStudent = (id: string) =>
     setStudentIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
-  const handleSubmit = async () => {
-    if (!fullName.trim()) {
+  const validateStep = (current: number) => {
+    if (current === 1 && !fullName.trim()) {
       toast({ title: t("toast_name_required"), variant: "destructive" });
-      return;
+      return false;
     }
+    return true;
+  };
+
+  const handleSubmit = async () => {
+    if (!validateStep(1)) return;
     setLoading(true);
     try {
       if (isEdit && guardian) {
@@ -167,7 +175,7 @@ export const GuardianFormDialog = ({ open, onOpenChange, students, guardian, onS
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="flex max-h-[min(90dvh,44rem)] max-w-lg flex-col overflow-hidden">
         <DialogHeader>
           <DialogTitle>{isEdit ? t("title_edit") : t("title_create")}</DialogTitle>
           <DialogDescription>
@@ -175,77 +183,96 @@ export const GuardianFormDialog = ({ open, onOpenChange, students, guardian, onS
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <Label htmlFor="gn">{t("full_name_label")}</Label>
-            <Input id="gn" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder={t("full_name_placeholder")} />
-          </div>
-          <div className="sm:col-span-2">
-            <Label htmlFor="ge">{isEdit ? t("email_label_login") : t("email_label_plain")}</Label>
-            <Input id="ge" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t("email_placeholder")} />
-            {isEdit && (
-              <p className="mt-1 text-xs text-muted-foreground">
-                {t("email_hint_edit")}
-              </p>
-            )}
-          </div>
-          <div>
-            <Label htmlFor="gp">{t("phone_label")}</Label>
-            <Input id="gp" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={t("phone_placeholder")} />
-          </div>
-          <div>
-            <Label htmlFor="gnif">NIF</Label>
-            <Input id="gnif" value={taxId} onChange={(e) => setTaxId(e.target.value)} placeholder="001699891LA037" maxLength={14} />
-          </div>
-          <div className="sm:col-span-2">
-            <Label>{t("students_label", { count: studentIds.length })}</Label>
-            <Input
-              value={studentSearch}
-              onChange={(e) => setStudentSearch(e.target.value)}
-              placeholder={t("student_search_placeholder")}
-              className="mt-1"
-            />
-            <div className="mt-2 max-h-48 overflow-y-auto rounded-md border border-border">
-              {filteredStudents.length === 0 ? (
-                <p className="p-3 text-center text-xs text-muted-foreground">{t("students_empty")}</p>
-              ) : (
-                filteredStudents.map((s) => {
-                  const checked = studentIds.includes(s.id);
-                  return (
-                    <label
-                      key={s.id}
-                      className="flex cursor-pointer items-center gap-3 border-b border-border px-3 py-2 last:border-0 hover:bg-muted/50"
-                    >
-                      <Checkbox checked={checked} onCheckedChange={() => toggleStudent(s.id)} />
-                      <span className="text-sm text-foreground">{s.full_name}</span>
-                    </label>
-                  );
-                })
-              )}
-            </div>
-          </div>
+        <DialogStepNav
+          current={step}
+          onSelect={(target) => goTo(target, validateStep)}
+          steps={[
+            { label: t("step_1"), hint: t("step_1_hint") },
+            { label: t("step_2"), hint: t("step_2_hint") },
+          ]}
+        />
 
-          <div className="sm:col-span-2 space-y-1.5">
-            <Label htmlFor="gpw">{isEdit ? t("password_new") : t("password_label")}</Label>
-            <Input
-              id="gpw"
-              type="text"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={t("password_placeholder")}
-              autoComplete="new-password"
-            />
-            <p className="text-xs text-muted-foreground">{isEdit ? t("password_hint_edit") : t("password_hint")}</p>
-          </div>
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto pr-1 sm:grid-cols-2">
+          {step === 1 && (
+            <>
+              <div className="sm:col-span-2">
+                <Label htmlFor="gn">{t("full_name_label")}</Label>
+                <Input id="gn" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder={t("full_name_placeholder")} />
+              </div>
+              <div className="sm:col-span-2">
+                <Label htmlFor="ge">{isEdit ? t("email_label_login") : t("email_label_plain")}</Label>
+                <Input id="ge" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t("email_placeholder")} />
+                {isEdit && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {t("email_hint_edit")}
+                  </p>
+                )}
+              </div>
+              <div>
+                <Label htmlFor="gp">{t("phone_label")}</Label>
+                <Input id="gp" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={t("phone_placeholder")} />
+              </div>
+              <div>
+                <Label htmlFor="gnif">NIF</Label>
+                <Input id="gnif" value={taxId} onChange={(e) => setTaxId(e.target.value)} placeholder="001699891LA037" maxLength={14} />
+              </div>
+              <div className="sm:col-span-2 space-y-1.5">
+                <Label htmlFor="gpw">{isEdit ? t("password_new") : t("password_label")}</Label>
+                <Input
+                  id="gpw"
+                  type="text"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={t("password_placeholder")}
+                  autoComplete="new-password"
+                />
+                <p className="text-xs text-muted-foreground">{isEdit ? t("password_hint_edit") : t("password_hint")}</p>
+              </div>
+            </>
+          )}
+          {step === 2 && (
+            <div className="sm:col-span-2">
+              <Label>{t("students_label", { count: studentIds.length })}</Label>
+              <Input
+                value={studentSearch}
+                onChange={(e) => setStudentSearch(e.target.value)}
+                placeholder={t("student_search_placeholder")}
+                className="mt-1"
+              />
+              <div className="mt-2 max-h-48 overflow-y-auto rounded-md border border-border">
+                {filteredStudents.length === 0 ? (
+                  <p className="p-3 text-center text-xs text-muted-foreground">{t("students_empty")}</p>
+                ) : (
+                  filteredStudents.map((s) => {
+                    const checked = studentIds.includes(s.id);
+                    return (
+                      <label
+                        key={s.id}
+                        className="flex cursor-pointer items-center gap-3 border-b border-border px-3 py-2 last:border-0 hover:bg-muted/50"
+                      >
+                        <Checkbox checked={checked} onCheckedChange={() => toggleStudent(s.id)} />
+                        <span className="text-sm text-foreground">{s.full_name}</span>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>{t("cancel")}</Button>
-          <Button onClick={handleSubmit} disabled={loading}>
-            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {isEdit ? t("submit_edit") : t("submit_create")}
-          </Button>
-        </DialogFooter>
+        <DialogStepFooter
+          step={step}
+          stepCount={stepCount}
+          loading={loading}
+          onCancel={() => onOpenChange(false)}
+          onBack={goBack}
+          onContinue={() => (step === stepCount ? void handleSubmit() : goNext(stepCount, validateStep))}
+          cancelLabel={t("cancel")}
+          backLabel={tShared("shared.back")}
+          continueLabel={tShared("shared.continue")}
+          submitLabel={isEdit ? t("submit_edit") : t("submit_create")}
+        />
       </DialogContent>
     </Dialog>
   );

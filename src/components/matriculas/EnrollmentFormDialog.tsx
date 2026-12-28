@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogStepFooter, DialogStepNav } from "@/components/ui/dialog-steps";
+import { useDialogSteps } from "@/hooks/useDialogSteps";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -12,7 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { toast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
-import { Loader2, Receipt } from "lucide-react";
+import { Receipt } from "lucide-react";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { useParentChildren } from "@/hooks/useParentChildren";
 import { CreateStudentAccessDialog, ELIGIBLE_GRADES } from "@/components/alunos/CreateStudentAccessDialog";
@@ -101,6 +102,7 @@ export const EnrollmentFormDialog = ({
 
   // Post-save: prompt to create student platform access when eligible
   const [accessPrompt, setAccessPrompt] = useState<{ studentId: string; studentName: string; defaultEmail: string | null } | null>(null);
+  const { step, goTo, goNext, goBack } = useDialogSteps(open && !accessPrompt);
 
   const isClassroomEligible = (cId: string) => {
     const c = yearClassrooms.find((x) => x.id === cId);
@@ -361,7 +363,42 @@ export const EnrollmentFormDialog = ({
     }
   };
 
+  const showBillingStep = !isEdit && !isParent;
+  const showResultStep = isEdit;
+  const stepCount = showBillingStep || showResultStep ? 3 : 2;
+
+  const validateStep = (current: number) => {
+    if (current === 1) {
+      if (isEdit || tab === "renew" || isParent) {
+        if (!studentId) {
+          toast({
+            title: isEdit
+              ? t("matriculas.form.toast_student_required")
+              : t("matriculas.form.toast_pick_student_renew"),
+            variant: "destructive",
+          });
+          return false;
+        }
+      } else if (!fullName.trim()) {
+        toast({ title: t("matriculas.form.toast_name_required_student"), variant: "destructive" });
+        return false;
+      }
+    }
+    if (current === 3 && showBillingStep && (chargeAmount <= 0 || isNaN(chargeAmount))) {
+      toast({
+        title: "Valor da cobrança obrigatório",
+        description: "Indique um valor superior a 0 Kz para gerar o documento fiscal de matrícula.",
+        variant: "destructive",
+      });
+      return false;
+    }
+    return true;
+  };
+
   const handleSubmit = async () => {
+    if (!validateStep(1) || !validateStep(3)) {
+      return;
+    }
     setLoading(true);
     let triggeredAccessPrompt = false;
     try {
@@ -679,7 +716,7 @@ export const EnrollmentFormDialog = ({
   return (
     <>
     <Dialog open={open && !accessPrompt} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl sm:max-w-3xl w-full max-h-[90vh] overflow-y-auto">
+      <DialogContent className="flex max-h-[min(90dvh,48rem)] w-full max-w-2xl flex-col overflow-hidden sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{isEdit ? t("matriculas.form.title_edit") : t("matriculas.form.title_create")}</DialogTitle>
           <DialogDescription>
@@ -687,6 +724,24 @@ export const EnrollmentFormDialog = ({
           </DialogDescription>
         </DialogHeader>
 
+        <DialogStepNav
+          current={step}
+          onSelect={(target) => goTo(target, validateStep)}
+          steps={[
+            { label: t("matriculas.form.step_1"), hint: t("matriculas.form.step_1_hint") },
+            { label: t("matriculas.form.step_2"), hint: t("matriculas.form.step_2_hint") },
+            ...(stepCount === 3
+              ? [{
+                  label: showResultStep ? t("matriculas.form.step_3_result") : t("matriculas.form.step_3"),
+                  hint: showResultStep ? t("matriculas.form.step_3_result_hint") : t("matriculas.form.step_3_hint"),
+                }]
+              : []),
+          ]}
+        />
+
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+        {step === 1 && (
+        <>
         {!isEdit && (
           <Tabs
             value={isParent ? "renew" : tab}
@@ -781,7 +836,10 @@ export const EnrollmentFormDialog = ({
             </Select>
           </div>
         )}
+        </>
+        )}
 
+        {step === 2 && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {!isParent && (
           <div className="sm:col-span-2">
@@ -836,8 +894,9 @@ export const EnrollmentFormDialog = ({
           </div>
           )}
         </div>
+        )}
 
-        {!isEdit && !isParent && (
+        {step === 3 && showBillingStep && (
           <div className="rounded-xl border border-border/80 bg-muted/20 p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -964,7 +1023,7 @@ export const EnrollmentFormDialog = ({
           </div>
         )}
 
-        {isEdit && (
+        {step === 3 && showResultStep && (
           <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-3">
             <div>
               <Label className="text-sm font-semibold">{t("matriculas.form.result_section_title")}</Label>
@@ -1003,20 +1062,26 @@ export const EnrollmentFormDialog = ({
             )}
           </div>
         )}
+        </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
-            {t("shared.cancel")}
-          </Button>
-          <Button onClick={handleSubmit} disabled={loading}>
-            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {isEdit
+        <DialogStepFooter
+          step={step}
+          stepCount={stepCount}
+          loading={loading}
+          onCancel={() => onOpenChange(false)}
+          onBack={goBack}
+          onContinue={() => (step === stepCount ? void handleSubmit() : goNext(stepCount, validateStep))}
+          cancelLabel={t("shared.cancel")}
+          backLabel={t("shared.back")}
+          continueLabel={t("shared.continue")}
+          submitLabel={
+            isEdit
               ? t("shared.save")
               : tab === "new"
                 ? t("matriculas.form.submit_create_both")
-                : t("matriculas.form.submit_renew")}
-          </Button>
-        </DialogFooter>
+                : t("matriculas.form.submit_renew")
+          }
+        />
       </DialogContent>
     </Dialog>
 

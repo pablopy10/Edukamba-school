@@ -26,6 +26,8 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DialogStepFooter, DialogStepNav } from "@/components/ui/dialog-steps";
+import { useDialogSteps } from "@/hooks/useDialogSteps";
 
 type LeadStatus = "novo" | "contactado" | "visita_agendada" | "pre_matricula" | "matriculado" | "perdido";
 
@@ -79,6 +81,8 @@ export default function LeadsCrm() {
   const [view, setView] = useState<"kanban" | "list">("kanban");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [newOpen, setNewOpen] = useState(false);
+  const { step, goTo, goNext, goBack } = useDialogSteps(newOpen);
+  const stepCount = 2;
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [mergeOpen, setMergeOpen] = useState(false);
   const [keepId, setKeepId] = useState<string | null>(null);
@@ -232,12 +236,17 @@ export default function LeadsCrm() {
     toast.message("Abrindo Matrículas com dados do lead.");
   };
 
+  const validateLeadStep = (from: number) => {
+    if (from === 1 && (!draft.parent_name.trim() || !draft.parent_phone.trim())) {
+      toast.error("Nome e telefone são obrigatórios.");
+      return false;
+    }
+    return true;
+  };
+
   const createManual = async () => {
     if (!schoolId) return;
-    if (!draft.parent_name.trim() || !draft.parent_phone.trim()) {
-      toast.error("Nome e telefone são obrigatórios.");
-      return;
-    }
+    if (!validateLeadStep(1)) return;
     const { error } = await supabase.from("school_leads").insert({
       school_id: schoolId,
       source: "manual",
@@ -447,66 +456,85 @@ export default function LeadsCrm() {
       )}
 
       <Dialog open={newOpen} onOpenChange={setNewOpen}>
-        <DialogContent>
+        <DialogContent className="flex max-h-[min(90dvh,44rem)] flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Novo lead manual</DialogTitle>
           </DialogHeader>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <input
-              className={inputCls}
-              placeholder="Nome do encarregado *"
-              value={draft.parent_name}
-              onChange={(e) => setDraft((d) => ({ ...d, parent_name: e.target.value }))}
-            />
-            <input
-              className={inputCls}
-              placeholder="Telefone *"
-              value={draft.parent_phone}
-              onChange={(e) => setDraft((d) => ({ ...d, parent_phone: e.target.value }))}
-            />
-            <input
-              className={inputCls}
-              placeholder="Email"
-              value={draft.parent_email}
-              onChange={(e) => setDraft((d) => ({ ...d, parent_email: e.target.value }))}
-            />
-            <input
-              className={inputCls}
-              placeholder="Nome do aluno"
-              value={draft.student_name}
-              onChange={(e) => setDraft((d) => ({ ...d, student_name: e.target.value }))}
-            />
-            <input
-              className={inputCls}
-              placeholder="Classe pretendida"
-              value={draft.desired_grade}
-              onChange={(e) => setDraft((d) => ({ ...d, desired_grade: e.target.value }))}
-            />
-            <select
-              className={inputCls}
-              value={draft.desired_shift}
-              onChange={(e) => setDraft((d) => ({ ...d, desired_shift: e.target.value }))}
-            >
-              <option>Manhã</option>
-              <option>Tarde</option>
-              <option>Integral</option>
-            </select>
-            <textarea
-              className={cn(inputCls, "sm:col-span-2")}
-              rows={3}
-              placeholder="Notas"
-              value={draft.notes}
-              onChange={(e) => setDraft((d) => ({ ...d, notes: e.target.value }))}
-            />
+          <DialogStepNav
+            current={step}
+            onSelect={(target) => goTo(target, validateLeadStep)}
+            steps={[
+              { label: "Contacto", hint: "Encarregado, telefone e email." },
+              { label: "Aluno", hint: "Dados pretendidos e notas." },
+            ]}
+          />
+          <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto sm:grid-cols-2">
+            {step === 1 && (
+              <>
+                <input
+                  className={inputCls}
+                  placeholder="Nome do encarregado *"
+                  value={draft.parent_name}
+                  onChange={(e) => setDraft((d) => ({ ...d, parent_name: e.target.value }))}
+                />
+                <input
+                  className={inputCls}
+                  placeholder="Telefone *"
+                  value={draft.parent_phone}
+                  onChange={(e) => setDraft((d) => ({ ...d, parent_phone: e.target.value }))}
+                />
+                <input
+                  className={cn(inputCls, "sm:col-span-2")}
+                  placeholder="Email"
+                  value={draft.parent_email}
+                  onChange={(e) => setDraft((d) => ({ ...d, parent_email: e.target.value }))}
+                />
+              </>
+            )}
+            {step === 2 && (
+              <>
+                <input
+                  className={inputCls}
+                  placeholder="Nome do aluno"
+                  value={draft.student_name}
+                  onChange={(e) => setDraft((d) => ({ ...d, student_name: e.target.value }))}
+                />
+                <input
+                  className={inputCls}
+                  placeholder="Classe pretendida"
+                  value={draft.desired_grade}
+                  onChange={(e) => setDraft((d) => ({ ...d, desired_grade: e.target.value }))}
+                />
+                <select
+                  className={cn(inputCls, "sm:col-span-2")}
+                  value={draft.desired_shift}
+                  onChange={(e) => setDraft((d) => ({ ...d, desired_shift: e.target.value }))}
+                >
+                  <option>Manhã</option>
+                  <option>Tarde</option>
+                  <option>Integral</option>
+                </select>
+                <textarea
+                  className={cn(inputCls, "sm:col-span-2")}
+                  rows={3}
+                  placeholder="Notas"
+                  value={draft.notes}
+                  onChange={(e) => setDraft((d) => ({ ...d, notes: e.target.value }))}
+                />
+              </>
+            )}
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setNewOpen(false)}>
-              Cancelar
-            </Button>
-            <Button onClick={() => void createManual()}>
-              <UserPlus className="mr-2 h-4 w-4" /> Criar
-            </Button>
-          </DialogFooter>
+          <DialogStepFooter
+            step={step}
+            stepCount={stepCount}
+            onCancel={() => setNewOpen(false)}
+            onBack={goBack}
+            onContinue={() => (step === stepCount ? void createManual() : goNext(stepCount, validateLeadStep))}
+            cancelLabel="Cancelar"
+            backLabel="Voltar"
+            continueLabel="Continuar"
+            submitLabel="Criar"
+          />
         </DialogContent>
       </Dialog>
 

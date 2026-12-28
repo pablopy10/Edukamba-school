@@ -10,6 +10,7 @@
     "confirm": "Confirmar",
     "close": "Fechar",
     "back": "Voltar",
+    "continue": "Continuar",
     "submit": "Submeter",
     "optional": "(opcional)",
     "yes": "Sim",
@@ -467,7 +468,13 @@
       "aud_all": "Todos",
       "aud_students": "Alunos",
       "aud_educators": "Encarregados de educação",
-      "aud_staff": "Funcionários"
+      "aud_staff": "Funcionários",
+      "step_1": "Evento",
+      "step_1_hint": "Título, tipo e descrição do evento.",
+      "step_2": "Agenda",
+      "step_2_hint": "Data, horário e local.",
+      "step_3": "Público",
+      "step_3_hint": "Quem deve ser notificado e em que turmas."
     }
   },
   "extracurriculares": {
@@ -718,6 +725,10 @@
       "toast_created_desc": "Credenciais enviadas por email para {{email}}.",
       "toast_generic_error_title": "Erro",
       "submit_create": "Criar professor",
+      "step_1": "Conta",
+      "step_1_hint": "Nome, contacto e acesso.",
+      "step_2": "Função",
+      "step_2_hint": "Disciplina, formação e identificação.",
       "degree_twelfth_year": "12.º ano",
       "degree_bachelors": "Licenciatura",
       "degree_masters": "Mestrado",
@@ -829,7 +840,11 @@
       "toast_created": "Aluno criado",
       "toast_school_not_found": "Escola não encontrada para o utilizador.",
       "toast_generic_error": "Erro",
-      "submit_create": "Criar aluno"
+      "submit_create": "Criar aluno",
+      "step_1": "Dados",
+      "step_1_hint": "Nome, contacto e identificação.",
+      "step_2": "Escola",
+      "step_2_hint": "Turma, nascimento e número de matrícula."
     }
   },
   "matriculas": {
@@ -937,6 +952,14 @@
       "already_published_hint": "Já comunicado anteriormente — desmarcar não retira a notificação enviada.",
       "submit_create_both": "Criar aluno e matrícula",
       "submit_renew": "Renovar matrícula",
+      "step_1": "Aluno",
+      "step_1_hint": "Novo aluno ou matrícula existente.",
+      "step_2": "Turma",
+      "step_2_hint": "Ano lectivo, turma e estado.",
+      "step_3": "Cobrança",
+      "step_3_hint": "Valor e forma de faturação da matrícula.",
+      "step_3_result": "Resultado",
+      "step_3_result_hint": "Resultado do ano e comunicação ao encarregado.",
       "toast_student_required": "Aluno obrigatório",
       "toast_duplicate_title": "Matrícula em duplicado",
       "toast_duplicate_same_year": "Este aluno já tem uma matrícula no ano lectivo seleccionado.",
@@ -1099,7 +1122,11 @@
       "toast_school_missing": "Escola não encontrada para o utilizador.",
       "toast_generic_error": "Erro",
       "submit_create": "Criar turma",
-      "unnamed_staff": "Sem nome"
+      "unnamed_staff": "Sem nome",
+      "step_1": "Turma",
+      "step_1_hint": "Nome, nível e período.",
+      "step_2": "Ligações",
+      "step_2_hint": "Curso, ano lectivo e diretor de turma."
     }
   },
   "disciplinas": {
@@ -1316,7 +1343,11 @@
       "toast_generic_error": "Erro",
       "cancel": "Cancelar",
       "submit_edit": "Guardar alterações",
-      "submit_create": "Criar encarregado"
+      "submit_create": "Criar encarregado",
+      "step_1": "Contacto",
+      "step_1_hint": "Nome, email e acesso.",
+      "step_2": "Alunos",
+      "step_2_hint": "Educandos associados a este encarregado."
     }
   },
   "horarios": {
@@ -1422,7 +1453,11 @@
       "toast_saved_hint": "Horário guardado com sucesso.",
       "submit_edit": "Guardar alterações",
       "submit_create": "Criar aula",
-      "error_save_prefix": "Não foi possível guardar: {{message}}"
+      "error_save_prefix": "Não foi possível guardar: {{message}}",
+      "step_1": "Aula",
+      "step_1_hint": "Turma, disciplina e professor.",
+      "step_2": "Horário",
+      "step_2_hint": "Dia, turno, sala e horas."
     },
     "time_slots": {
       "title": "Configurar blocos horários da escola",
@@ -1620,6 +1655,14 @@
       "toast_updated": "Avaliação atualizada",
       "toast_created": "Avaliação criada",
       "btn_cancel": "Cancelar",
+      "btn_back": "Voltar",
+      "btn_continue": "Continuar",
+      "step_1": "Avaliação",
+      "step_2": "Turma",
+      "step_3": "Agenda",
+      "step_1_hint": "Dê um título e escolha o tipo de avaliação.",
+      "step_2_hint": "Indique a turma, a disciplina e o professor.",
+      "step_3_hint": "Marque a data, a hora e o peso. Os avisos aparecem antes de criar.",
       "submit_edit": "Guardar alterações",
       "submit_create": "Criar avaliação"
     }
@@ -2007,7 +2050,11 @@
       "success_title": "Pedido enviado",
       "success_desc": "Recebemos o seu pedido. Entraremos em contacto pelo email {{email}}.",
       "toast_error_title": "Não foi possível enviar",
-      "toast_error_desc": "Tente novamente dentro de momentos."
+      "toast_error_desc": "Tente novamente dentro de momentos.",
+      "step_1": "Contacto",
+      "step_1_hint": "Nome, email e telefone.",
+      "step_2": "Pedido",
+      "step_2_hint": "Escola e o que pretende ver."
     },
     "plans_form": {
       "title": "Receber planos por email",
@@ -2024,7 +2071,11 @@
       "success_title": "Pedido recebido",
       "success_desc": "Os planos serão enviados para o email {{email}}. A nossa equipa responde em breve.",
       "toast_error_title": "Não foi possível enviar",
-      "toast_error_desc": "Tente novamente dentro de momentos."
+      "toast_error_desc": "Tente novamente dentro de momentos.",
+      "step_1": "Contacto",
+      "step_1_hint": "Nome, email e telefone.",
+      "step_2": "Pedido",
+      "step_2_hint": "Escola e notas para a proposta."
     }
   }
 }

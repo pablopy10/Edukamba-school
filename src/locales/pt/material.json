@@ -127,7 +127,13 @@
     "description_placeholder": "Explique o motivo do pedido para o encarregado de educação...",
     "cancel": "Cancelar",
     "save": "Guardar",
-    "saving": "A guardar..."
+    "saving": "A guardar...",
+    "step_1": "Material",
+    "step_1_hint": "O que trazer, quantidade e dia.",
+    "step_2": "Destino",
+    "step_2_hint": "Turma ou aluno e destinatário.",
+    "step_3": "Motivo",
+    "step_3_hint": "Explique o pedido ao encarregado."
   },
   "delivery_dialog": {
     "title": "Marcar entregas — {{item}}",
@@ -216,6 +222,12 @@
     "cancel": "Cancelar",
     "save": "Guardar",
     "saving": "A guardar...",
+    "step_1": "Item",
+    "step_1_hint": "Nome, categoria e código.",
+    "step_2": "Stock",
+    "step_2_hint": "Quantidade, unidade e localização.",
+    "step_3": "Venda",
+    "step_3_hint": "Disponibilidade e preços, se for para venda.",
     "for_sale": "Para Venda",
     "for_sale_desc": "Disponível para compra por encarregados e alunos",
     "purchase_price": "Preço de Compra *",
@@ -255,7 +267,13 @@
     "description_placeholder": "Explique o motivo do pedido para o encarregado de educação...",
     "cancel": "Cancelar",
     "save": "Guardar",
-    "saving": "A guardar..."
+    "saving": "A guardar...",
+    "step_1": "Material",
+    "step_1_hint": "O que trazer, quantidade e dia.",
+    "step_2": "Destino",
+    "step_2_hint": "Turma ou aluno e destinatário.",
+    "step_3": "Motivo",
+    "step_3_hint": "Explique o pedido ao encarregado."
   },
   "delivery_dialog": {
     "title": "Marcar entregas — {{item}}",

@@ -32,6 +32,9 @@ import {
   resolveCreditNoteReasonText,
 } from "@/lib/fiscal/creditNoteReasons";
 import { DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { DialogStepFooter, DialogStepNav } from "@/components/ui/dialog-steps";
+import { useDialogSteps } from "@/hooks/useDialogSteps";
+import { useTranslation } from "react-i18next";
 
 const CONSUMER_FALLBACK_NIF = "999999999";
 
@@ -80,10 +83,13 @@ type LeadOption = {
 
 const SuperProformaInvoices = () => {
   const { user } = useAuth();
+  const { t: tShared } = useTranslation("pages");
   const [rows, setRows] = useState<ProformaRow[] | null>(null);
   const [leads, setLeads] = useState<LeadOption[]>([]);
   const [busy, setBusy] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const { step, goTo, goNext, goBack } = useDialogSteps(dialogOpen);
+  const stepCount = 3;
   const [form, setForm] = useState({
     leadId: "__none",
     clientName: "",
@@ -197,15 +203,20 @@ const SuperProformaInvoices = () => {
     setForm({ ...form, items: newItems });
   };
 
-  const handleCreateProforma = async () => {
-    if (!form.clientName.trim()) {
+  const validateQuoteStep = (from: number) => {
+    if (from === 1 && !form.clientName.trim()) {
       toast.error("Nome do cliente é obrigatório");
-      return;
+      return false;
     }
-    if (form.items.length === 0 || form.items.some((it) => !it.description.trim())) {
+    if (from === 2 && (form.items.length === 0 || form.items.some((it) => !it.description.trim()))) {
       toast.error("Adicione pelo menos um item com descrição");
-      return;
+      return false;
     }
+    return true;
+  };
+
+  const handleCreateProforma = async () => {
+    if (!validateQuoteStep(1) || !validateQuoteStep(2)) return;
 
     setBusy(true);
     try {
@@ -514,11 +525,21 @@ const SuperProformaInvoices = () => {
                 Nova Pró-Forma
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+            <DialogContent className="flex max-h-[min(90dvh,48rem)] max-w-4xl flex-col overflow-hidden">
               <DialogHeader>
                 <DialogTitle>Nova Fatura Pró-Forma / Orçamento</DialogTitle>
               </DialogHeader>
-
+              <DialogStepNav
+                current={step}
+                onSelect={(target) => goTo(target, validateQuoteStep)}
+                steps={[
+                  { label: "Cliente", hint: "Lead, dados do cliente e datas." },
+                  { label: "Itens", hint: "Serviços, quantidades e valores." },
+                  { label: "Resumo", hint: "Totais, IVA e nota final." },
+                ]}
+              />
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+              {step === 1 && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="md:col-span-2">
                   <Label>Vincular a lead (opcional)</Label>
@@ -626,9 +647,10 @@ const SuperProformaInvoices = () => {
                   </Select>
                 </div>
               </div>
+              )}
 
-              {/* Items section */}
-              <div className="mt-6">
+              {step === 2 && (
+              <div>
                 <div className="flex justify-between items-center mb-4">
                   <h3 className="text-lg font-semibold">Serviços/Itens</h3>
                   <Button variant="outline" size="sm" onClick={handleAddItem}>
@@ -636,7 +658,7 @@ const SuperProformaInvoices = () => {
                   </Button>
                 </div>
 
-                <div className="space-y-3 max-h-48 overflow-y-auto">
+                <div className="space-y-3">
                   {form.items.map((item, idx) => (
                     <div key={idx} className="flex gap-2 items-end bg-slate-50 p-3 rounded">
                       <div className="flex-1">
@@ -687,9 +709,13 @@ const SuperProformaInvoices = () => {
                     </div>
                   ))}
                 </div>
+              </div>
+              )}
 
-                {/* Totals display */}
-                <div className="bg-slate-100 p-4 rounded mt-4 text-right text-sm">
+              {step === 3 && (
+              <>
+              <div>
+                <div className="bg-slate-100 p-4 rounded text-right text-sm">
                   <div className="flex justify-end gap-12">
                     <div>
                       <p className="text-slate-600">Subtotal:</p>
@@ -717,15 +743,22 @@ const SuperProformaInvoices = () => {
                 />
               </div>
 
-              <div className="flex justify-end gap-2">
-                <Button variant="outline" onClick={() => setDialogOpen(false)}>
-                  Cancelar
-                </Button>
-                <Button onClick={handleCreateProforma} disabled={busy}>
-                  {busy && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                  Criar Fatura Pró-Forma
-                </Button>
+              </>
+              )}
               </div>
+              <DialogStepFooter
+                step={step}
+                stepCount={stepCount}
+                loading={busy}
+                onCancel={() => setDialogOpen(false)}
+                onBack={goBack}
+                onContinue={() => (step === stepCount ? void handleCreateProforma() : goNext(stepCount, validateQuoteStep))}
+                cancelLabel="Cancelar"
+                backLabel={tShared("shared.back")}
+                continueLabel={tShared("shared.continue")}
+                submitLabel="Criar Fatura Pró-Forma"
+                savingLabel="A criar..."
+              />
             </DialogContent>
           </Dialog>
         </div>
