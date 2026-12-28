@@ -42,11 +42,13 @@ function authorize(req: Request): boolean {
     if (h === shared) return true;
   }
 
-  // 2. Comparação direta com SUPABASE_SERVICE_ROLE_KEY
+  // 2. Comparação direta com as chaves do projecto
   const serviceRole = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
   const rawApikey = req.headers.get("apikey")?.trim();
   const rawAuth = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
   if (serviceRole && (rawApikey === serviceRole || rawAuth === serviceRole)) return true;
+  if (anonKey && (rawApikey === anonKey || rawAuth === anonKey)) return true;
 
   // 3. JWT Supabase (service_role do webhook, ou anon usado pelo trigger pg_net)
   const token = rawAuth ?? rawApikey ?? "";

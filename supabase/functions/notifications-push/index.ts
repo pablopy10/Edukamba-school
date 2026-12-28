@@ -29,22 +29,21 @@ function decodeJwtPayload(token: string): Record<string, unknown> | null {
 
 function authorizeNotificationsPush(req: Request): boolean {
   const serviceRole = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
   const shared = Deno.env.get("NOTIFICATIONS_PUSH_WEBHOOK_SECRET");
+  const apikey = req.headers.get("apikey")?.trim();
+  const auth = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
 
   if (shared) {
     const h = req.headers.get("x-notification-push-secret")?.trim();
     if (h === shared) return true;
   }
 
-  if (serviceRole) {
-    const apikey = req.headers.get("apikey")?.trim();
-    const auth = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
-    if (apikey === serviceRole || auth === serviceRole) return true;
-  }
+  if (serviceRole && (apikey === serviceRole || auth === serviceRole)) return true;
+  if (anonKey && (apikey === anonKey || auth === anonKey)) return true;
 
   // Aceita JWT assinado pelo Supabase (service_role ou anon — o webhook DB usa chave interna)
-  const authHeader = req.headers.get("authorization") ?? req.headers.get("apikey") ?? "";
-  const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+  const token = auth ?? apikey ?? "";
   if (token) {
     const payload = decodeJwtPayload(token);
     if (payload && payload["iss"] === "supabase") return true;
@@ -281,12 +280,8 @@ Deno.serve(async (req) => {
   const appUrl = Deno.env.get("APP_URL")?.replace(/\/$/, "") ?? null;
   const logoUrl = appUrl ? `${appUrl}/edukamba-logo.png` : null;
 
-  const payload: Record<string, unknown> = {
+  const basePayload: Record<string, unknown> = {
     app_id: appId,
-    // Dispositivos registados no Supabase; sem registo, recorre ao External ID (= auth user id).
-    ...(subscriptionIds.length > 0
-      ? { include_subscription_ids: subscriptionIds }
-      : { include_aliases: { external_id: [recipientId] }, target_channel: "push" }),
     // O OneSignal escolhe o texto pela língua do dispositivo e recorre a «en»: o título é sempre o da BD.
     headings: { en: title, pt: title, fr: title },
     contents: { en: bodyText, pt: bodyText, fr: bodyText },
@@ -307,79 +302,92 @@ Deno.serve(async (req) => {
   // Cold start: URL absoluta abre browser/PWA; app_url abre Capacitor via custom scheme.
   if (spaPath && appUrl) {
     const absolute = `${appUrl}${spaPath}`;
-    payload.url = absolute;
-    payload.web_url = absolute;
-    payload.app_url = `edukamba://${spaPath.replace(/^\//, "")}`;
+    basePayload.url = absolute;
+    basePayload.web_url = absolute;
+    basePayload.app_url = `edukamba://${spaPath.replace(/^\//, "")}`;
   }
 
-  const osRes = await fetch("https://api.onesignal.com/notifications", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Key ${restKey}`,
-    },
-    body: JSON.stringify(payload),
-  });
+  const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const validSubscriptionIds = subscriptionIds.filter((subId) => uuidRe.test(subId));
 
-  const osText = await osRes.text();
-  let osJson: Record<string, unknown> = {};
-  try {
-    osJson = osText ? JSON.parse(osText) as Record<string, unknown> : {};
-  } catch {
-    osJson = { raw: osText };
-  }
-
-  if (!osRes.ok) {
-    if (admin && claimPush) {
-      await releaseNotificationDelivery(admin, id, "push");
-      claimedPushId = null;
+  const postOneSignal = async (targeting: Record<string, unknown>) => {
+    const osRes = await fetch("https://api.onesignal.com/notifications?c=push", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Key ${restKey}`,
+      },
+      body: JSON.stringify({ ...basePayload, ...targeting }),
+    });
+    const osText = await osRes.text();
+    let osJson: Record<string, unknown> = {};
+    try {
+      osJson = osText ? JSON.parse(osText) as Record<string, unknown> : {};
+    } catch {
+      osJson = { raw: osText };
     }
-    console.error("notifications-push: OneSignal rejeitou", osRes.status, osText);
-    // Retorna 200 para o webhook não retentar; o erro fica nos logs
-    return new Response(
-      JSON.stringify({ ok: false, warning: "OneSignal recusou", status: osRes.status, detail: osJson }),
-      { status: 200, headers: { "Content-Type": "application/json" } },
+    return { osRes, osText, osJson };
+  };
+
+  const messageIdOf = (osJson: Record<string, unknown>) =>
+    typeof osJson.id === "string" && osJson.id.trim() ? osJson.id.trim() : null;
+
+  const invalidIdsOf = (osJson: Record<string, unknown>) => {
+    const errObj = osJson.errors && typeof osJson.errors === "object" && !Array.isArray(osJson.errors)
+      ? osJson.errors as Record<string, unknown>
+      : null;
+    return [errObj?.invalid_player_ids, errObj?.invalid_subscription_ids]
+      .flatMap((v) => (Array.isArray(v) ? v.map(String) : []));
+  };
+
+  // O utilizador subscrito fica ligado ao External ID. IDs gravados na BD podem estar velhos.
+  let sent = await postOneSignal({
+    include_aliases: { external_id: [recipientId] },
+    target_channel: "push",
+  });
+  let messageId = messageIdOf(sent.osJson);
+
+  if ((!sent.osRes.ok || !messageId) && validSubscriptionIds.length > 0) {
+    console.warn(
+      "notifications-push: External ID sem entrega, a tentar subscription IDs",
+      recipientId,
+      sent.osText,
     );
+    sent = await postOneSignal({ include_subscription_ids: validSubscriptionIds });
+    messageId = messageIdOf(sent.osJson);
   }
 
-  // Subscrições que o OneSignal já não reconhece (app removida, permissão revogada).
-  const errObj = osJson.errors && typeof osJson.errors === "object" && !Array.isArray(osJson.errors)
-    ? osJson.errors as Record<string, unknown>
-    : null;
-  const invalidSubs = [errObj?.invalid_player_ids, errObj?.invalid_subscription_ids]
-    .flatMap((v) => (Array.isArray(v) ? v.map(String) : []));
+  const invalidSubs = invalidIdsOf(sent.osJson);
   if (admin && invalidSubs.length > 0) {
     await admin.from("push_subscriptions").delete().in("onesignal_subscription_id", invalidSubs);
   }
 
-  const recipients = typeof osJson.recipients === "number" ? osJson.recipients : null;
-  const osErrors = Array.isArray(osJson.errors) ? osJson.errors.map(String) : [];
-  // `invalid_aliases`: o external_id não existe no OneSignal (utilizador nunca subscreveu).
-  const hasInvalidAliases =
-    !!osJson.errors && typeof osJson.errors === "object" && !Array.isArray(osJson.errors) &&
-    "invalid_aliases" in (osJson.errors as Record<string, unknown>);
-  const allSubsInvalid = subscriptionIds.length > 0 && invalidSubs.length >= subscriptionIds.length;
-  const noSubscribedDevices =
-    recipients === 0 ||
-    hasInvalidAliases ||
-    allSubsInvalid ||
-    osErrors.some((e) => /not subscribed|no subscribed/i.test(e));
-  if (noSubscribedDevices) {
-    console.warn(
-      "notifications-push: sem dispositivos subscritos para external_id",
-      recipientId,
-      osText,
+  if (!sent.osRes.ok || !messageId) {
+    if (admin && claimPush) {
+      await releaseNotificationDelivery(admin, id, "push");
+      claimedPushId = null;
+    }
+    console.error("notifications-push: OneSignal não criou a mensagem", sent.osRes.status, sent.osText);
+    return new Response(
+      JSON.stringify({
+        ok: false,
+        warning: sent.osRes.ok ? "no_subscribed_devices" : "OneSignal recusou",
+        status: sent.osRes.status,
+        detail: sent.osJson,
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
     );
   }
+
+  const recipients = typeof sent.osJson.recipients === "number" ? sent.osJson.recipients : null;
 
   claimedPushId = null;
   return new Response(
     JSON.stringify({
-      ok: !noSubscribedDevices,
-      onesignal_id: osJson.id ?? null,
+      ok: true,
+      onesignal_id: messageId,
       recipients,
-      warning: noSubscribedDevices ? "no_subscribed_devices" : undefined,
-      onesignal: osJson,
+      onesignal: sent.osJson,
     }),
     {
       status: 200,
