@@ -37,6 +37,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { AssessmentFormDialog, type AssessmentRecord } from "@/components/avaliacoes/AssessmentFormDialog";
+import { NativeAssessmentsView } from "@/components/avaliacoes/NativeAssessmentsView";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { useParentChildren } from "@/hooks/useParentChildren";
 import { useTeacherClassrooms } from "@/hooks/useTeacherClassrooms";
@@ -157,6 +158,10 @@ const Avaliacoes = () => {
   const [search, setSearch] = useState("");
   const [cursor, setCursor] = useState(() => new Date());
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [nativeSelectedDay, setNativeSelectedDay] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  });
 
   const [loading, setLoading] = useState(true);
   const [profileSchoolId, setProfileSchoolId] = useState<string | null>(null);
@@ -612,12 +617,57 @@ const Avaliacoes = () => {
   return (
     <>
       <div className={cn("flex flex-col gap-6", native && !studentReadOnly && "relative pb-28")}>
+        {native ? (
+          <NativeAssessmentsView
+            locale={i18n.language}
+            loading={pageLoading}
+            filtered={filtered}
+            selectedDay={nativeSelectedDay}
+            onSelectDay={setNativeSelectedDay}
+            search={search}
+            onSearch={setSearch}
+            typeFilter={typeFilter}
+            onTypeFilter={setTypeFilter}
+            subjectFilter={subjectFilter}
+            onSubjectFilter={setSubjectFilter}
+            teacherFilter={teacherFilter}
+            onTeacherFilter={setTeacherFilter}
+            classroomFilter={
+              classroomFilterLocked && lockedClassroomId
+                ? lockedClassroomId
+                : classroomsForSelect.some((c) => c.id === classroomFilter)
+                  ? classroomFilter
+                  : "all"
+            }
+            onClassroomFilter={setClassroomFilter}
+            termFilter={effectiveTermFilterValue}
+            onTermFilter={setTermFilter}
+            subjects={displaySubjects}
+            teachers={teachersInSubjectFilter}
+            classrooms={classroomsForSelect}
+            terms={displayTerms}
+            holidays={displayHolidays}
+            classroomMap={classroomMap}
+            subjectMap={subjectMap}
+            teacherMap={teacherMap}
+            conflictIds={conflictIds}
+            holidayConflicts={holidayConflicts}
+            classroomLocked={classroomFilterLocked || isStudent}
+            subjectLocked={isStudent}
+            teacherLocked={isStudent}
+            onOpen={(id) => navigate(`/avaliacoes/${id}/notas`)}
+            onEdit={openEdit}
+            onDelete={(id) => setDeleteId(id)}
+            canMutate={canMutateAssessment}
+          />
+        ) : (
+          <>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("header_title")}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{t("header_subtitle")}</p>
           </div>
-          {!studentReadOnly && canWriteAvaliacoes && !native && (
+          {!studentReadOnly && canWriteAvaliacoes && (
             <button
               onClick={openCreate}
               className="flex h-11 items-center gap-2 rounded-full bg-pastel-blue px-5 text-sm font-semibold text-pastel-blue-foreground shadow-soft transition-[var(--transition-smooth)] hover:opacity-90"
@@ -670,9 +720,9 @@ const Avaliacoes = () => {
         </div>
         )}
 
-        {/* Filtros: visíveis para todos (web e nativa), com turma fixa para aluno/encarregado. */}
+        {/* Filtros: visíveis para todos no site, com turma fixa para aluno/encarregado. */}
         <div className="flex flex-col gap-3 rounded-2xl bg-card p-4 shadow-card">
-          <div className={cn("flex flex-col gap-3", !native && "sm:flex-row sm:items-center sm:justify-between")}>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative w-full sm:max-w-sm">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.75} />
               <input
@@ -812,6 +862,8 @@ const Avaliacoes = () => {
             onOpen={(id) => navigate(`/avaliacoes/${id}/notas`)}
             canMutateAssessment={canMutateAssessment}
           />
+        )}
+          </>
         )}
       </div>
 
