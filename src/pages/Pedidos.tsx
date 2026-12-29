@@ -249,18 +249,6 @@ const Pedidos = () => {
           <div className="flex flex-col gap-3">
             <NativeSearchField value={search} onChange={setSearch} placeholder={t("search_placeholder")} />
             <NativeChipRow>
-              {(["all", "PENDING", "APPROVED", "REJECTED"] as const).map((s) => (
-                <NativeChip
-                  key={s}
-                  active={statusFilter === s}
-                  onClick={() => setStatusFilter(s)}
-                  className={s === "all" ? undefined : statusMeta[s].color}
-                >
-                  {s === "all" ? t("all") : t(`statuses.${s}`)}
-                </NativeChip>
-              ))}
-            </NativeChipRow>
-            <NativeChipRow>
               <NativeChip active={reasonFilter === "all"} onClick={() => setReasonFilter("all")}>
                 {t("all")}
               </NativeChip>
@@ -280,20 +268,37 @@ const Pedidos = () => {
               onToggle={() => setNativeFiltersOpen((open) => !open)}
               closedLabel={t("filters_btn")}
               openLabel={t("filters_hide")}
-              count={[Boolean(dateFrom), Boolean(dateTo)].filter(Boolean).length}
+              count={[Boolean(dateFrom), Boolean(dateTo), statusFilter !== "all"].filter(Boolean).length}
             />
             {nativeFiltersOpen && (
-              <div className="grid grid-cols-2 gap-3 rounded-2xl bg-card p-3 shadow-card">
-                <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
-                  {t("date_from")}
-                  <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-11 rounded-full border border-border bg-background px-3 text-sm text-foreground" />
-                </label>
-                <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
-                  {t("date_to")}
-                  <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-11 rounded-full border border-border bg-background px-3 text-sm text-foreground" />
-                </label>
+              <div className="flex flex-col gap-3 rounded-2xl bg-card p-3 shadow-card">
+                <div className="flex flex-col gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">{t("filter_status")}</span>
+                  <NativeChipRow>
+                    {(["all", "PENDING", "APPROVED", "REJECTED"] as const).map((s) => (
+                      <NativeChip
+                        key={s}
+                        active={statusFilter === s}
+                        onClick={() => setStatusFilter(s)}
+                        className={s === "all" ? undefined : statusMeta[s].color}
+                      >
+                        {s === "all" ? t("all") : t(`statuses.${s}`)}
+                      </NativeChip>
+                    ))}
+                  </NativeChipRow>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+                    {t("date_from")}
+                    <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-11 rounded-full border border-border bg-background px-3 text-sm text-foreground" />
+                  </label>
+                  <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+                    {t("date_to")}
+                    <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-11 rounded-full border border-border bg-background px-3 text-sm text-foreground" />
+                  </label>
+                </div>
                 {(dateFrom || dateTo) && (
-                  <button type="button" onClick={() => { setDateFrom(""); setDateTo(""); }} className="col-span-2 text-left text-xs font-medium text-primary">
+                  <button type="button" onClick={() => { setDateFrom(""); setDateTo(""); }} className="text-left text-xs font-medium text-primary">
                     {t("clear_dates")}
                   </button>
                 )}
