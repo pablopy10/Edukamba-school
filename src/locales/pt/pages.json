@@ -304,6 +304,7 @@
     "class_placeholder": "Turma",
     "no_teacher_classes": "Sem turmas com horário neste ano letivo",
     "all_visible_classes": "Todas as turmas visíveis",
+    "all_classes": "Todas",
     "subject_label": "Disciplina",
     "subject_placeholder": "Disciplina",
     "subject_not_set": "Disciplina não definida",

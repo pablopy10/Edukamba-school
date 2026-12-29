@@ -152,7 +152,33 @@ export async function prefetchTeacherData(
       staleTime: 0,
     });
     const gradeTasks: Promise<unknown>[] = [];
+    const sortedClassroomIds = [...classroomIds].sort();
+    const allClassroomsKey =
+      sortedClassroomIds.length > 0 ? `all:${sortedClassroomIds.join(",")}` : null;
     for (const term of termRows) {
+      if (allClassroomsKey) {
+        gradeTasks.push(
+          qc.prefetchQuery({
+            queryKey: teacherGradesQueryKey(
+              schoolId,
+              academicYearId,
+              term.id,
+              allClassroomsKey,
+              subjectId,
+            ),
+            queryFn: () =>
+              fetchTeacherGradesPack({
+                schoolId,
+                academicYearId,
+                termId: term.id,
+                classroomIds: sortedClassroomIds,
+                subjectId,
+              }),
+            networkMode: "offlineFirst",
+            staleTime: 0,
+          }),
+        );
+      }
       for (const cid of classroomIds) {
         gradeTasks.push(
           qc.prefetchQuery({

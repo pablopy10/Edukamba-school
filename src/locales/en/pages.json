@@ -281,6 +281,7 @@
     "class_placeholder": "Class",
     "no_teacher_classes": "No classes with a timetable this school year",
     "all_visible_classes": "All visible classes",
+    "all_classes": "All",
     "subject_label": "Subject",
     "subject_placeholder": "Subject",
     "subject_not_set": "Subject not set",

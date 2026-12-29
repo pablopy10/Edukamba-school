@@ -420,18 +420,30 @@ const Notas = () => {
     return resolveDefaultTermId(terms);
   }, [terms, selectedTermId, termsKey]);
 
+  const teacherShowsAllClassrooms = Boolean(
+    native &&
+      isTeacher &&
+      classroomOpts.length > 0 &&
+      (classroomFilter === "all" || !classroomOpts.some((c) => c.id === classroomFilter)),
+  );
+
   const resolvedTeacherClassroomId = useMemo(() => {
     if (!isTeacher || classroomOpts.length === 0) return null;
     if (classroomFilter !== "all" && teacherClassroomIds.includes(classroomFilter)) return classroomFilter;
+    if (teacherShowsAllClassrooms) return null;
     return classroomOpts[0]?.id ?? null;
-  }, [isTeacher, classroomOpts, classroomFilter, teacherClassroomIds]);
+  }, [isTeacher, classroomOpts, classroomFilter, teacherClassroomIds, teacherShowsAllClassrooms]);
+
+  const teacherGradeClassroomKey = teacherShowsAllClassrooms
+    ? `all:${classroomOpts.map((c) => c.id).sort().join(",")}`
+    : resolvedTeacherClassroomId;
 
   const teacherGradesQueryEnabled = Boolean(
     isTeacher &&
       resolvedSchoolId &&
       resolvedYearId &&
       effectiveTermId &&
-      resolvedTeacherClassroomId &&
+      teacherGradeClassroomKey &&
       teacherSubjectId &&
       teacherClassroomIds.length > 0 &&
       !teacherLoading,
@@ -442,7 +454,7 @@ const Notas = () => {
       resolvedSchoolId!,
       resolvedYearId!,
       effectiveTermId!,
-      resolvedTeacherClassroomId!,
+      teacherGradeClassroomKey!,
       teacherSubjectId!,
     ),
     queryFn: () =>
@@ -450,7 +462,9 @@ const Notas = () => {
         schoolId: resolvedSchoolId!,
         academicYearId: resolvedYearId!,
         termId: effectiveTermId!,
-        classroomId: resolvedTeacherClassroomId!,
+        ...(teacherShowsAllClassrooms
+          ? { classroomIds: classroomOpts.map((c) => c.id) }
+          : { classroomId: resolvedTeacherClassroomId! }),
         subjectId: teacherSubjectId!,
       }),
     enabled: teacherGradesQueryEnabled,
@@ -482,12 +496,16 @@ const Notas = () => {
 
   const classroomOptsKey = useMemo(() => classroomOpts.map((c) => c.id).join(","), [classroomOpts]);
 
-  /** Professor: sempre uma turma concreta (primeira ao carregar turmas disponíveis). */
+  /** Professor no PWA: Todas. No site: uma turma concreta (primeira ao carregar). */
   useEffect(() => {
     if (!isTeacher || teacherLoading) return;
     if (classroomOpts.length === 0) return;
+    if (native) {
+      setClassroomFilter((prev) => (prev === "all" || classroomOpts.some((c) => c.id === prev) ? prev : "all"));
+      return;
+    }
     setClassroomFilter((prev) => (prev !== "all" && classroomOpts.some((c) => c.id === prev) ? prev : classroomOpts[0].id));
-  }, [isTeacher, teacherLoading, classroomOptsKey]);
+  }, [isTeacher, teacherLoading, classroomOptsKey, native]);
 
   const loadGrades = useCallback(async () => {
     if (isTeacher) return;
@@ -821,7 +839,7 @@ const Notas = () => {
     });
   }, [displayRows, subjectFilter, search, isTeacher]);
 
-  const resultsResetKey = [search, subjectFilter].join("|");
+  const resultsResetKey = [search, subjectFilter, classroomFilter].join("|");
   const {
     paged: pagedFiltered,
     pageFrom,
@@ -848,8 +866,12 @@ const Notas = () => {
 
   const teacherClassroomSelectValue = useMemo(() => {
     if (!isTeacher || classroomOpts.length === 0) return null;
+    if (native) {
+      if (classroomFilter === "all" || !classroomOpts.some((c) => c.id === classroomFilter)) return "all";
+      return classroomFilter;
+    }
     return classroomOpts.some((c) => c.id === classroomFilter) ? classroomFilter : classroomOpts[0].id;
-  }, [isTeacher, classroomOpts, classroomFilter]);
+  }, [isTeacher, classroomOpts, classroomFilter, native]);
 
   const showStudentColumn = !(isStudent || isParent);
 
@@ -960,7 +982,7 @@ const Notas = () => {
                       onToggle={() => setNativeFiltersOpen((open) => !open)}
                       closedLabel={t("filters_btn")}
                       openLabel={t("filters_hide")}
-                      count={[canPickClassroom && classroomFilter !== "all" && !isTeacher, subjectFilter !== "all" && !isTeacher].filter(Boolean).length}
+                      count={[canPickClassroom && classroomFilter !== "all", subjectFilter !== "all" && !isTeacher].filter(Boolean).length}
                     />
                     {nativeFiltersOpen && (
                       <div className="grid grid-cols-1 gap-3 rounded-2xl bg-card p-3 shadow-card">
@@ -974,7 +996,9 @@ const Notas = () => {
                               <SelectValue placeholder={t("class_placeholder")} />
                             </SelectTrigger>
                             <SelectContent>
-                              {isPrivileged && <SelectItem value="all">{t("all_visible_classes")}</SelectItem>}
+                              {(isPrivileged || (native && isTeacher)) && (
+                                <SelectItem value="all">{isTeacher ? t("all_classes") : t("all_visible_classes")}</SelectItem>
+                              )}
                               {classroomOpts.map((c) => (
                                 <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
                               ))}

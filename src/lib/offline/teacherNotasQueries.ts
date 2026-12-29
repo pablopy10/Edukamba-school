@@ -72,10 +72,14 @@ export async function fetchTeacherGradesPack(args: {
   schoolId: string;
   academicYearId: string;
   termId: string;
-  classroomId: string;
+  classroomId?: string;
+  classroomIds?: string[];
   subjectId: string;
 }): Promise<TeacherGradeRowRaw[]> {
-  const q = supabase
+  const classroomIds = (args.classroomIds ?? []).filter(Boolean);
+  if (classroomIds.length === 0 && !args.classroomId) return [];
+
+  let q = supabase
     .from("grades")
     .select(
       `
@@ -100,8 +104,11 @@ export async function fetchTeacherGradesPack(args: {
     .eq("assessments.academic_year_id", args.academicYearId)
     .eq("assessments.school_id", args.schoolId)
     .eq("assessments.term_id", args.termId)
-    .eq("assessments.classroom_id", args.classroomId)
     .eq("assessments.subject_id", args.subjectId);
+
+  q = classroomIds.length > 0
+    ? q.in("assessments.classroom_id", classroomIds)
+    : q.eq("assessments.classroom_id", args.classroomId!);
 
   const { data, error } = await q;
   if (error) throw error;
