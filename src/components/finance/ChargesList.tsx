@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -70,6 +70,8 @@ export type ChargeListRow = {
   /** coluna Fatura / emitir FT */
   invoiceSlot?: ReactNode;
   menuItems: ChargeListMenuItem[];
+  /** Encarregado: o card/linha abre os detalhes. */
+  onOpen?: () => void;
 };
 
 export type ChargesListLabels = {
@@ -90,6 +92,8 @@ type ChargesListProps = {
   bulkDisabled?: boolean;
   onBulkToggleAll?: (checked: boolean) => void;
   footer?: ReactNode;
+  /** Encarregado: sem menu de 3 pontos; o toque abre os detalhes. */
+  hideActionsMenu?: boolean;
 };
 
 function StatusBadge({ status, label }: { status: ChargeListStatus; label: string }) {
@@ -201,13 +205,41 @@ function PrimaryButton({ action }: { action: ChargeListPrimaryAction }) {
   );
 }
 
-function ActionsCluster({ row, menuAria }: { row: ChargeListRow; menuAria: string }) {
+function ActionsCluster({
+  row,
+  menuAria,
+  hideActionsMenu,
+}: {
+  row: ChargeListRow;
+  menuAria: string;
+  hideActionsMenu?: boolean;
+}) {
+  if (hideActionsMenu) {
+    if (!row.primaryAction) return null;
+    return (
+      <div className="flex items-center justify-end gap-1.5">
+        <PrimaryButton action={row.primaryAction} />
+      </div>
+    );
+  }
   return (
     <div className="flex items-center justify-end gap-1.5">
       {row.primaryAction ? <PrimaryButton action={row.primaryAction} /> : null}
       <RowMenu items={row.menuItems} ariaLabel={menuAria} />
     </div>
   );
+}
+
+function stopRowOpen(event: MouseEvent | KeyboardEvent) {
+  event.stopPropagation();
+}
+
+function openRowFromKeyboard(event: KeyboardEvent, onOpen?: () => void) {
+  if (!onOpen) return;
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    onOpen();
+  }
 }
 
 export function ChargesList({
@@ -218,21 +250,36 @@ export function ChargesList({
   bulkDisabled,
   onBulkToggleAll,
   footer,
+  hideActionsMenu = false,
 }: ChargesListProps) {
   return (
     <div>
       {/* Mobile cards */}
       <div className="flex flex-col gap-2 md:hidden">
-        {rows.map((row) => (
-          <div key={row.id} className="rounded-xl border bg-background px-3 py-3 shadow-soft">
+        {rows.map((row) => {
+          const canOpen = Boolean(row.onOpen);
+          return (
+          <div
+            key={row.id}
+            className={cn(
+              "rounded-xl border bg-background px-3 py-3 shadow-soft",
+              canOpen && "cursor-pointer transition-colors hover:bg-muted/30 active:bg-muted/40",
+            )}
+            role={canOpen ? "button" : undefined}
+            tabIndex={canOpen ? 0 : undefined}
+            onClick={canOpen ? row.onOpen : undefined}
+            onKeyDown={canOpen ? (event) => openRowFromKeyboard(event, row.onOpen) : undefined}
+          >
             <div className="flex items-start gap-2">
               {showBulkColumn && row.showCheckbox ? (
-                <Checkbox
-                  className="mt-1"
-                  disabled={row.checkboxDisabled}
-                  checked={row.checkboxChecked}
-                  onCheckedChange={(v) => row.onCheckboxChange?.(v === true)}
-                />
+                <div onClick={stopRowOpen} onKeyDown={stopRowOpen}>
+                  <Checkbox
+                    className="mt-1"
+                    disabled={row.checkboxDisabled}
+                    checked={row.checkboxChecked}
+                    onCheckedChange={(v) => row.onCheckboxChange?.(v === true)}
+                  />
+                </div>
               ) : showBulkColumn ? (
                 <span className="w-4" />
               ) : null}
@@ -253,15 +300,24 @@ export function ChargesList({
                   <AmountCell row={row} />
                 </div>
                 {row.invoiceSlot ? (
-                  <div className="mt-2 flex justify-end">{row.invoiceSlot}</div>
+                  <div className="mt-2 flex justify-end" onClick={stopRowOpen} onKeyDown={stopRowOpen}>
+                    {row.invoiceSlot}
+                  </div>
                 ) : null}
-                <div className="mt-3">
-                  <ActionsCluster row={row} menuAria={labels.actions} />
-                </div>
+                {!hideActionsMenu || row.primaryAction ? (
+                  <div
+                    className="mt-3"
+                    onClick={hideActionsMenu ? stopRowOpen : undefined}
+                    onKeyDown={hideActionsMenu ? stopRowOpen : undefined}
+                  >
+                    <ActionsCluster row={row} menuAria={labels.actions} hideActionsMenu={hideActionsMenu} />
+                  </div>
+                ) : null}
               </div>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Desktop table */}
@@ -284,14 +340,23 @@ export function ChargesList({
               <th className="px-2 py-2 text-right">{labels.value}</th>
               <th className="px-2 py-2">{labels.status}</th>
               <th className="min-w-[100px] px-2 py-2 text-center">{labels.invoice}</th>
-              <th className="px-2 py-2 text-right">{labels.actions}</th>
+              {!hideActionsMenu ? <th className="px-2 py-2 text-right">{labels.actions}</th> : null}
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
-              <tr key={row.id} className="border-b hover:bg-muted/30">
+            {rows.map((row) => {
+              const canOpen = Boolean(row.onOpen);
+              return (
+              <tr
+                key={row.id}
+                className={cn("border-b hover:bg-muted/30", canOpen && "cursor-pointer")}
+                role={canOpen ? "button" : undefined}
+                tabIndex={canOpen ? 0 : undefined}
+                onClick={canOpen ? row.onOpen : undefined}
+                onKeyDown={canOpen ? (event) => openRowFromKeyboard(event, row.onOpen) : undefined}
+              >
                 {showBulkColumn && (
-                  <td className="w-10 px-2 py-2.5 align-middle">
+                  <td className="w-10 px-2 py-2.5 align-middle" onClick={stopRowOpen} onKeyDown={stopRowOpen}>
                     {row.showCheckbox ? (
                       <Checkbox
                         disabled={row.checkboxDisabled}
@@ -314,14 +379,17 @@ export function ChargesList({
                 <td className="px-2 py-2.5">
                   <StatusBadge status={row.status} label={row.statusLabel} />
                 </td>
-                <td className="px-2 py-2.5 align-middle text-center">
+                <td className="px-2 py-2.5 align-middle text-center" onClick={stopRowOpen} onKeyDown={stopRowOpen}>
                   {row.invoiceSlot ?? <span className="text-muted-foreground">—</span>}
                 </td>
-                <td className="px-2 py-2.5 text-right">
-                  <ActionsCluster row={row} menuAria={labels.actions} />
-                </td>
+                {!hideActionsMenu ? (
+                  <td className="px-2 py-2.5 text-right">
+                    <ActionsCluster row={row} menuAria={labels.actions} />
+                  </td>
+                ) : null}
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>

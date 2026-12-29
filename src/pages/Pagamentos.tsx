@@ -19,7 +19,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import {
   Loader2, Plus, Pencil, Trash2, PlayCircle, Bell, Search, CheckCircle2, XCircle, Eye, FileText, Upload, Bus,
-  GraduationCap, FileDown, Utensils, CalendarDays, MoreVertical, Ban, Receipt, ExternalLink, Wallet,
+  GraduationCap, FileDown, Utensils, CalendarDays, MoreVertical, Ban, Receipt, ExternalLink, Wallet, Copy,
 } from "lucide-react";
 import { isMobileAppExperience, showPageKpiCards } from "@/lib/nativeApp";
 import {
@@ -574,6 +574,7 @@ export function PagamentosFinanceHub({
   /** Propinas (student_fees): selecção na lista principal e em «Comprovativos a validar». */
   const [bulkSelectedTuitionFeeIds, setBulkSelectedTuitionFeeIds] = useState<Set<string>>(() => new Set());
   const [guardianPaymentMode, setGuardianPaymentMode] = useState<GuardianPaymentMode>("proof_attachment");
+  const [schoolBankIban, setSchoolBankIban] = useState<string | null>(null);
   const [rejectDialog, setRejectDialog] = useState<PaymentListRow | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const usarAnexoEncarregado = encarregadosUsamAnexo(guardianPaymentMode);
@@ -746,6 +747,8 @@ export function PagamentosFinanceHub({
     | { kind: "enrollment"; fee: EnrollmentFeeRow; payment: PaymentListRow | null }
     | null
   >(null);
+  const [parentDetailsFile, setParentDetailsFile] = useState<File | null>(null);
+  const [parentDetailsUploading, setParentDetailsUploading] = useState(false);
 
   const prepareStatusChangeCredit = async (
     studentId: string | null | undefined,
@@ -912,21 +915,27 @@ export function PagamentosFinanceHub({
   };
 
   const openDetailsForFee = (fee: FeeListRow, payment: PaymentListRow | null) => {
+    setParentDetailsFile(null);
     setDetailsDialog({ kind: "fee", fee, payment });
   };
   const openDetailsForActivity = (fee: ActivityFeeRow, payment: PaymentListRow | null) => {
+    setParentDetailsFile(null);
     setDetailsDialog({ kind: "activity", fee, payment });
   };
   const openDetailsForTransport = (fee: TransportFeeRow, payment: PaymentListRow | null) => {
+    setParentDetailsFile(null);
     setDetailsDialog({ kind: "transport", fee, payment });
   };
   const openDetailsForMeal = (fee: MealFeeRow, payment: PaymentListRow | null) => {
+    setParentDetailsFile(null);
     setDetailsDialog({ kind: "meal", fee, payment });
   };
   const openDetailsForEvent = (fee: EventFeeRow, payment: PaymentListRow | null) => {
+    setParentDetailsFile(null);
     setDetailsDialog({ kind: "event", fee, payment });
   };
   const openDetailsForEnrollment = (fee: EnrollmentFeeRow, payment: PaymentListRow | null) => {
+    setParentDetailsFile(null);
     setDetailsDialog({ kind: "enrollment", fee, payment });
   };
 
@@ -1675,10 +1684,11 @@ export function PagamentosFinanceHub({
 
     const { data: payPrefsRow } = await supabase
       .from("school_payment_prefs")
-      .select("guardian_payment_mode")
+      .select("guardian_payment_mode, bank_iban")
       .eq("school_id", sId)
       .maybeSingle();
     setGuardianPaymentMode(normalizeGuardianPaymentMode(payPrefsRow?.guardian_payment_mode));
+    setSchoolBankIban(payPrefsRow?.bank_iban?.trim() || null);
 
     const studentIds = (sRes.data ?? []).map((s) => s.id);
     const scopedStudentIds =
@@ -3175,6 +3185,78 @@ export function PagamentosFinanceHub({
         variant: "destructive",
       });
     }
+  };
+
+  const copySchoolIban = async () => {
+    if (!schoolBankIban) return;
+    try {
+      await navigator.clipboard.writeText(schoolBankIban);
+      toast({ title: embeddedT("iban_copied") });
+    } catch {
+      toast({ title: embeddedT("iban_copy_error"), variant: "destructive" });
+    }
+  };
+
+  const submitParentDetailsProof = async () => {
+    if (!detailsDialog || !schoolId || !isParent) return;
+    if (!usarAnexoEncarregado) return;
+    if (!parentDetailsFile) {
+      toast({ title: "Selecione um ficheiro", description: "É necessário anexar o comprovativo.", variant: "destructive" });
+      return;
+    }
+    const { data: userRes } = await supabase.auth.getUser();
+    const userId = userRes.user?.id;
+    if (!userId) {
+      toast({ title: "Sessão expirada", variant: "destructive" });
+      return;
+    }
+
+    const kind = detailsDialog.kind;
+    const fee = detailsDialog.fee;
+    const studentId = fee.student_id;
+    const valorServico = chargeDueForFee(kind, fee);
+    const parentId = fee.student?.parent_id ?? null;
+
+    setParentDetailsUploading(true);
+    let proofPath: string | null = null;
+    try {
+      proofPath = await uploadFileToR2(parentDetailsFile, { prefix: "payment-proofs" });
+    } catch (e) {
+      setParentDetailsUploading(false);
+      const msg = e instanceof R2UploadError ? e.message : e instanceof Error ? e.message : "Upload failed";
+      toast({ title: "Erro a enviar ficheiro", description: msg, variant: "destructive" });
+      return;
+    }
+
+    const insertPayload = {
+      amount: valorServico,
+      amount_paid: valorServico,
+      student_id: studentId,
+      payer_id: parentId || userId || null,
+      payment_method: "TRANSFERENCIA",
+      method: "transferencia",
+      proof_url: proofPath,
+      status: "pendente",
+      submitted_by: userId,
+      school_id: schoolId,
+      notes: null,
+      student_fee_id: kind === "fee" ? fee.id : null,
+      activity_fee_id: kind === "activity" ? fee.id : null,
+      transport_fee_id: kind === "transport" ? fee.id : null,
+      meal_fee_id: kind === "meal" ? fee.id : null,
+      event_fee_id: kind === "event" ? fee.id : null,
+      enrollment_fee_id: kind === "enrollment" ? fee.id : null,
+    };
+    const { error: insErr } = await supabase.from("payments").insert(insertPayload).select("id").single();
+    setParentDetailsUploading(false);
+    if (insErr) {
+      toast({ title: "Erro a registar pagamento", description: insErr.message, variant: "destructive" });
+      return;
+    }
+    setParentDetailsFile(null);
+    setDetailsDialog(null);
+    toast({ title: "Comprovativo enviado para validação" });
+    await fetchAll();
   };
 
   const validatePayment = async (fee: FeeListRow, payment: PaymentListRow) => {
@@ -5282,6 +5364,7 @@ export function PagamentosFinanceHub({
                 ) : (
                   <ChargesList
                     labels={chargeListLabels}
+                    hideActionsMenu={isParent}
                     showBulkColumn={!isParent && filteredFees.some((x) => !x.is_paid)}
                     bulkAllChecked={
                       filteredUnpaidFeesForBulk.length > 0 &&
@@ -5403,6 +5486,7 @@ export function PagamentosFinanceHub({
                       }
                       const invoiceSlot = invoiceActionsForValidatedPayment(!!f.is_paid, pay, f, "fee");
                       return {
+                        onOpen: isParent ? () => openDetailsForFee(f, pay ?? null) : undefined,
                         id: f.id,
                         studentName: f.student?.full_name ?? "—",
                         subtitle,
@@ -5638,6 +5722,7 @@ export function PagamentosFinanceHub({
                 ) : (
                   <ChargesList
                     labels={chargeListLabels}
+                    hideActionsMenu={isParent}
                     showBulkColumn={!isParent && canValidatePaymentProofs && filteredUnpaidActivityFeesForBulk.length > 0}
                     bulkAllChecked={
                       filteredUnpaidActivityFeesForBulk.length > 0 &&
@@ -5759,6 +5844,7 @@ export function PagamentosFinanceHub({
                       }
                       const invoiceSlot = invoiceActionsForValidatedPayment(!!f.is_paid, pay, f, "activity");
                       return {
+                        onOpen: isParent ? () => openDetailsForActivity(f, pay ?? null) : undefined,
                         id: f.id,
                         studentName: f.student?.full_name ?? "—",
                         subtitle,
@@ -5992,6 +6078,7 @@ export function PagamentosFinanceHub({
                 ) : (
                   <ChargesList
                     labels={chargeListLabels}
+                    hideActionsMenu={isParent}
                     showBulkColumn={!isParent && canValidatePaymentProofs && filteredUnpaidTransportFeesForBulk.length > 0}
                     bulkAllChecked={
                       filteredUnpaidTransportFeesForBulk.length > 0 &&
@@ -6113,6 +6200,7 @@ export function PagamentosFinanceHub({
                       }
                       const invoiceSlot = invoiceActionsForValidatedPayment(!!f.is_paid, pay, f, "transport");
                       return {
+                        onOpen: isParent ? () => openDetailsForTransport(f, pay ?? null) : undefined,
                         id: f.id,
                         studentName: f.student?.full_name ?? "—",
                         subtitle,
@@ -6346,6 +6434,7 @@ export function PagamentosFinanceHub({
                 ) : (
                   <ChargesList
                     labels={chargeListLabels}
+                    hideActionsMenu={isParent}
                     showBulkColumn={!isParent && canValidatePaymentProofs && filteredUnpaidMealFeesForBulk.length > 0}
                     bulkAllChecked={
                       filteredUnpaidMealFeesForBulk.length > 0 &&
@@ -6467,6 +6556,7 @@ export function PagamentosFinanceHub({
                       }
                       const invoiceSlot = invoiceActionsForValidatedPayment(!!f.is_paid, pay, f, "meal");
                       return {
+                        onOpen: isParent ? () => openDetailsForMeal(f, pay ?? null) : undefined,
                         id: f.id,
                         studentName: f.student?.full_name ?? "—",
                         subtitle,
@@ -6700,6 +6790,7 @@ export function PagamentosFinanceHub({
                 ) : (
                   <ChargesList
                     labels={chargeListLabels}
+                    hideActionsMenu={isParent}
                     showBulkColumn={!isParent && canValidatePaymentProofs && filteredUnpaidEventFeesForBulk.length > 0}
                     bulkAllChecked={
                       filteredUnpaidEventFeesForBulk.length > 0 &&
@@ -6821,6 +6912,7 @@ export function PagamentosFinanceHub({
                       }
                       const invoiceSlot = invoiceActionsForValidatedPayment(!!f.is_paid, pay, f, "event");
                       return {
+                        onOpen: isParent ? () => openDetailsForEvent(f, pay ?? null) : undefined,
                         id: f.id,
                         studentName: f.student?.full_name ?? "—",
                         subtitle,
@@ -7048,6 +7140,7 @@ export function PagamentosFinanceHub({
                 ) : (
                   <ChargesList
                     labels={chargeListLabels}
+                    hideActionsMenu={isParent}
                     showBulkColumn={!isParent && canValidatePaymentProofs && filteredUnpaidEnrollmentFeesForBulk.length > 0}
                     bulkAllChecked={
                       filteredUnpaidEnrollmentFeesForBulk.length > 0 &&
@@ -7163,6 +7256,7 @@ export function PagamentosFinanceHub({
                       }
                       const invoiceSlot = invoiceActionsForValidatedPayment(!!f.is_paid, pay, f, "enrollment");
                       return {
+                        onOpen: isParent ? () => openDetailsForEnrollment(f, pay ?? null) : undefined,
                         id: f.id,
                         studentName: f.student?.full_name ?? "—",
                         subtitle,
@@ -8481,8 +8575,132 @@ export function PagamentosFinanceHub({
       </AlertDialog>
 
       {/* PAYMENT DETAILS DIALOG */}
-      <Dialog open={!!detailsDialog} onOpenChange={(o) => { if (!o) setDetailsDialog(null); }}>
+      <Dialog
+        open={!!detailsDialog}
+        onOpenChange={(o) => {
+          if (!o && !parentDetailsUploading) {
+            setDetailsDialog(null);
+            setParentDetailsFile(null);
+          }
+        }}
+      >
         <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          {isParent && detailsDialog ? (
+            (() => {
+              const fee = detailsDialog.fee;
+              const payment = detailsDialog.payment;
+              const pendingValidation = !!payment && payment.status === "pendente";
+              const unpaid = !fee.is_paid;
+              const canAttach = unpaid && !pendingValidation && usarAnexoEncarregado;
+              const showIban = unpaid && usarAnexoEncarregado;
+              const { label: statusLabel } = chargeStatusOf(fee.is_paid, payment ?? undefined, fee.due_date);
+              const amount = chargeDueForFee(detailsDialog.kind, fee);
+              const lateFee = lateFeeOf(fee);
+              const interest = Number((fee as { interest_amount?: number | null }).interest_amount) || 0;
+              const kindLabel =
+                detailsDialog.kind === "fee"
+                  ? embeddedT("parent_kind_fee")
+                  : detailsDialog.kind === "activity"
+                    ? embeddedT("parent_kind_activity")
+                    : detailsDialog.kind === "transport"
+                      ? embeddedT("parent_kind_transport")
+                      : detailsDialog.kind === "meal"
+                        ? embeddedT("parent_kind_meal")
+                        : detailsDialog.kind === "event"
+                          ? embeddedT("parent_kind_event")
+                          : embeddedT("parent_kind_enrollment");
+              return (
+                <>
+                  <DialogHeader>
+                    <DialogTitle>{embeddedT("parent_details_title")}</DialogTitle>
+                    <DialogDescription>
+                      {embeddedT("parent_details_desc", { name: fee.student?.full_name ?? "—" })}
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="grid gap-4">
+                    <div className="rounded-lg border bg-muted/30 p-3 text-sm space-y-1">
+                      <div><strong>{embeddedT("parent_details_student")}:</strong> {fee.student?.full_name ?? "—"}</div>
+                      {fee.student?.classroom?.name ? (
+                        <div><strong>{embeddedT("parent_details_class")}:</strong> {fee.student.classroom.name}</div>
+                      ) : null}
+                      <div><strong>{embeddedT("parent_details_kind")}:</strong> {kindLabel}</div>
+                      <div><strong>{embeddedT("parent_details_amount")}:</strong> {fmtAOA(amount)}</div>
+                      {(lateFee > 0 || interest > 0) && (
+                        <div className="text-xs text-muted-foreground">
+                          {fmtAOA(Number(fee.amount_due) || 0)}
+                          {lateFee > 0 ? ` + ${embeddedT("parent_details_late_fee")} ${fmtAOA(lateFee)}` : ""}
+                          {interest > 0 ? ` + ${embeddedT("parent_details_interest")} ${fmtAOA(interest)}` : ""}
+                        </div>
+                      )}
+                      <div>
+                        <strong>{embeddedT("parent_details_due")}:</strong>{" "}
+                        {new Date(fee.due_date).toLocaleDateString(dateLocaleTag)}
+                      </div>
+                      <div><strong>{embeddedT("parent_details_status")}:</strong> {statusLabel}</div>
+                      {payment?.status === "rejeitado" && payment.rejection_reason ? (
+                        <div><strong>{embeddedT("parent_details_reject_reason")}:</strong> {payment.rejection_reason}</div>
+                      ) : null}
+                    </div>
+
+                    {showIban ? (
+                      <div className="rounded-lg border bg-muted/30 p-3 text-sm space-y-2">
+                        <p className="font-medium">{embeddedT("parent_iban_title")}</p>
+                        <p className="text-xs text-muted-foreground">{embeddedT("parent_iban_hint")}</p>
+                        {schoolBankIban ? (
+                          <div className="flex items-center gap-2">
+                            <p className="min-w-0 flex-1 break-all font-mono text-sm tracking-wide">{schoolBankIban}</p>
+                            <Button type="button" size="sm" variant="outline" className="shrink-0 gap-1.5" onClick={() => void copySchoolIban()}>
+                              <Copy className="h-3.5 w-3.5" />
+                              {embeddedT("parent_iban_copy")}
+                            </Button>
+                          </div>
+                        ) : (
+                          <p className="text-sm text-muted-foreground">{embeddedT("parent_iban_missing")}</p>
+                        )}
+                      </div>
+                    ) : null}
+
+                    {payment?.proof_url ? (
+                      <Button type="button" variant="outline" className="gap-2" onClick={() => void viewProof(payment.proof_url!)}>
+                        <Eye className="h-4 w-4" />
+                        {tuitionT("view_proof")}
+                      </Button>
+                    ) : null}
+
+                    {canAttach ? (
+                      <div className="grid gap-2">
+                        <Label htmlFor="parent-details-proof">{tuitionT("attach_proof")}</Label>
+                        <Input
+                          id="parent-details-proof"
+                          type="file"
+                          accept="image/*,application/pdf"
+                          onChange={(e) => setParentDetailsFile(e.target.files?.[0] ?? null)}
+                        />
+                        <Button
+                          type="button"
+                          disabled={parentDetailsUploading}
+                          onClick={() => void submitParentDetailsProof()}
+                        >
+                          {parentDetailsUploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
+                          {embeddedT("parent_submit_proof")}
+                        </Button>
+                      </div>
+                    ) : null}
+
+                    {!usarAnexoEncarregado && unpaid ? (
+                      <p className="text-sm text-muted-foreground">{tuitionT("in_person_payment_hint")}</p>
+                    ) : null}
+                  </div>
+                  <DialogFooter>
+                    <Button variant="outline" onClick={() => { setDetailsDialog(null); setParentDetailsFile(null); }}>
+                      {embeddedT("parent_details_close")}
+                    </Button>
+                  </DialogFooter>
+                </>
+              );
+            })()
+          ) : (
+            <>
           <DialogHeader>
             <DialogTitle>Detalhes do pagamento</DialogTitle>
             <DialogDescription>
@@ -8550,6 +8768,8 @@ export function PagamentosFinanceHub({
               Fechar
             </Button>
           </DialogFooter>
+            </>
+          )}
         </DialogContent>
       </Dialog>
 
