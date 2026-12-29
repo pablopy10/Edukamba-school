@@ -156,6 +156,16 @@ describe("Layout e Regras da Fatura Certificada AGT - Edukamba", () => {
       expect(url).toBe("https://www.edukamba.com/fatura/abc-123");
     });
 
+    it("parseInvoiceLineDescription separa linhas com | e mostra só a descrição", async () => {
+      const { parseInvoiceLineDescription } = await import("../lib/fiscal/parseInvoiceLineDescription");
+      const lines = parseInvoiceLineDescription(
+        "Propina Setembro:25000.00:0_M11|Propina Outubro:25000.00:0_M11",
+      );
+      expect(lines).toHaveLength(2);
+      expect(lines[0]).toMatchObject({ description: "Propina Setembro", amount: 25000, taxPercentage: 0 });
+      expect(lines[1].description).toBe("Propina Outubro");
+    });
+
     it("buildAgtQrPayload default = structured; format='url' = Quiosque AGT", () => {
       const base = {
         nifEmissor: "5000000000",

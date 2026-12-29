@@ -2,6 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { buildInvoicePdf, resolveFiscalInvoicePdfInput } from "./invoicePdf";
 import { buildInvoicePublicViewUrl } from "./qr/invoicePublicUrl";
+import { isMobileAppExperience } from "@/lib/nativeApp";
 import { buildProformaInvoicePdf, type ProformaInvoicePdfInput } from "./proformaInvoicePdf";
 import { downloadThermalReceiptPdf } from "./thermalPdf";
 import { generateAgtQrDataUrl } from "./qr/agtQrCode";
@@ -76,13 +77,31 @@ export async function downloadFiscalInvoicePdfById(invoiceId: string): Promise<v
   await downloadFiscalInvoicePdfFromInvoice(inv as Tables<"invoices">);
 }
 
+export function shouldOpenInvoiceInAppView(): boolean {
+  if (typeof window === "undefined") return false;
+  return isMobileAppExperience() || window.innerWidth < 768;
+}
+
+export function guardianInvoiceViewPath(invoiceId: string, backPath?: string): string {
+  const id = invoiceId.trim();
+  const back = (backPath || `${window.location.pathname}${window.location.search}` || "/propinas").trim();
+  const params = new URLSearchParams();
+  if (back.startsWith("/")) params.set("voltar", back);
+  const query = params.toString();
+  return `/fatura/${encodeURIComponent(id)}${query ? `?${query}` : ""}`;
+}
+
 /**
- * Encarregado: tenta o PDF completo e, se a leitura da fatura falhar,
- * abre a vista pública da fatura (QR /fatura/:id).
+ * Encarregado: no telemóvel abre a fatura formatada na app, com Voltar.
+ * No computador tenta o PDF e, se falhar, abre a vista pública.
  */
 export async function openFiscalInvoiceForGuardian(invoiceId: string): Promise<void> {
   const id = invoiceId?.trim();
   if (!id) throw new Error("Identificador de fatura inválido.");
+  if (shouldOpenInvoiceInAppView()) {
+    window.location.assign(guardianInvoiceViewPath(id));
+    return;
+  }
   try {
     await openFiscalInvoicePdfInNewTab(id);
   } catch {

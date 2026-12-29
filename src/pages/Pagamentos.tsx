@@ -1,6 +1,6 @@
 ﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -57,7 +57,7 @@ import { invokeIssueFiscalDocumentForPayment } from "@/lib/fiscal/invokeIssueFis
 import { invokeEmitPaymentReceipt } from "@/lib/fiscal/invokeEmitPaymentReceipt";
 import { sendNotificationWithPush } from "@/lib/notifications/sendNotificationWithPush";
 import { chargePortalAbsoluteUrl } from "@/lib/chargePortalLinks";
-import { downloadFiscalInvoicePdfById, openFiscalInvoiceForGuardian, openFiscalInvoicePdfInNewTab } from "@/lib/fiscal/downloadFiscalInvoicePdf";
+import { downloadFiscalInvoicePdfById, guardianInvoiceViewPath, openFiscalInvoiceForGuardian, openFiscalInvoicePdfInNewTab, shouldOpenInvoiceInAppView } from "@/lib/fiscal/downloadFiscalInvoicePdf";
 import { invokeCancelFiscalInvoice } from "@/lib/fiscal/invokeCancelFiscalInvoice";
 import { invokeEstornoRE } from "@/lib/fiscal/invokeEstornoRE";
 import { suggestDocTypeForPayment } from "@/lib/fiscal/fiscalGuards";
@@ -429,6 +429,7 @@ export function PagamentosFinanceHub({
   const { t: tPages } = useTranslation("pages");
   const { t: tCommon, i18n } = useTranslation("common");
   const native = isMobileAppExperience();
+  const navigate = useNavigate();
 
   const monthNamesLong = useMemo(() => {
     const arr = tCommon("dashboard.calendar_months_long", { returnObjects: true });
@@ -4458,6 +4459,11 @@ export function PagamentosFinanceHub({
   const openInvoicePdfInNewTabHandler = async (inv: { invoiceId: string; documentNumber: string; pdfUrl?: string | null }) => {
     setDownloadingInvoicePdfId(inv.invoiceId);
     try {
+      if (isParent && shouldOpenInvoiceInAppView()) {
+        setDetailsDialog(null);
+        navigate(guardianInvoiceViewPath(inv.invoiceId, `${window.location.pathname}${window.location.search}`));
+        return;
+      }
       if (isParent) await openFiscalInvoiceForGuardian(inv.invoiceId);
       else await openFiscalInvoicePdfInNewTab(inv.invoiceId);
     } catch (e: unknown) {

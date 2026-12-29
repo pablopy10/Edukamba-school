@@ -266,7 +266,7 @@ export const AgtCertifiedInvoiceTemplate: React.FC<AgtCertifiedInvoiceTemplatePr
 
       {/* ─── FOLHA A4 DA FATURA (Estrutura Rigorosa em 5 Seções) ─── */}
       <div
-        className="invoice-a4-page relative mx-auto bg-white p-8 md:p-12 shadow-2xl rounded-sm border border-slate-200 text-slate-800 max-w-[210mm] min-h-[297mm] box-border print:p-0 print:border-none print:shadow-none"
+        className="invoice-a4-page relative mx-auto bg-white p-4 sm:p-8 md:p-12 shadow-2xl rounded-sm border border-slate-200 text-slate-800 max-w-[210mm] min-h-0 md:min-h-[297mm] box-border print:p-0 print:border-none print:shadow-none"
         style={{
           width: "100%",
           maxWidth: "210mm",
@@ -414,7 +414,35 @@ export const AgtCertifiedInvoiceTemplate: React.FC<AgtCertifiedInvoiceTemplatePr
 
         {/* ─── SEÇÃO C: TABELA DE LINHAS (ITENS FATURADOS) ─── */}
         <section className="mb-6">
-          <table className="w-full text-left border-collapse border border-slate-200">
+          <div className="space-y-2 md:hidden">
+            {data.lines.map((line, idx) => {
+              const isExempt = line.taxPercentage === 0;
+              const exemptionCode = line.taxExemptionCode || "M02";
+              const exemptionReason =
+                line.taxExemptionReason || "Isento nos termos do Código do IVA";
+              return (
+                <div key={`mobile-line-${idx}`} className="rounded-lg border border-slate-200 p-3 text-xs">
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="font-semibold text-slate-900">
+                      {line.lineNumber || idx + 1}. {line.description}
+                    </p>
+                    <p className="shrink-0 font-mono font-semibold text-slate-900">{fmtMoney(line.totalNet)}</p>
+                  </div>
+                  <p className="mt-1 text-slate-600">
+                    {line.quantity} × {fmtMoney(line.unitPrice)}
+                    {isExempt ? " · Isento" : ` · IVA ${line.taxPercentage}%`}
+                  </p>
+                  {isExempt && (
+                    <p className="mt-1 text-[10px] italic text-slate-500">
+                      {exemptionCode}: {exemptionReason}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <div className="hidden overflow-x-auto md:block">
+          <table className="w-full min-w-[640px] text-left border-collapse border border-slate-200">
             <thead>
               <tr className="bg-slate-100/90 text-slate-800 text-[10px] font-bold uppercase tracking-wider border-b border-slate-300">
                 <th className="py-2.5 px-2.5 text-center w-10 border-r border-slate-200">N.º</th>
@@ -479,6 +507,7 @@ export const AgtCertifiedInvoiceTemplate: React.FC<AgtCertifiedInvoiceTemplatePr
               })}
             </tbody>
           </table>
+          </div>
         </section>
 
         {/* ─── SEÇÃO D: RESUMO DE IMPOSTOS E TOTAIS FINANCEIROS ─── */}
@@ -488,7 +517,8 @@ export const AgtCertifiedInvoiceTemplate: React.FC<AgtCertifiedInvoiceTemplatePr
             <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-2">
               Quadro de Resumo de Impostos (IVA)
             </h3>
-            <table className="w-full text-left border-collapse border border-slate-200 text-xs">
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-[280px] text-left border-collapse border border-slate-200 text-xs">
               <thead>
                 <tr className="bg-slate-100 text-slate-700 text-[10px] font-bold uppercase border-b border-slate-200">
                   <th className="py-1.5 px-3 border-r border-slate-200">Taxa / Isenção</th>
@@ -519,6 +549,7 @@ export const AgtCertifiedInvoiceTemplate: React.FC<AgtCertifiedInvoiceTemplatePr
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
 
           {/* Totais Financeiros */}

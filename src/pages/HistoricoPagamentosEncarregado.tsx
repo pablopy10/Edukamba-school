@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useParentChildren } from "@/hooks/useParentChildren";
 import { ArrowLeft, ExternalLink, Loader2 } from "lucide-react";
 import type { Tables } from "@/integrations/supabase/types";
-import { openFiscalInvoiceForGuardian } from "@/lib/fiscal/downloadFiscalInvoicePdf";
+import {
+  guardianInvoiceViewPath,
+  openFiscalInvoiceForGuardian,
+  shouldOpenInvoiceInAppView,
+} from "@/lib/fiscal/downloadFiscalInvoicePdf";
 import { CreditNoteBadge, CreditNoteAmountDisplay } from "@/components/fiscal/CreditNoteBadge";
 
 type PaymentRow = {
@@ -244,6 +248,7 @@ async function enrichPaymentLabels(rows: PaymentRow[]): Promise<EnrichedPayment[
 }
 
 const HistoricoPagamentosEncarregado = () => {
+  const navigate = useNavigate();
   const { isParent, allChildIds, loading: parentLoading } = useParentChildren();
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState<EnrichedPayment[]>([]);
@@ -431,6 +436,10 @@ const HistoricoPagamentosEncarregado = () => {
 
     setPdfLoadingPaymentId(p.id);
     try {
+      if (shouldOpenInvoiceInAppView()) {
+        navigate(guardianInvoiceViewPath(invoiceId, "/propinas/historico"));
+        return;
+      }
       await openFiscalInvoiceForGuardian(invoiceId);
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
