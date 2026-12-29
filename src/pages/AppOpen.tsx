@@ -6,16 +6,21 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Capacitor } from "@capacitor/core";
+import {
+  normalizeAppOpenPath,
+  resolveAppOpenWebUrl,
+  shouldAttemptNativeAppOpen,
+} from "@/lib/appOpenRedirect";
 
 const APP_SCHEME = "edukamba";
-const WEB_BASE = "https://www.edukamba.com";
 /** Tempo a aguardar antes de concluir que a app não está instalada (ms). */
 const FALLBACK_DELAY = 1800;
 
 function getParams(): { path: string; webUrl: string; appUrl: string } {
   const params = new URLSearchParams(window.location.search);
-  const path = params.get("path") ?? "/dashboard";
-  const webUrl = params.get("web") ?? `${WEB_BASE}${path}`;
+  const path = normalizeAppOpenPath(params.get("path"));
+  const webUrl = resolveAppOpenWebUrl(path, params.get("web"), window.location.origin);
   const cleanPath = path.replace(/^\//, "");
   const appUrl = `${APP_SCHEME}://${cleanPath}`;
   return { path, webUrl, appUrl };
@@ -27,31 +32,39 @@ export default function AppOpen() {
   const didRedirect = useRef(false);
 
   useEffect(() => {
-    const { appUrl, webUrl } = getParams();
+    const { path, appUrl, webUrl } = getParams();
 
-    // Tentar abrir a app via custom scheme
+    const goWeb = () => {
+      if (didRedirect.current) return;
+      didRedirect.current = true;
+      setStatus("redirecting");
+      window.location.replace(webUrl);
+    };
+
+    // Já estamos na app nativa, ou o browser não consegue abrir edukamba://.
+    if (Capacitor.isNativePlatform()) {
+      didRedirect.current = true;
+      window.location.replace(path.startsWith("/") ? path : webUrl);
+      return;
+    }
+
+    if (!shouldAttemptNativeAppOpen(navigator.userAgent, false)) {
+      goWeb();
+      return;
+    }
+
+    // Tentar abrir a app via iframe. Nunca atribuir window.location a edukamba:// —
+    // isso rebenta /app-open em vários browsers, webviews e no Simple Browser.
     const iframe = document.createElement("iframe");
     iframe.style.display = "none";
     iframe.src = appUrl;
     document.body.appendChild(iframe);
 
-    // Também tentar via window.location (funciona melhor em alguns browsers)
-    try {
-      window.location.href = appUrl;
-    } catch {
-      // Ignorar erros de scheme não suportado
-    }
-
-    // Fallback: se a app não abrir em FALLBACK_DELAY ms, ir para a web
     const timer = setTimeout(() => {
-      if (didRedirect.current) return;
-      didRedirect.current = true;
-      setStatus("redirecting");
-      document.body.removeChild(iframe);
-      window.location.replace(webUrl);
+      if (document.body.contains(iframe)) document.body.removeChild(iframe);
+      goWeb();
     }, FALLBACK_DELAY);
 
-    // Se a página ficar oculta (a app abriu), cancelar o fallback
     const handleVisibilityChange = () => {
       if (document.hidden) {
         didRedirect.current = true;
@@ -93,7 +106,6 @@ export default function AppOpen() {
           boxShadow: "0 4px 24px rgba(0,0,0,0.08)",
         }}
       >
-        {/* Logo */}
         <div style={{ fontSize: "32px", marginBottom: "8px" }}>🎓</div>
         <h1
           style={{
@@ -111,7 +123,6 @@ export default function AppOpen() {
             <p style={{ margin: "16px 0 24px", fontSize: "14px", color: "#64748b", lineHeight: 1.6 }}>
               {t("app_open.opening_app")}
             </p>
-            {/* Spinner */}
             <div
               style={{
                 width: "36px",
