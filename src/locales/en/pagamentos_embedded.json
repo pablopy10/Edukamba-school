@@ -76,6 +76,7 @@
   "parent_details_status": "Status",
   "parent_details_reject_reason": "Rejection reason",
   "parent_details_close": "Close",
+  "parent_view_invoice": "View invoice",
   "parent_kind_fee": "Tuition",
   "parent_kind_activity": "Activity",
   "parent_kind_transport": "Transport",

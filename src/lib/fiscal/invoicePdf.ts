@@ -428,7 +428,7 @@ export async function resolveFiscalInvoicePdfInput(
   if (invoice.payment_id?.trim()) {
     const { data: payRow } = await supabase
       .from("payments")
-      .select("student_fee_id, activity_fee_id, transport_fee_id, enrollment_fee_id")
+      .select("student_fee_id, activity_fee_id, transport_fee_id, enrollment_fee_id, meal_fee_id, event_fee_id")
       .eq("id", invoice.payment_id.trim())
       .maybeSingle();
 

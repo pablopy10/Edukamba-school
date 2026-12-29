@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { buildInvoicePdf, resolveFiscalInvoicePdfInput } from "./invoicePdf";
+import { buildInvoicePublicViewUrl } from "./qr/invoicePublicUrl";
 import { buildProformaInvoicePdf, type ProformaInvoicePdfInput } from "./proformaInvoicePdf";
 import { downloadThermalReceiptPdf } from "./thermalPdf";
 import { generateAgtQrDataUrl } from "./qr/agtQrCode";
@@ -73,6 +74,20 @@ export async function downloadFiscalInvoicePdfById(invoiceId: string): Promise<v
   if (error) throw new Error(error.message);
   if (!inv) throw new Error("Fatura não encontrada ou sem permissão.");
   await downloadFiscalInvoicePdfFromInvoice(inv as Tables<"invoices">);
+}
+
+/**
+ * Encarregado: tenta o PDF completo e, se a leitura da fatura falhar,
+ * abre a vista pública da fatura (QR /fatura/:id).
+ */
+export async function openFiscalInvoiceForGuardian(invoiceId: string): Promise<void> {
+  const id = invoiceId?.trim();
+  if (!id) throw new Error("Identificador de fatura inválido.");
+  try {
+    await openFiscalInvoicePdfInNewTab(id);
+  } catch {
+    window.location.assign(buildInvoicePublicViewUrl(id));
+  }
 }
 
 /** Carrega `invoices` pelo id e abre o PDF num novo separador do navegador. */

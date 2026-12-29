@@ -300,7 +300,11 @@ export function ChargesList({
                   <AmountCell row={row} />
                 </div>
                 {row.invoiceSlot ? (
-                  <div className="mt-2 flex justify-end" onClick={stopRowOpen} onKeyDown={stopRowOpen}>
+                  <div
+                    className="mt-2 flex justify-end"
+                    onClick={hideActionsMenu ? undefined : stopRowOpen}
+                    onKeyDown={hideActionsMenu ? undefined : stopRowOpen}
+                  >
                     {row.invoiceSlot}
                   </div>
                 ) : null}
@@ -379,7 +383,11 @@ export function ChargesList({
                 <td className="px-2 py-2.5">
                   <StatusBadge status={row.status} label={row.statusLabel} />
                 </td>
-                <td className="px-2 py-2.5 align-middle text-center" onClick={stopRowOpen} onKeyDown={stopRowOpen}>
+                <td
+                  className="px-2 py-2.5 align-middle text-center"
+                  onClick={hideActionsMenu ? undefined : stopRowOpen}
+                  onKeyDown={hideActionsMenu ? undefined : stopRowOpen}
+                >
                   {row.invoiceSlot ?? <span className="text-muted-foreground">—</span>}
                 </td>
                 {!hideActionsMenu ? (

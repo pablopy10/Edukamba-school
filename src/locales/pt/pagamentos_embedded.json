@@ -76,6 +76,7 @@
   "parent_details_status": "Estado",
   "parent_details_reject_reason": "Motivo da rejeição",
   "parent_details_close": "Fechar",
+  "parent_view_invoice": "Ver fatura",
   "parent_kind_fee": "Propina",
   "parent_kind_activity": "Actividade",
   "parent_kind_transport": "Transporte",

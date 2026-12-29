@@ -57,7 +57,7 @@ import { invokeIssueFiscalDocumentForPayment } from "@/lib/fiscal/invokeIssueFis
 import { invokeEmitPaymentReceipt } from "@/lib/fiscal/invokeEmitPaymentReceipt";
 import { sendNotificationWithPush } from "@/lib/notifications/sendNotificationWithPush";
 import { chargePortalAbsoluteUrl } from "@/lib/chargePortalLinks";
-import { downloadFiscalInvoicePdfById, openFiscalInvoicePdfInNewTab } from "@/lib/fiscal/downloadFiscalInvoicePdf";
+import { downloadFiscalInvoicePdfById, openFiscalInvoiceForGuardian, openFiscalInvoicePdfInNewTab } from "@/lib/fiscal/downloadFiscalInvoicePdf";
 import { invokeCancelFiscalInvoice } from "@/lib/fiscal/invokeCancelFiscalInvoice";
 import { invokeEstornoRE } from "@/lib/fiscal/invokeEstornoRE";
 import { suggestDocTypeForPayment } from "@/lib/fiscal/fiscalGuards";
@@ -2654,6 +2654,13 @@ export function PagamentosFinanceHub({
         if (!invItem && nextPay[p.id]) {
           invItem = nextPay[p.id];
         }
+        if (!invItem && p.invoice_id) {
+          invItem = {
+            invoiceId: p.invoice_id,
+            documentNumber: "FT",
+            invoiceStatus: "N",
+          };
+        }
         if (!invItem) continue;
 
         if (p.has_credit_note) {
@@ -4451,7 +4458,8 @@ export function PagamentosFinanceHub({
   const openInvoicePdfInNewTabHandler = async (inv: { invoiceId: string; documentNumber: string; pdfUrl?: string | null }) => {
     setDownloadingInvoicePdfId(inv.invoiceId);
     try {
-      await openFiscalInvoicePdfInNewTab(inv.invoiceId);
+      if (isParent) await openFiscalInvoiceForGuardian(inv.invoiceId);
+      else await openFiscalInvoicePdfInNewTab(inv.invoiceId);
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
       toast({ title: fiscalT("pdf_error_title"), description: msg, variant: "destructive" });
@@ -4815,6 +4823,13 @@ export function PagamentosFinanceHub({
       return (
         <div className="flex flex-col items-center justify-center gap-1">
           <div className="flex items-center justify-center gap-1.5">
+            {isParent ? (
+              <span className={`inline-flex items-center gap-1 font-mono text-xs font-semibold text-primary py-0.5 px-1.5 ${
+                isFullCredit ? "opacity-70" : ""
+              }`}>
+                {docLabel}
+              </span>
+            ) : (
             <button
               type="button"
               onClick={() => void openInvoicePdfInNewTabHandler(inv)}
@@ -4831,11 +4846,13 @@ export function PagamentosFinanceHub({
               )}
               <span>{docLabel}</span>
             </button>
+            )}
             {isCancelled && (
               <Badge variant="outline" className="border-destructive text-destructive text-[10px] px-1 py-0">
                 {fiscalT("badge_cancelled")}
               </Badge>
             )}
+            {!isParent && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -4917,6 +4934,7 @@ export function PagamentosFinanceHub({
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
+            )}
           </div>
           {studentCreditApplied > 0.01 && (
             <Badge
@@ -8609,6 +8627,15 @@ export function PagamentosFinanceHub({
                         : detailsDialog.kind === "event"
                           ? embeddedT("parent_kind_event")
                           : embeddedT("parent_kind_enrollment");
+              const feeInvoiceId = (fee as { invoice_id?: string | null }).invoice_id;
+              const parentInvoice =
+                (fee.id ? invoiceByFeeId[fee.id] : undefined) ||
+                (payment?.id ? invoiceByPaymentId[payment.id] : undefined) ||
+                (payment?.invoice_id
+                  ? { invoiceId: payment.invoice_id, documentNumber: "FT" }
+                  : feeInvoiceId
+                    ? { invoiceId: feeInvoiceId, documentNumber: "FT" }
+                    : undefined);
               return (
                 <>
                   <DialogHeader>
@@ -8658,6 +8685,24 @@ export function PagamentosFinanceHub({
                           <p className="text-sm text-muted-foreground">{embeddedT("parent_iban_missing")}</p>
                         )}
                       </div>
+                    ) : null}
+
+                    {parentInvoice?.invoiceId ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="gap-2"
+                        disabled={downloadingInvoicePdfId === parentInvoice.invoiceId}
+                        onClick={() => void openInvoicePdfInNewTabHandler(parentInvoice)}
+                      >
+                        {downloadingInvoicePdfId === parentInvoice.invoiceId ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <ExternalLink className="h-4 w-4" />
+                        )}
+                        {embeddedT("parent_view_invoice")}
+                        {parentInvoice.documentNumber ? ` ${parentInvoice.documentNumber}` : ""}
+                      </Button>
                     ) : null}
 
                     {payment?.proof_url ? (

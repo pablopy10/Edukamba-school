@@ -76,6 +76,7 @@
   "parent_details_status": "État",
   "parent_details_reject_reason": "Motif du refus",
   "parent_details_close": "Fermer",
+  "parent_view_invoice": "Voir la facture",
   "parent_kind_fee": "Scolarité",
   "parent_kind_activity": "Activité",
   "parent_kind_transport": "Transport",
