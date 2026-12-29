@@ -114,6 +114,7 @@
       "data": "Date",
       "aluno": "Élève",
       "turma": "Classe",
+      "disciplina": "Matière",
       "estado": "État",
       "professor": "Enseignant",
       "notas": "Notes"

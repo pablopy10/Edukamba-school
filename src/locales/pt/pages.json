@@ -1556,7 +1556,22 @@
     "subtitle_native_editor": "Escolha o dia e marque presença, atraso ou falta.",
     "subtitle_native_viewer": "Acompanhe a frequência por dia.",
     "enrollment_prefix": "N.º",
-    "legend_no_weekend": "Sem registo / fim de semana"
+    "legend_no_weekend": "Sem registo / fim de semana",
+    "daily_roll_call": "Chamada diária",
+    "lesson_period": "Tempo letivo",
+    "lesson_fallback": "Aula",
+    "dow_mon": "Seg",
+    "dow_tue": "Ter",
+    "dow_wed": "Qua",
+    "dow_thu": "Qui",
+    "dow_fri": "Sex",
+    "dow_sat": "Sáb",
+    "dow_sun": "Dom",
+    "teacher_pick_lesson_hint": "Há mais do que uma aula neste dia. Escolha o tempo letivo para marcar a presença da disciplina, ou mantenha a chamada diária.",
+    "toast_pick_lesson": "Escolha o tempo letivo antes de marcar a presença da aula.",
+    "toast_lesson_day_mismatch": "Este tempo letivo não corresponde ao dia seleccionado.",
+    "toast_teacher_no_lesson_day": "Não dá aula a esta turma neste dia.",
+    "teacher_no_lesson_day_hint": "Não dá aula a esta turma neste dia."
   },
   "avaliacoes": {
     "header_title": "Avaliações",

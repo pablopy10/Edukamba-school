@@ -1533,7 +1533,22 @@
     "subtitle_native_editor": "Pick a day and mark present, late or absent.",
     "subtitle_native_viewer": "Track attendance day by day.",
     "enrollment_prefix": "No.",
-    "legend_no_weekend": "No record / weekend"
+    "legend_no_weekend": "No record / weekend",
+    "daily_roll_call": "Daily roll call",
+    "lesson_period": "Lesson period",
+    "lesson_fallback": "Lesson",
+    "dow_mon": "Mon",
+    "dow_tue": "Tue",
+    "dow_wed": "Wed",
+    "dow_thu": "Thu",
+    "dow_fri": "Fri",
+    "dow_sat": "Sat",
+    "dow_sun": "Sun",
+    "teacher_pick_lesson_hint": "There is more than one lesson this day. Choose the period to mark subject attendance, or keep the daily roll call.",
+    "toast_pick_lesson": "Choose the lesson period before marking lesson attendance.",
+    "toast_lesson_day_mismatch": "This lesson period does not match the selected day.",
+    "toast_teacher_no_lesson_day": "You do not teach this class on this day.",
+    "teacher_no_lesson_day_hint": "You do not teach this class on this day."
   },
   "avaliacoes": {
     "header_title": "Assessments",

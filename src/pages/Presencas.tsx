@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useIsRestoring, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
@@ -69,6 +69,23 @@ import { NativePageHeader, NativeWeekStrip } from "@/components/native/NativePag
 import { useTranslation } from "react-i18next";
 import { uploadFileToR2 } from "@/lib/r2/uploadFileToR2";
 import { fetchEnrollmentClassroomIdsForStudents } from "@/lib/classroomRoster";
+import {
+  attendanceSelectColumns,
+  attendanceSubjectColumnKnownMissing,
+  attendanceWritePayload,
+  isMissingAttendanceSubjectColumn,
+  markAttendanceSubjectColumnMissing,
+  omitAttendanceSubjectId,
+} from "@/lib/attendanceSchemaCompat";
+import {
+  attendanceMapKey,
+  defaultTeacherPeriodScheduleId,
+  filterAttendanceSchedules,
+  lookupPresencasCell,
+  normalizeScheduleId,
+  scheduleDayOfWeek,
+  teacherTeachesClassroomOnDate,
+} from "@/lib/attendanceLesson";
 
 type Status = AttendanceStatus;
 
@@ -92,6 +109,20 @@ interface AttendanceRow {
   date: string;
   status: Status;
   notes: string | null;
+  schedule_id?: string | null;
+  subject_id?: string | null;
+}
+
+interface ClassroomSchedule {
+  id: string;
+  classroom_id: string | null;
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+  teacher_id: string | null;
+  subject_id: string | null;
+  subjectName: string;
+  label: string;
 }
 
 const STATUS_VISUAL: Record<Status, { bg: string; Icon: typeof Check }> = {
@@ -311,7 +342,9 @@ const Presencas = () => {
   const [justifySaving, setJustifySaving] = useState(false);
   const [justifyFile, setJustifyFile] = useState<File | null>(null);
   const [periodScheduleId, setPeriodScheduleId] = useState<string>("");
-  const [daySchedules, setDaySchedules] = useState<Array<{ id: string; label: string }>>([]);
+  const [classroomSchedules, setClassroomSchedules] = useState<ClassroomSchedule[]>([]);
+  const [schedulesReady, setSchedulesReady] = useState(false);
+  const teacherAutoSelectRef = useRef<string>("");
   const [nativeSelectedDay, setNativeSelectedDay] = useState(() => {
     const t = new Date();
     t.setHours(0, 0, 0, 0);
@@ -698,6 +731,9 @@ const Presencas = () => {
       const iso = key.split("__")[1];
       if (iso) marked.add(iso);
     }
+    for (const row of Object.values(attendance)) {
+      if (row?.date) marked.add(String(row.date).slice(0, 10));
+    }
     return marked;
   }, [attendance]);
 
@@ -711,35 +747,198 @@ const Presencas = () => {
   };
 
   useEffect(() => {
-    if (!classroomId || classroomId === "all" || !resolvedSchoolId) {
-      setDaySchedules([]);
+    if (!resolvedSchoolId) {
+      setClassroomSchedules([]);
       setPeriodScheduleId("");
+      teacherAutoSelectRef.current = "";
+      setSchedulesReady(false);
       return;
     }
+    if (isTeacher) {
+      if (teacherLoading) {
+        setSchedulesReady(false);
+        return;
+      }
+      if (teacherClassroomIds.length === 0 || !user?.id) {
+        setClassroomSchedules([]);
+        setPeriodScheduleId("");
+        teacherAutoSelectRef.current = "";
+        setSchedulesReady(true);
+        return;
+      }
+    } else if (!classroomId || classroomId === "all") {
+      setClassroomSchedules([]);
+      setPeriodScheduleId("");
+      teacherAutoSelectRef.current = "";
+      setSchedulesReady(true);
+      return;
+    }
+
+    let cancelled = false;
+    setSchedulesReady(false);
     void (async () => {
-      const { data } = await supabase
+      let q = supabase
         .from("schedules")
-        .select("id, day_of_week, start_time, end_time, subjects(name)")
-        .eq("classroom_id", classroomId)
+        .select("id, classroom_id, day_of_week, start_time, end_time, teacher_id, subject_id, subjects(name)")
         .eq("school_id", resolvedSchoolId)
         .order("day_of_week")
         .order("start_time");
-      const rows = (data ?? []) as Array<{
-        id: string;
-        day_of_week: number;
-        start_time: string;
-        end_time: string;
-        subjects: { name: string } | null;
-      }>;
-      const dowNames = ["", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
-      setDaySchedules(
-        rows.map((r) => ({
-          id: r.id,
-          label: `${dowNames[r.day_of_week] ?? r.day_of_week} ${String(r.start_time).slice(0, 5)} · ${r.subjects?.name ?? "Aula"}`,
-        })),
-      );
+      if (isTeacher) {
+        q = q.in("classroom_id", teacherClassroomIds).eq("teacher_id", user!.id);
+      } else {
+        q = q.eq("classroom_id", classroomId);
+      }
+      if (resolvedYearId) q = q.eq("academic_year_id", resolvedYearId);
+      try {
+        const { data } = await q;
+        if (cancelled) return;
+        const rows = (data ?? []) as Array<{
+          id: string;
+          classroom_id: string | null;
+          day_of_week: number;
+          start_time: string;
+          end_time: string;
+          teacher_id: string | null;
+          subject_id: string | null;
+          subjects: { name: string } | null;
+        }>;
+        const dowNames = [
+          "",
+          t("dow_mon"),
+          t("dow_tue"),
+          t("dow_wed"),
+          t("dow_thu"),
+          t("dow_fri"),
+          t("dow_sat"),
+          t("dow_sun"),
+        ];
+        setClassroomSchedules(
+          rows.map((r) => ({
+            id: r.id,
+            classroom_id: r.classroom_id,
+            day_of_week: r.day_of_week,
+            start_time: r.start_time,
+            end_time: r.end_time,
+            teacher_id: r.teacher_id,
+            subject_id: r.subject_id,
+            subjectName: r.subjects?.name ?? t("lesson_fallback"),
+            label: `${dowNames[r.day_of_week] ?? r.day_of_week} ${String(r.start_time).slice(0, 5)} · ${r.subjects?.name ?? t("lesson_fallback")}`,
+          })),
+        );
+      } finally {
+        if (!cancelled) setSchedulesReady(true);
+      }
     })();
-  }, [classroomId, resolvedSchoolId]);
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    classroomId,
+    resolvedSchoolId,
+    resolvedYearId,
+    t,
+    isTeacher,
+    teacherLoading,
+    teacherClassroomIds.join(","),
+    user?.id,
+  ]);
+
+  const selectorSchedules = useMemo(() => {
+    if (!classroomId || classroomId === "all") return [];
+    return classroomSchedules.filter((row) => !row.classroom_id || row.classroom_id === classroomId);
+  }, [classroomId, classroomSchedules]);
+
+  const visibleSchedules = useMemo(
+    () =>
+      filterAttendanceSchedules({
+        schedules: selectorSchedules,
+        isTeacher,
+        teacherId: user?.id,
+        native,
+        selectedDay: nativeSelectedDay,
+      }),
+    [selectorSchedules, isTeacher, user?.id, native, nativeSelectedDay],
+  );
+
+  const selectedSchedule = useMemo(
+    () => classroomSchedules.find((row) => row.id === periodScheduleId) ?? null,
+    [classroomSchedules, periodScheduleId],
+  );
+  const activeScheduleId = normalizeScheduleId(periodScheduleId);
+  const activeSubjectId = activeScheduleId ? selectedSchedule?.subject_id ?? null : null;
+  const lessonPayload = attendanceWritePayload(
+    activeScheduleId
+      ? { schedule_id: activeScheduleId, subject_id: activeSubjectId }
+      : { schedule_id: null, subject_id: null },
+  );
+
+  useEffect(() => {
+    const autoKey = `${classroomId}|${native ? fmtISO(nativeSelectedDay) : "month"}|${visibleSchedules.map((s) => s.id).join(",")}`;
+    if (isTeacher && canEdit && visibleSchedules.length === 1) {
+      if (teacherAutoSelectRef.current !== autoKey) {
+        teacherAutoSelectRef.current = autoKey;
+        setPeriodScheduleId(defaultTeacherPeriodScheduleId(visibleSchedules, true));
+      }
+      return;
+    }
+    if (periodScheduleId && !visibleSchedules.some((row) => row.id === periodScheduleId)) {
+      setPeriodScheduleId("");
+    }
+    if (isTeacher && canEdit && visibleSchedules.length !== 1) {
+      teacherAutoSelectRef.current = autoKey;
+    }
+  }, [classroomId, native, nativeSelectedDay, visibleSchedules, isTeacher, canEdit, periodScheduleId]);
+
+  const cellKeyFor = useCallback(
+    (studentId: string, date: Date) => attendanceMapKey(studentId, fmtISO(date), activeScheduleId),
+    [activeScheduleId],
+  );
+
+  const rowForCell = useCallback(
+    (studentId: string, date: Date) => {
+      if (canEdit) {
+        return attendance[attendanceMapKey(studentId, fmtISO(date), activeScheduleId)] ?? null;
+      }
+      return lookupPresencasCell(attendance, studentId, fmtISO(date), activeScheduleId);
+    },
+    [attendance, activeScheduleId, canEdit],
+  );
+
+  const isLessonDayMismatch = useCallback(
+    (date: Date) => {
+      if (!selectedSchedule) return false;
+      return selectedSchedule.day_of_week !== scheduleDayOfWeek(date);
+    },
+    [selectedSchedule],
+  );
+
+  const isTeacherDayBlocked = useCallback(
+    (student: Student, date: Date) => {
+      if (!isTeacher || !canEdit) return false;
+      if (!schedulesReady) return true;
+      const classroomForStudent =
+        student.classroom_id ?? (classroomId !== "all" ? classroomId : null);
+      return !teacherTeachesClassroomOnDate(
+        classroomSchedules,
+        user?.id,
+        classroomForStudent,
+        date,
+      );
+    },
+    [isTeacher, canEdit, schedulesReady, classroomSchedules, user?.id, classroomId],
+  );
+
+  const isTeacherEditBlocked = useCallback(
+    (student: Student, date: Date) => isLessonDayMismatch(date) || isTeacherDayBlocked(student, date),
+    [isLessonDayMismatch, isTeacherDayBlocked],
+  );
+
+  const nativeTeacherNoLessonDay =
+    canEdit &&
+    isTeacher &&
+    !isNativeDayWeekend &&
+    filteredStudentsNative.length > 0 &&
+    filteredStudentsNative.every((s) => isTeacherDayBlocked(s, nativeSelectedDay));
 
   const applyStatusMutation = useMutation({
     networkMode: "always",
@@ -748,7 +947,7 @@ const Presencas = () => {
       const { student, date, next, cellKey } = vars;
       const attendanceBase = supabaseRestTable("attendance");
       const existing = vars.existingBefore;
-      const schedulePayload = periodScheduleId ? { schedule_id: periodScheduleId } : {};
+      const schedulePayload = lessonPayload;
 
       const offlineToast = () => {
         toast.message(t("toast_pending_send_title"), {
@@ -775,6 +974,7 @@ const Presencas = () => {
                 studentId: student.id,
                 dateIso,
                 tempId: existing.id,
+                scheduleId: activeScheduleId,
                 nextBody: null,
                 attendanceUrl: attendanceBase,
               }),
@@ -796,6 +996,7 @@ const Presencas = () => {
                 studentId: student.id,
                 dateIso,
                 tempId: existing.id,
+                scheduleId: activeScheduleId,
                 nextBody: insertBody,
                 attendanceUrl: attendanceBase,
               }),
@@ -830,25 +1031,35 @@ const Presencas = () => {
       if (existing) {
         const { error } = await supabase
           .from("attendance")
-          .update({ status: next, ...schedulePayload })
+          .update({ status: next })
           .eq("id", existing.id);
         if (error) throw error;
         return "online";
       }
 
-      const { data, error } = await supabase
+      const insertPayload = {
+        student_id: student.id,
+        date: fmtISO(date),
+        status: next,
+        school_id: resolvedSchoolId!,
+        classroom_id: student.classroom_id,
+        teacher_id: user?.id ?? null,
+        ...schedulePayload,
+      };
+      let insertResult = await supabase
         .from("attendance")
-        .insert({
-          student_id: student.id,
-          date: fmtISO(date),
-          status: next,
-          school_id: resolvedSchoolId!,
-          classroom_id: student.classroom_id,
-          teacher_id: user?.id ?? null,
-          ...schedulePayload,
-        })
-        .select("id, student_id, date, status, notes")
+        .insert(insertPayload)
+        .select(attendanceSelectColumns(!attendanceSubjectColumnKnownMissing()))
         .single();
+      if (insertResult.error && isMissingAttendanceSubjectColumn(insertResult.error)) {
+        markAttendanceSubjectColumnMissing();
+        insertResult = await supabase
+          .from("attendance")
+          .insert(omitAttendanceSubjectId(insertPayload as Record<string, unknown>))
+          .select(attendanceSelectColumns(false))
+          .single();
+      }
+      const { data, error } = insertResult;
       if (error) throw error;
       queryClient.setQueryData<PresencasAttendanceMap>(attendanceQueryKeyResolved, (old) => ({
         ...(old ?? {}),
@@ -882,6 +1093,8 @@ const Presencas = () => {
           date: fmtISO(date),
           status: next,
           notes: null,
+          schedule_id: activeScheduleId,
+          subject_id: activeSubjectId,
         };
         return copy as PresencasAttendanceMap;
       });
@@ -896,6 +1109,9 @@ const Presencas = () => {
             student_id: student.id,
             status: next,
             date: fmtISO(date),
+            ...(activeSubjectId
+              ? { subject_id: activeSubjectId, subject_name: selectedSchedule?.subjectName }
+              : {}),
           },
         });
       }
@@ -915,7 +1131,19 @@ const Presencas = () => {
 
   const applyStatus = (student: Student, date: Date, next: Status | null) => {
     if (!resolvedSchoolId) return;
-    const cellKey = `${student.id}__${fmtISO(date)}`;
+    if (isTeacherDayBlocked(student, date)) {
+      toast.error(t("toast_teacher_no_lesson_day"));
+      return;
+    }
+    if (isLessonDayMismatch(date)) {
+      toast.error(t("toast_lesson_day_mismatch"));
+      return;
+    }
+    if (activeScheduleId && !selectedSchedule) {
+      toast.error(t("toast_pick_lesson"));
+      return;
+    }
+    const cellKey = cellKeyFor(student.id, date);
     const snapshot = queryClient.getQueryData<PresencasAttendanceMap>(attendanceQueryKeyResolved) ?? {};
     const existingBefore = snapshot[cellKey];
 
@@ -942,7 +1170,7 @@ const Presencas = () => {
         const isWk = d.getDay() === 0 || d.getDay() === 6;
         if (isWk) return;
         total++;
-        const row = attendance[`${s.id}__${fmtISO(d)}`];
+        const row = rowForCell(s.id, d);
         if (row?.status === "PRESENT") present++;
         else if (row?.status === "ABSENT") absent++;
         else if (row?.status === "LATE") late++;
@@ -956,19 +1184,27 @@ const Presencas = () => {
       disciplinary,
       rate: total ? Math.round((present / total) * 100) : 0,
     };
-  }, [students, visibleDays, attendance]);
+  }, [students, visibleDays, attendance, rowForCell]);
 
   if (parentLoading || (isStudent && studentLoading)) return <PageLoadingSkeleton />;
 
   const openJustify = (student: Student, date: Date) => {
-    const key = `${student.id}__${fmtISO(date)}`;
-    const row = attendance[key] ?? null;
+    const row = rowForCell(student.id, date);
+    if (canEdit && isTeacherEditBlocked(student, date) && !row) {
+      toast.error(
+        isTeacherDayBlocked(student, date)
+          ? t("toast_teacher_no_lesson_day")
+          : t("toast_lesson_day_mismatch"),
+      );
+      return;
+    }
     setJustifyTarget({ student, date, row });
     setJustifyText(row?.notes ?? "");
   };
 
   const justifyReadOnly = !!justifyTarget && (() => {
     const row = justifyTarget.row;
+    if (canEdit && isTeacherEditBlocked(justifyTarget.student, justifyTarget.date)) return true;
     // Parents/students can only justify their own absences/lates
     if (canEdit) return false;
     if (!row) return false;
@@ -983,10 +1219,18 @@ const Presencas = () => {
       toast.error(t("toast_justify_required_text"));
       return;
     }
+    if (canEdit && isTeacherEditBlocked(student, date)) {
+      toast.error(
+        isTeacherDayBlocked(student, date)
+          ? t("toast_teacher_no_lesson_day")
+          : t("toast_lesson_day_mismatch"),
+      );
+      return;
+    }
     setJustifySaving(true);
     try {
       const attendanceBase = supabaseRestTable("attendance");
-      const mapKey = `${student.id}__${fmtISO(date)}`;
+      const mapKey = cellKeyFor(student.id, date);
       let fileUrl: string | null = null;
       if (justifyFile && canReachServer) {
         fileUrl = await uploadFileToR2(justifyFile, { prefix: "attendance-justifications" });
@@ -1001,6 +1245,7 @@ const Presencas = () => {
                 studentId: student.id,
                 dateIso: fmtISO(date),
                 tempId: row.id,
+                scheduleId: activeScheduleId,
                 nextBody: {
                   student_id: student.id,
                   date: fmtISO(date),
@@ -1009,7 +1254,7 @@ const Presencas = () => {
                   school_id: resolvedSchoolId,
                   classroom_id: student.classroom_id,
                   teacher_id: user?.id ?? null,
-                  ...(periodScheduleId ? { schedule_id: periodScheduleId } : {}),
+                  ...lessonPayload,
                 },
                 attendanceUrl: attendanceBase,
               }),
@@ -1041,7 +1286,7 @@ const Presencas = () => {
               school_id: resolvedSchoolId,
               classroom_id: student.classroom_id,
               teacher_id: user?.id ?? null,
-              ...(periodScheduleId ? { schedule_id: periodScheduleId } : {}),
+              ...lessonPayload,
             }),
           });
           const tempId = `offline-${crypto.randomUUID()}`;
@@ -1053,6 +1298,8 @@ const Presencas = () => {
               date: fmtISO(date),
               status: "ABSENT",
               notes: text,
+              schedule_id: activeScheduleId,
+              subject_id: activeSubjectId,
             },
           }));
         }
@@ -1074,7 +1321,6 @@ const Presencas = () => {
             notes: text,
             status: newStatus,
             ...(fileUrl ? { justification_file_url: fileUrl } : {}),
-            ...(periodScheduleId ? { schedule_id: periodScheduleId } : {}),
           } as never)
           .eq("id", row.id);
         if (error) throw error;
@@ -1088,21 +1334,31 @@ const Presencas = () => {
           toast.error(t("toast_justify_no_record"));
           return;
         }
-        const { data, error } = await supabase
+        const justifyInsert = {
+          student_id: student.id,
+          date: fmtISO(date),
+          status: "ABSENT" as Status,
+          notes: text,
+          school_id: resolvedSchoolId,
+          classroom_id: student.classroom_id,
+          teacher_id: user?.id ?? null,
+          ...(fileUrl ? { justification_file_url: fileUrl } : {}),
+          ...lessonPayload,
+        };
+        let justifyResult = await supabase
           .from("attendance")
-          .insert({
-            student_id: student.id,
-            date: fmtISO(date),
-            status: "ABSENT" as Status,
-            notes: text,
-            school_id: resolvedSchoolId,
-            classroom_id: student.classroom_id,
-            teacher_id: user?.id ?? null,
-            ...(fileUrl ? { justification_file_url: fileUrl } : {}),
-            ...(periodScheduleId ? { schedule_id: periodScheduleId } : {}),
-          } as never)
-          .select("id, student_id, date, status, notes")
+          .insert(justifyInsert as never)
+          .select(attendanceSelectColumns(!attendanceSubjectColumnKnownMissing()))
           .single();
+        if (justifyResult.error && isMissingAttendanceSubjectColumn(justifyResult.error)) {
+          markAttendanceSubjectColumnMissing();
+          justifyResult = await supabase
+            .from("attendance")
+            .insert(omitAttendanceSubjectId(justifyInsert as Record<string, unknown>) as never)
+            .select(attendanceSelectColumns(false))
+            .single();
+        }
+        const { data, error } = justifyResult;
         if (error) throw error;
         patchAttendanceMap((prev) => ({ ...prev, [mapKey]: data as AttendanceRow }));
       }
@@ -1153,6 +1409,29 @@ const Presencas = () => {
                 prevAria={t("week_prev_aria")}
                 nextAria={t("week_next_aria")}
               />
+              {classroomId !== "all" && visibleSchedules.length > 0 && (
+                <Select
+                  value={periodScheduleId || "none"}
+                  onValueChange={(v) => setPeriodScheduleId(v === "none" ? "" : v)}
+                >
+                  <SelectTrigger className="h-11 w-full rounded-full border-border/80 bg-card px-4 text-left text-sm shadow-card">
+                    <SelectValue placeholder={t("lesson_period")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">{t("daily_roll_call")}</SelectItem>
+                    {visibleSchedules.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+              {canEdit && isTeacher && visibleSchedules.length > 1 && !periodScheduleId && (
+                <p className="rounded-xl bg-muted/50 px-4 py-3 text-center text-sm text-muted-foreground">
+                  {t("teacher_pick_lesson_hint")}
+                </p>
+              )}
             </section>
 
             <div className="relative">
@@ -1172,6 +1451,11 @@ const Presencas = () => {
                 Fim de semana — não é possível editar presenças neste dia.
               </p>
             )}
+            {nativeTeacherNoLessonDay && (
+              <p className="rounded-xl bg-muted/50 px-4 py-3 text-center text-sm text-muted-foreground">
+                {t("teacher_no_lesson_day_hint")}
+              </p>
+            )}
 
             <div className="space-y-3">
               {studentsLoading ? (
@@ -1184,16 +1468,18 @@ const Presencas = () => {
                 </div>
               ) : (
                 filteredStudentsNative.map((s) => {
-                  const rowKey = `${s.id}__${nativeSelectedIso}`;
-                  const row = attendance[rowKey] ?? null;
+                  const rowKey = cellKeyFor(s.id, nativeSelectedDay);
+                  const row = rowForCell(s.id, nativeSelectedDay);
                   const status = row?.status ?? null;
                   const isSaving = savingKey === rowKey;
                   const hasNotes = !!row?.notes && row.notes.trim().length > 0;
                   const avatarTone = avatarForId(s.id);
+                  const nativeEditBlocked = isNativeDayWeekend || isTeacherEditBlocked(s, nativeSelectedDay);
                   const showJustifyTrigger =
-                    !isNativeDayWeekend &&
-                    row &&
-                    (status === "ABSENT" || status === "LATE" || status === "JUSTIFIED" || status === "DISCIPLINARY");
+                    !!row &&
+                    (status === "ABSENT" || status === "LATE" || status === "JUSTIFIED" || status === "DISCIPLINARY") &&
+                    (!nativeEditBlocked || hasNotes);
+                  const teacherDayBlocked = isTeacherDayBlocked(s, nativeSelectedDay);
 
                   return (
                     <div
@@ -1228,7 +1514,7 @@ const Presencas = () => {
                                     key={st}
                                     statusKey={st}
                                     active={status === st}
-                                    disabled={isNativeDayWeekend}
+                                    disabled={nativeEditBlocked}
                                     onClick={() => void applyStatus(s, nativeSelectedDay, st)}
                                   />
                                 ))}
@@ -1238,7 +1524,7 @@ const Presencas = () => {
                                     variant="ghost"
                                     size="icon"
                                     className="h-11 w-11 shrink-0 rounded-xl text-muted-foreground"
-                                    disabled={isNativeDayWeekend}
+                                    disabled={nativeEditBlocked}
                                     onClick={() => void applyStatus(s, nativeSelectedDay, null)}
                                     aria-label={t("aria_remove_record")}
                                   >
@@ -1251,12 +1537,16 @@ const Presencas = () => {
                                     variant="outline"
                                     size="sm"
                                     className="ml-auto h-9 shrink-0 gap-1 rounded-full border-dashed text-xs"
-                                    disabled={isNativeDayWeekend}
                                     onClick={() => openJustify(s, nativeSelectedDay)}
                                   >
                                     <FileText className="h-3.5 w-3.5" />
                                     {hasNotes ? t("view_justification") : t("justify")}
                                   </Button>
+                                )}
+                                {teacherDayBlocked && !isNativeDayWeekend && !nativeTeacherNoLessonDay && (
+                                  <p className="mt-2 w-full basis-full text-xs text-muted-foreground">
+                                    {t("teacher_no_lesson_day_hint")}
+                                  </p>
                                 )}
                               </>
                             )}
@@ -1273,7 +1563,7 @@ const Presencas = () => {
                               {isSaving ? (
                                 <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
                               ) : (
-                                <StatusCell status={status} isWeekend={isNativeDayWeekend} />
+                                <StatusCell status={status} isWeekend={nativeEditBlocked} />
                               )}
                               {hasNotes && (
                                 <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-pastel-orange" title={t("tooltip_has_justification")} />
@@ -1389,24 +1679,26 @@ const Presencas = () => {
                   </SelectContent>
                 </Select>
 
-                {/* Tempo letivo (opcional) */}
-                {canEdit && daySchedules.length > 0 && (
+                {classroomId !== "all" && visibleSchedules.length > 0 && (
                   <Select
                     value={periodScheduleId || "none"}
                     onValueChange={(v) => setPeriodScheduleId(v === "none" ? "" : v)}
                   >
-                    <SelectTrigger className="w-[220px] rounded-full bg-card">
-                      <SelectValue placeholder="Tempo letivo" />
+                    <SelectTrigger className="w-[240px] rounded-full bg-card">
+                      <SelectValue placeholder={t("lesson_period")} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="none">Chamada diária</SelectItem>
-                      {daySchedules.map((s) => (
+                      <SelectItem value="none">{t("daily_roll_call")}</SelectItem>
+                      {visibleSchedules.map((s) => (
                         <SelectItem key={s.id} value={s.id}>
                           {s.label}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
+                )}
+                {canEdit && isTeacher && visibleSchedules.length > 1 && !periodScheduleId && (
+                  <p className="w-full text-sm text-muted-foreground">{t("teacher_pick_lesson_hint")}</p>
                 )}
               </div>
             </div>
@@ -1486,19 +1778,24 @@ const Presencas = () => {
                           </td>
                           {visibleDays.map((d) => {
                             const isWk = d.getDay() === 0 || d.getDay() === 6;
-                            const key = `${s.id}__${fmtISO(d)}`;
-                            const row = attendance[key];
+                            const teacherDayBlocked = isTeacherDayBlocked(s, d);
+                            const lessonBlocked = isLessonDayMismatch(d) || teacherDayBlocked;
+                            const key = cellKeyFor(s.id, d);
+                            const row = rowForCell(s.id, d);
                             const status = row?.status ?? null;
                             const isSaving = savingKey === key;
                             const hasNotes = !!row?.notes && row.notes.trim().length > 0;
                             const queuedOffline = attendanceRowQueuedOffline(row);
 
                             const cellInner = (
-                              <div className="relative flex justify-center">
+                              <div
+                                className="relative flex justify-center"
+                                title={teacherDayBlocked ? t("teacher_no_lesson_day_hint") : undefined}
+                              >
                                 {isSaving ? (
                                   <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                                 ) : (
-                                  <StatusCell status={status} isWeekend={isWk} />
+                                  <StatusCell status={status} isWeekend={isWk || lessonBlocked} />
                                 )}
                                 {queuedOffline && !isSaving && (
                                   <Cloud
@@ -1524,10 +1821,10 @@ const Presencas = () => {
                                 key={key}
                                 className={cn(
                                   "px-3 py-4 text-center",
-                                  isWk && "bg-muted/40",
+                                  (isWk || lessonBlocked) && "bg-muted/40",
                                 )}
                               >
-                                {canEdit && !isWk ? (
+                                {canEdit && !isWk && !lessonBlocked ? (
                                   <AttendancePopover
                                     student={s}
                                     date={d}
@@ -1537,7 +1834,7 @@ const Presencas = () => {
                                     onSelect={(next) => applyStatus(s, d, next)}
                                     onJustify={() => openJustify(s, d)}
                                   />
-                                ) : !isWk && row && (status === "ABSENT" || status === "LATE" || status === "JUSTIFIED" || status === "DISCIPLINARY") ? (
+                                ) : !isWk && row && (status === "ABSENT" || status === "LATE" || status === "JUSTIFIED" || status === "DISCIPLINARY") && (!lessonBlocked || hasNotes) ? (
                                   <button
                                     type="button"
                                     onClick={() => openJustify(s, d)}

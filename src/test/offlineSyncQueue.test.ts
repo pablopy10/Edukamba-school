@@ -68,6 +68,47 @@ describe("offlineSyncQueue", () => {
     expect(JSON.parse(next[0].body ?? "{}").status).toBe("ABSENT");
   });
 
+  it("keeps two lesson attendance POSTs for the same student and day", () => {
+    const queue = [
+      entry({
+        url: attendanceUrl,
+        method: "POST",
+        body: JSON.stringify({
+          student_id: "s1",
+          date: "2026-12-29",
+          status: "PRESENT",
+          schedule_id: "sch-math",
+        }),
+      }),
+      entry({
+        url: `${attendanceUrl}?id=eq.offline-pt`,
+        method: "PATCH",
+        createdAt: 2,
+        body: JSON.stringify({ status: "ABSENT" }),
+      }),
+    ];
+
+    const next = coalesceAttendancePendingQueue(queue, {
+      studentId: "s1",
+      dateIso: "2026-12-29",
+      scheduleId: "sch-pt",
+      tempId: "offline-pt",
+      nextBody: {
+        student_id: "s1",
+        date: "2026-12-29",
+        status: "ABSENT",
+        schedule_id: "sch-pt",
+      },
+      attendanceUrl,
+    });
+
+    expect(next).toHaveLength(2);
+    expect(next.map((item) => JSON.parse(item.body ?? "{}").schedule_id).sort()).toEqual([
+      "sch-math",
+      "sch-pt",
+    ]);
+  });
+
   it("drops invalid queued filters so flush is not blocked", () => {
     const queue = [
       entry({

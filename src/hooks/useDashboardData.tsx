@@ -5,6 +5,7 @@ import { useAcademicYear } from "@/context/AcademicYearContext";
 import { SCHOOL_MANAGEMENT_ROLES } from "@/lib/schoolStaffRoles";
 import type { Enums } from "@/integrations/supabase/types";
 import { intlLocaleTagFromLng } from "@/lib/intlLocale";
+import { attendanceRowsForDayStats } from "@/lib/attendanceLesson";
 
 const DASHBOARD_STAFF_ROLE_FILTER: Enums<"user_role">[] = [...SCHOOL_MANAGEMENT_ROLES, "TEACHER"];
 
@@ -147,7 +148,7 @@ export const useDashboardData = () => {
           studentsGenderQuery,
           supabase
             .from("attendance")
-            .select("date, notes")
+            .select("date, notes, status, student_id, schedule_id")
             .gte("date", fmt(weekStart))
             .lt("date", fmt(weekEnd)),
           schedulesQuery,
@@ -180,11 +181,26 @@ export const useDashboardData = () => {
         // Attendance grouped by weekday (Mon..Fri)
         const buckets: Record<number, { present: number; absent: number }> = {};
         for (let i = 1; i <= 5; i++) buckets[i] = { present: 0, absent: 0 };
-        (attendanceRes.data ?? []).forEach((row: { date: string; notes: string | null }) => {
+        attendanceRowsForDayStats(
+          (attendanceRes.data ?? []) as Array<{
+            date: string;
+            notes: string | null;
+            status: string | null;
+            student_id: string | null;
+            schedule_id: string | null;
+          }>,
+        ).forEach((row) => {
           const d = new Date(row.date);
           const wd = d.getDay();
           if (!buckets[wd]) return;
-          const isAbsent = (row.notes ?? "").toUpperCase().includes("ABSEN") || (row.notes ?? "").toUpperCase().includes("FALT");
+          const status = String(row.status ?? "").toUpperCase();
+          const notes = (row.notes ?? "").toUpperCase();
+          const isAbsent =
+            status === "ABSENT" ||
+            status === "DISCIPLINARY" ||
+            status === "JUSTIFIED" ||
+            notes.includes("ABSEN") ||
+            notes.includes("FALT");
           if (isAbsent) buckets[wd].absent += 1;
           else buckets[wd].present += 1;
         });

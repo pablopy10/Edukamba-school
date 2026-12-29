@@ -23,6 +23,11 @@ import { useAuth } from "@/hooks/useAuth";
 import { uploadFileToR2, R2UploadError } from "@/lib/r2/uploadFileToR2";
 import { downloadFiscalInvoicePdfFromInvoice } from "@/lib/fiscal/downloadFiscalInvoicePdf";
 import type { Tables } from "@/integrations/supabase/types";
+import { attendanceRowsForDayStats } from "@/lib/attendanceLesson";
+import {
+  isMissingAttendanceSubjectColumn,
+  markAttendanceSubjectColumnMissing,
+} from "@/lib/attendanceSchemaCompat";
 
 type AvatarColor = "lilac" | "blue" | "yellow" | "green" | "pink";
 
@@ -113,7 +118,10 @@ interface AttendanceRow {
   id: string;
   date: string;
   status: string;
+  schedule_id?: string | null;
+  subject_id?: string | null;
   classrooms?: { name: string } | null;
+  subjects?: { name: string } | null;
 }
 
 interface FeeRow {
@@ -333,23 +341,42 @@ const AlunoPerfil = () => {
           .limit(50),
         supabase
           .from("attendance")
-          .select("id, date, status, classrooms(name)")
+          .select("id, date, status, schedule_id, subject_id, classrooms(name), subjects(name)")
           .eq("student_id", id)
           .order("date", { ascending: false })
-          .limit(10),
+          .limit(20),
       ]);
+      let attendanceRows = atRes.data ?? [];
+      if (atRes.error && isMissingAttendanceSubjectColumn(atRes.error)) {
+        markAttendanceSubjectColumnMissing();
+        const fallback = await supabase
+          .from("attendance")
+          .select("id, date, status, schedule_id, classrooms(name)")
+          .eq("student_id", id)
+          .order("date", { ascending: false })
+          .limit(20);
+        attendanceRows = fallback.data ?? [];
+      }
       if (!cancelled) {
         setGrades((grRes.data ?? []) as unknown as GradeRow[]);
-        setAttendance((atRes.data ?? []) as unknown as AttendanceRow[]);
+        setAttendance(attendanceRows as unknown as AttendanceRow[]);
       }
 
       // Aggregate attendance stats over ALL records (not just recent 10)
       const { data: allAttRows } = await supabase
         .from("attendance")
-        .select("status, notes")
+        .select("date, status, notes, schedule_id, student_id")
         .eq("student_id", id);
       if (!cancelled) {
-        const rows = (allAttRows ?? []) as { status: string; notes: string | null }[];
+        const rows = attendanceRowsForDayStats(
+          (allAttRows ?? []) as {
+            date: string;
+            status: string;
+            notes: string | null;
+            schedule_id: string | null;
+            student_id: string | null;
+          }[],
+        );
         const stats = { total: rows.length, present: 0, late: 0, absent: 0, justified: 0, disciplinary: 0 };
         rows.forEach((r) => {
           const hasJustification = !!r.notes && r.notes.trim().length > 0;
@@ -1487,8 +1514,15 @@ const AlunoPerfil = () => {
                     <div className="flex items-center gap-3">
                       {statusIcon(a.status)}
                       <div>
-                        <p className="font-semibold text-foreground">{a.classrooms?.name ?? "Aula"}</p>
-                        <p className="text-xs text-muted-foreground">{formatDate(a.date)}</p>
+                        <p className="font-semibold text-foreground">
+                          {a.subjects?.name
+                            ? `${a.classrooms?.name ?? "Aula"} · ${a.subjects.name}`
+                            : (a.classrooms?.name ?? "Aula")}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {formatDate(a.date)}
+                          {a.schedule_id ? " · aula" : " · chamada diária"}
+                        </p>
                       </div>
                     </div>
                     {statusBadge(a.status)}

@@ -379,14 +379,15 @@ const Relatorios = () => {
           if (estado !== "all" && a.status !== estado) return false;
           if (!inDate(a.date)) return false;
           const sName = studentName(a.student_id);
-          return matchText(sName, a.notes);
+          return matchText(sName, a.notes, a.subject_id ? subjectName(a.subject_id) : null);
         });
         return {
-          columns: colHeaders("presencas", ["data", "aluno", "turma", "estado", "professor", "notas"]),
+          columns: colHeaders("presencas", ["data", "aluno", "turma", "disciplina", "estado", "professor", "notas"]),
           rows: data.map((a) => [
             fmtDate(a.date),
             studentName(a.student_id),
             classroomName(a.classroom_id),
+            a.subject_id ? subjectName(a.subject_id) : emDash,
             attendanceLabel(a.status),
             profileName(a.teacher_id),
             a.notes ?? emDash,

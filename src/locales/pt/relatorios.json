@@ -114,6 +114,7 @@
       "data": "Data",
       "aluno": "Aluno",
       "turma": "Turma",
+      "disciplina": "Disciplina",
       "estado": "Estado",
       "professor": "Professor",
       "notas": "Notas"

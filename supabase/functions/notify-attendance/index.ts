@@ -4,7 +4,7 @@
  * O push sai do insert em notifications feito pelo trigger de presenças.
  *
  * Auth: JWT de utilizador autenticado (professor/admin da escola).
- * Body: { student_id: string, status: "ABSENT"|"LATE"|"DISCIPLINARY", date: string }
+ * Body: { student_id: string, status: "ABSENT"|"LATE"|"DISCIPLINARY", date: string, subject_id?: string, subject_name?: string }
  *
  * Segredos: BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME,
  *           SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
@@ -44,9 +44,10 @@ function buildEmailHtml(opts: {
   dateStr: string;
   classroomName: string;
   schoolName: string;
+  subjectName: string;
   link: string;
 }): string {
-  const { recipientName, studentName, statusPt, statusEmoji, statusColor, dateStr, classroomName, schoolName, link } = opts;
+  const { recipientName, studentName, statusPt, statusEmoji, statusColor, dateStr, classroomName, schoolName, subjectName, link } = opts;
   const firstName = recipientName.split(" ")[0] || recipientName;
 
   return `<!DOCTYPE html>
@@ -90,6 +91,11 @@ function buildEmailHtml(opts: {
               <td style="padding:8px 12px;background:#f8fafc;border-radius:6px;font-size:13px;color:#64748b;font-weight:600;">Data</td>
               <td style="padding:8px 12px;background:#f8fafc;border-radius:6px;font-size:13px;color:#1e293b;font-weight:500;">${dateStr}</td>
             </tr>
+            ${subjectName ? `<tr><td colspan="2" style="height:4px;"></td></tr>
+            <tr>
+              <td style="padding:8px 12px;background:#f8fafc;border-radius:6px;font-size:13px;color:#64748b;font-weight:600;">Disciplina</td>
+              <td style="padding:8px 12px;background:#f8fafc;border-radius:6px;font-size:13px;color:#1e293b;font-weight:500;">${subjectName}</td>
+            </tr>` : ""}
           </table>
           <!-- CTA -->
           <div style="text-align:center;margin-top:28px;">
@@ -155,7 +161,7 @@ Deno.serve(async (req) => {
     return corsJson({ error: "Não autenticado" }, 401);
   }
 
-  let body: { student_id: string; status: string; date: string };
+  let body: { student_id: string; status: string; date: string; subject_id?: string; subject_name?: string };
   try {
     body = await req.json();
   } catch {
@@ -268,6 +274,15 @@ Deno.serve(async (req) => {
   const recipientName = parentProfile?.full_name ?? "Encarregado(a)";
   const classroomName = classroom?.name ?? "—";
   const schoolName = school?.name ?? "Edukamba";
+  let subjectName = (body.subject_name ?? "").trim();
+  if (!subjectName && body.subject_id) {
+    const { data: subject } = await admin
+      .from("subjects")
+      .select("name")
+      .eq("id", body.subject_id)
+      .maybeSingle();
+    subjectName = subject?.name ?? "";
+  }
 
   const dateStr = dateLabel;
   const link = "https://www.edukamba.com/app-open?path=%2Fpresencas";
@@ -286,6 +301,7 @@ Deno.serve(async (req) => {
         dateStr,
         classroomName,
         schoolName,
+        subjectName,
         link,
       });
 

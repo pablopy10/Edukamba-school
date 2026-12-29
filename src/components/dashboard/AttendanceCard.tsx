@@ -14,6 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useTranslation } from "react-i18next";
+import { attendanceRowsForDayStats } from "@/lib/attendanceLesson";
 
 interface Classroom {
   id: string;
@@ -217,8 +218,15 @@ export const AttendanceCard = () => {
   }, [chartMonthsShort, makeEmptyMonths]);
 
   const aggregateRows = useCallback(
-    (rows: { date: string; status: string | null; notes: string | null }[]) => {
+    (rows: {
+      date: string;
+      status: string | null;
+      notes: string | null;
+      student_id?: string | null;
+      schedule_id?: string | null;
+    }[]) => {
       const months = makeEmptyMonths();
+      const dayRows = attendanceRowsForDayStats(rows);
       const toDateKey = (raw: unknown): string => {
         if (typeof raw === "string") return raw.trim().slice(0, 10);
         if (raw instanceof Date) {
@@ -229,7 +237,7 @@ export const AttendanceCard = () => {
         }
         return String(raw ?? "").trim().slice(0, 10);
       };
-      for (const row of rows) {
+      for (const row of dayRows) {
         const monthIdx = calendarMonthIndexFromIso(toDateKey(row.date));
         if (monthIdx === null) continue;
         const side = bucketAttendance(row.status, row.notes);
@@ -250,19 +258,31 @@ export const AttendanceCard = () => {
   const fetchAttendanceForClassrooms = useCallback(
     async (classroomIds: string[]) => {
       const pageSize = 1000;
-      const all: { date: string; status: string | null; notes: string | null }[] = [];
+      const all: {
+        date: string;
+        status: string | null;
+        notes: string | null;
+        student_id: string | null;
+        schedule_id: string | null;
+      }[] = [];
       let from = 0;
       for (;;) {
         let q = supabase
           .from("attendance")
-          .select("date, notes, status, classroom_id")
+          .select("date, notes, status, classroom_id, student_id, schedule_id")
           .in("classroom_id", classroomIds)
           .order("date", { ascending: true })
           .range(from, from + pageSize - 1);
         if (schoolId) q = q.eq("school_id", schoolId);
         const { data: rows, error } = await q;
         if (error) throw error;
-        const batch = (rows ?? []) as { date: string; status: string | null; notes: string | null }[];
+        const batch = (rows ?? []) as {
+          date: string;
+          status: string | null;
+          notes: string | null;
+          student_id: string | null;
+          schedule_id: string | null;
+        }[];
         all.push(...batch);
         if (batch.length < pageSize) break;
         from += pageSize;
@@ -287,21 +307,33 @@ export const AttendanceCard = () => {
 
       const pageSize = 1000;
       const chunkSize = 200;
-      const all: { date: string; status: string | null; notes: string | null }[] = [];
+      const all: {
+        date: string;
+        status: string | null;
+        notes: string | null;
+        student_id: string | null;
+        schedule_id: string | null;
+      }[] = [];
       for (let i = 0; i < studentIds.length; i += chunkSize) {
         const chunk = studentIds.slice(i, i + chunkSize);
         let from = 0;
         for (;;) {
           let q = supabase
             .from("attendance")
-            .select("date, notes, status, classroom_id")
+            .select("date, notes, status, classroom_id, student_id, schedule_id")
             .in("student_id", chunk)
             .order("date", { ascending: true })
             .range(from, from + pageSize - 1);
           if (schoolId) q = q.eq("school_id", schoolId);
           const { data: rows, error } = await q;
           if (error) throw error;
-          const batch = (rows ?? []) as { date: string; status: string | null; notes: string | null }[];
+          const batch = (rows ?? []) as {
+            date: string;
+            status: string | null;
+            notes: string | null;
+            student_id: string | null;
+            schedule_id: string | null;
+          }[];
           all.push(...batch);
           if (batch.length < pageSize) break;
           from += pageSize;

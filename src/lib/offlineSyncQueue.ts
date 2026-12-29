@@ -59,14 +59,25 @@ export function pendingEntryHasNonUuidRowFilter(entry: PendingSyncEntry): boolea
   return filter.ids.some((id) => !isPersistedRowId(id));
 }
 
+function scheduleIdFromBody(body: Record<string, unknown> | null): string | null {
+  const value = body?.schedule_id;
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
 function attendancePostMatches(
   entry: PendingSyncEntry,
   studentId: string,
   dateIso: string,
+  scheduleId?: string | null,
 ): boolean {
   if (entry.method !== "POST" || tableFromUrl(entry.url) !== "attendance") return false;
   const body = parseJsonObject(entry.body);
-  return body?.student_id === studentId && body?.date === dateIso;
+  const wantSchedule = scheduleId && scheduleId.trim() ? scheduleId : null;
+  return (
+    body?.student_id === studentId &&
+    body?.date === dateIso &&
+    scheduleIdFromBody(body) === wantSchedule
+  );
 }
 
 function gradePostMatches(
@@ -93,12 +104,21 @@ export function coalesceAttendancePendingQueue(
   opts: {
     studentId: string;
     dateIso: string;
+    scheduleId?: string | null;
     tempId?: string | null;
     nextBody: Record<string, unknown> | null;
     attendanceUrl: string;
   },
 ): PendingSyncEntry[] {
   const { studentId, dateIso, tempId, nextBody, attendanceUrl } = opts;
+  const scheduleId =
+    opts.scheduleId !== undefined
+      ? opts.scheduleId && opts.scheduleId.trim()
+        ? opts.scheduleId
+        : null
+      : typeof nextBody?.schedule_id === "string" && nextBody.schedule_id.trim()
+        ? nextBody.schedule_id
+        : null;
   let foundPost = false;
   const next: PendingSyncEntry[] = [];
 
@@ -107,7 +127,7 @@ export function coalesceAttendancePendingQueue(
       !!tempId && (entry.url.includes(tempId) || entry.url.includes(encodeURIComponent(tempId)));
     if (mentionsTemp) continue;
 
-    if (attendancePostMatches(entry, studentId, dateIso)) {
+    if (attendancePostMatches(entry, studentId, dateIso, scheduleId)) {
       foundPost = true;
       if (nextBody) next.push(withMergedBody(entry, nextBody));
       continue;

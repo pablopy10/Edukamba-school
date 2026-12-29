@@ -1533,7 +1533,22 @@
     "subtitle_native_editor": "Choisissez le jour et marquez présent, en retard ou absent.",
     "subtitle_native_viewer": "Suivez les présences jour par jour.",
     "enrollment_prefix": "N°",
-    "legend_no_weekend": "Aucune saisie / week-end"
+    "legend_no_weekend": "Aucune saisie / week-end",
+    "daily_roll_call": "Appel quotidien",
+    "lesson_period": "Créneau de cours",
+    "lesson_fallback": "Cours",
+    "dow_mon": "Lun",
+    "dow_tue": "Mar",
+    "dow_wed": "Mer",
+    "dow_thu": "Jeu",
+    "dow_fri": "Ven",
+    "dow_sat": "Sam",
+    "dow_sun": "Dim",
+    "teacher_pick_lesson_hint": "Il y a plus d’un cours ce jour. Choisissez le créneau pour marquer la présence de la matière, ou gardez l’appel quotidien.",
+    "toast_pick_lesson": "Choisissez le créneau avant de marquer la présence du cours.",
+    "toast_lesson_day_mismatch": "Ce créneau ne correspond pas au jour sélectionné.",
+    "toast_teacher_no_lesson_day": "Vous n’enseignez pas à cette classe ce jour-là.",
+    "teacher_no_lesson_day_hint": "Vous n’enseignez pas à cette classe ce jour-là."
   },
   "avaliacoes": {
     "header_title": "Évaluations",

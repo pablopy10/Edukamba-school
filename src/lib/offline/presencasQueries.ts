@@ -1,5 +1,13 @@
 import { supabase } from "@/integrations/supabase/client";
 import { fetchClassroomRosterByEnrollments } from "@/lib/classroomRoster";
+import { attendanceMapKey } from "@/lib/attendanceLesson";
+import {
+  attendanceSelectColumns,
+  attendanceSubjectColumnKnownMissing,
+  isMissingAttendanceSubjectColumn,
+  markAttendanceSubjectColumnMissing,
+  markAttendanceSubjectColumnPresent,
+} from "@/lib/attendanceSchemaCompat";
 
 export type PresencasStudentRow = {
   id: string;
@@ -22,6 +30,8 @@ export type PresencasAttendanceRow = {
   date: string;
   status: AttendanceStatus;
   notes: string | null;
+  schedule_id?: string | null;
+  subject_id?: string | null;
 };
 
 export type PresencasAttendanceMap = Record<string, PresencasAttendanceRow>;
@@ -217,7 +227,7 @@ export function presencasAttendanceQueryKey(input: PresencasAttendanceKeyInput) 
 function rowsToAttendanceMap(rows: unknown[] | null): PresencasAttendanceMap {
   const map: PresencasAttendanceMap = {};
   (rows ?? []).forEach((row: any) => {
-    map[`${row.student_id}__${row.date}`] = {
+    map[attendanceMapKey(row.student_id, row.date, row.schedule_id)] = {
       ...row,
       status: row.status as AttendanceStatus,
     };
@@ -225,10 +235,13 @@ function rowsToAttendanceMap(rows: unknown[] | null): PresencasAttendanceMap {
   return map;
 }
 
-export async function fetchPresencasAttendance(input: PresencasAttendanceKeyInput): Promise<PresencasAttendanceMap> {
+async function fetchAttendanceRows(
+  input: PresencasAttendanceKeyInput,
+  select: string,
+) {
   let q = supabase
     .from("attendance")
-    .select("id, student_id, date, status, notes")
+    .select(select)
     .eq("school_id", input.schoolId)
     .gte("date", input.startDate)
     .lte("date", input.endDate);
@@ -239,7 +252,21 @@ export async function fetchPresencasAttendance(input: PresencasAttendanceKeyInpu
     q = q.in("classroom_id", input.teacherClassroomIds);
   }
 
-  const { data, error } = await q;
-  if (error) throw error;
-  return rowsToAttendanceMap(data ?? []);
+  return await q;
+}
+
+export async function fetchPresencasAttendance(input: PresencasAttendanceKeyInput): Promise<PresencasAttendanceMap> {
+  if (!attendanceSubjectColumnKnownMissing()) {
+    const withSubject = await fetchAttendanceRows(input, attendanceSelectColumns(true));
+    if (!withSubject.error) {
+      markAttendanceSubjectColumnPresent();
+      return rowsToAttendanceMap(withSubject.data ?? []);
+    }
+    if (!isMissingAttendanceSubjectColumn(withSubject.error)) throw withSubject.error;
+    markAttendanceSubjectColumnMissing();
+  }
+
+  const fallback = await fetchAttendanceRows(input, attendanceSelectColumns(false));
+  if (fallback.error) throw fallback.error;
+  return rowsToAttendanceMap(fallback.data ?? []);
 }

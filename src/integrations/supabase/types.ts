@@ -405,6 +405,7 @@ export type Database = {
           school_id: string | null
           status: Database["public"]["Enums"]["attendance_status"]
           student_id: string | null
+          subject_id: string | null
           sync_id: string | null
           teacher_id: string | null
           updated_at: string
@@ -419,6 +420,7 @@ export type Database = {
           school_id?: string | null
           status?: Database["public"]["Enums"]["attendance_status"]
           student_id?: string | null
+          subject_id?: string | null
           sync_id?: string | null
           teacher_id?: string | null
           updated_at?: string
@@ -433,6 +435,7 @@ export type Database = {
           school_id?: string | null
           status?: Database["public"]["Enums"]["attendance_status"]
           student_id?: string | null
+          subject_id?: string | null
           sync_id?: string | null
           teacher_id?: string | null
           updated_at?: string
@@ -443,6 +446,13 @@ export type Database = {
             columns: ["schedule_id"]
             isOneToOne: false
             referencedRelation: "schedules"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_subject_id_fkey"
+            columns: ["subject_id"]
+            isOneToOne: false
+            referencedRelation: "subjects"
             referencedColumns: ["id"]
           },
           {
