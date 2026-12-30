@@ -52,7 +52,9 @@ export async function fetchOwnTenantProfile(
 /** Escola efectiva da sessão autenticada (RLS / get_my_school). */
 export async function fetchMySchoolId(): Promise<string | null> {
   const { data, error } = await supabase.rpc("get_my_school");
-  if (!error && typeof data === "string" && data.length > 0) return data;
+  if (!error) {
+    return typeof data === "string" && data.length > 0 ? data : null;
+  }
   const { data: auth } = await supabase.auth.getUser();
   const uid = auth.user?.id;
   if (!uid) return null;

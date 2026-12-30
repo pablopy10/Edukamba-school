@@ -219,6 +219,13 @@
     "list_title": "Filiais Escolares",
     "load_error": "Não foi possível carregar as filiais escolares",
     "name_required": "Indique o nome da filial escolar",
+    "remove_btn": "Remover filial escolar",
+    "remove_cancel": "Cancelar",
+    "remove_confirm": "Remover filial escolar",
+    "remove_desc": "A filial {{name}} deixa de usar o Edukamba. A equipa, os alunos e os encarregados deixam de conseguir entrar. Os dados e o histórico fiscal ficam guardados.",
+    "remove_error": "Não foi possível remover a filial escolar",
+    "remove_ok": "Filial escolar removida",
+    "remove_title": "Remover esta filial escolar?",
     "switch_error": "Não foi possível entrar nesta filial escolar",
     "switch_ok": "Filial escolar activa actualizada"
   },

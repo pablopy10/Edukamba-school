@@ -39,6 +39,15 @@
     "message": "Page introuvable.",
     "home": "Retour à l’accueil"
   },
+  "filial_closed": {
+    "heading": "Cette succursale scolaire n’utilise plus Edukamba",
+    "intro_with_school": "La succursale scolaire {{school}} a été retirée du groupe.",
+    "intro_no_school": "Cette succursale scolaire a été retirée du groupe.",
+    "blocked_hint": "L’équipe, les élèves et les responsables de cette succursale ne peuvent plus se connecter. Les données et l’historique fiscal restent conservés. Si vous avez besoin d’aide, contactez le siège ou le support Edukamba.",
+    "contact_support": "Contacter le support",
+    "sign_out": "Se déconnecter",
+    "back_home": "← Retour à l’accueil"
+  },
   "trial_expired": {
     "heading": "La période d’essai est terminée",
     "intro_with_school": "L’essai de 30 jours de l’école {{school}} ",

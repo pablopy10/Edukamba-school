@@ -211,6 +211,13 @@
     "list_title": "School branches",
     "load_error": "Could not load school branches",
     "name_required": "Enter the school branch name",
+    "remove_btn": "Remove school branch",
+    "remove_cancel": "Cancel",
+    "remove_confirm": "Remove school branch",
+    "remove_desc": "{{name}} will stop using Edukamba. Staff, students, and guardians will no longer be able to sign in. The data and fiscal history stay stored.",
+    "remove_error": "Could not remove the school branch",
+    "remove_ok": "School branch removed",
+    "remove_title": "Remove this school branch?",
     "switch_error": "Could not open this school branch",
     "switch_ok": "Active school branch updated"
   },

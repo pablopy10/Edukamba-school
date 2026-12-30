@@ -39,6 +39,15 @@
     "message": "Page not found.",
     "home": "Return to home"
   },
+  "filial_closed": {
+    "heading": "This school branch no longer uses Edukamba",
+    "intro_with_school": "The school branch {{school}} was removed from the group.",
+    "intro_no_school": "This school branch was removed from the group.",
+    "blocked_hint": "Staff, students, and guardians at this branch can no longer sign in. The data and fiscal history stay stored. If you need help, contact the headquarters or Edukamba support.",
+    "contact_support": "Contact support",
+    "sign_out": "Sign out",
+    "back_home": "← Back to home"
+  },
   "trial_expired": {
     "heading": "Your trial has ended",
     "intro_with_school": "The 30-day trial for {{school}} ",

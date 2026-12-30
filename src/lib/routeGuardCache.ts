@@ -3,6 +3,7 @@ export type RouteGuardSnapshot = {
   hasSchool: boolean;
   isActive: boolean;
   trialExpired: boolean;
+  schoolClosed: boolean;
   schoolName: string | null;
   trialEndsAt: string | null;
 };

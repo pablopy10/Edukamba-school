@@ -39,6 +39,15 @@
     "message": "Página não encontrada.",
     "home": "Voltar ao início"
   },
+  "filial_closed": {
+    "heading": "Esta filial escolar já não usa o Edukamba",
+    "intro_with_school": "A filial escolar {{school}} foi removida do grupo.",
+    "intro_no_school": "Esta filial escolar foi removida do grupo.",
+    "blocked_hint": "A equipa, os alunos e os encarregados desta filial já não conseguem entrar. Os dados e o histórico fiscal ficam guardados. Se precisar de ajuda, contacte a sede ou o suporte Edukamba.",
+    "contact_support": "Contactar suporte",
+    "sign_out": "Terminar sessão",
+    "back_home": "← Voltar à página inicial"
+  },
   "trial_expired": {
     "heading": "O período de avaliação terminou",
     "intro_with_school": "O trial de 30 dias da escola {{school}} ",

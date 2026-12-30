@@ -4116,6 +4116,7 @@ export type Database = {
           agt_key_uploaded_at: string | null
           agt_public_key: string | null
           created_at: string | null
+          closed_at: string | null
           custom_domain: string | null
           id: string
           logo_url: string | null
@@ -4150,6 +4151,7 @@ export type Database = {
           agt_key_uploaded_at?: string | null
           agt_public_key?: string | null
           created_at?: string | null
+          closed_at?: string | null
           custom_domain?: string | null
           id?: string
           logo_url?: string | null
@@ -4184,6 +4186,7 @@ export type Database = {
           agt_key_uploaded_at?: string | null
           agt_public_key?: string | null
           created_at?: string | null
+          closed_at?: string | null
           custom_domain?: string | null
           id?: string
           logo_url?: string | null
@@ -5896,6 +5899,12 @@ export type Database = {
         }
         Returns: string
       }
+      close_filial_school: { Args: { _school_id: string }; Returns: string }
+      get_my_closed_filial: {
+        Args: never
+        Returns: { school_id: string; school_name: string }[]
+      }
+      school_is_open: { Args: { _school_id: string }; Returns: boolean }
       auth_is_group_admin: { Args: never; Returns: boolean }
       get_school_honor_roll: {
         Args: { p_academic_year_id?: string | null; p_term_id?: string | null }
@@ -5967,6 +5976,7 @@ export type Database = {
           group_name: string | null
           is_hq: boolean
           group_student_count: number
+          closed_at: string | null
         }[]
       }
       platform_super_patch_school_saas_meta: { Args: { _patch: Json; _school_id: string }; Returns: undefined }

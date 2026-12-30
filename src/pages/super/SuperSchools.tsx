@@ -39,6 +39,7 @@ type SchoolRow = {
   group_name?: string | null;
   is_hq?: boolean;
   group_student_count?: number;
+  closed_at?: string | null;
 };
 
 type SheetTab = "profile" | "locks";
@@ -289,6 +290,9 @@ const SuperSchools = () => {
                     <div className="text-[11px] text-muted-foreground">{r.nif ? `NIF ${r.nif}` : "NIF pendente"}</div>
                     {typeof r.group_student_count === "number" && r.group_student_count !== r.student_count ? (
                       <div className="text-[11px] text-muted-foreground">{r.group_student_count} alunos no grupo</div>
+                    ) : null}
+                    {r.closed_at ? (
+                      <div className="text-[11px] font-semibold text-destructive">Filial escolar encerrada</div>
                     ) : null}
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">{r.subscription_status || "—"}</td>

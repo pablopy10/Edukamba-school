@@ -211,6 +211,13 @@
     "list_title": "Succursales scolaires",
     "load_error": "Impossible de charger les succursales scolaires",
     "name_required": "Indiquez le nom de la succursale scolaire",
+    "remove_btn": "Retirer la succursale scolaire",
+    "remove_cancel": "Annuler",
+    "remove_confirm": "Retirer la succursale scolaire",
+    "remove_desc": "{{name}} cessera d’utiliser Edukamba. L’équipe, les élèves et les responsables ne pourront plus se connecter. Les données et l’historique fiscal restent conservés.",
+    "remove_error": "Impossible de retirer la succursale scolaire",
+    "remove_ok": "Succursale scolaire retirée",
+    "remove_title": "Retirer cette succursale scolaire ?",
     "switch_error": "Impossible d’ouvrir cette succursale scolaire",
     "switch_ok": "Succursale scolaire active mise à jour"
   },

@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import TrialExpirado from "@/pages/TrialExpirado";
+import FilialEncerrada from "@/pages/FilialEncerrada";
 import { isDashboardRouteBlockedOnNative, isMobileAppExperience } from "@/lib/nativeApp";
 import { useUserRole } from "@/hooks/useUserRole";
 import { ContinueOnComputer } from "@/components/native/ContinueOnComputer";
@@ -13,7 +14,7 @@ import {
   type RouteGuardSnapshot,
 } from "@/lib/routeGuardCache";
 import { TENANT_CHANGED_EVENT } from "@/lib/tenantBroadcast";
-import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
+import { fetchMySchoolId, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 
 export const ProtectedRoute = () => {
   const { session, user, loading } = useAuth();
@@ -23,7 +24,7 @@ export const ProtectedRoute = () => {
     if (!user?.id) return null;
     const warm = getRouteGuardSnapshot(user.id);
     /** Não reutilizar cache "sem escola": evita um frame de redirect errado antes do refetch (JWT/rede). */
-    return warm?.hasSchool ? warm : null;
+    return warm?.hasSchool || warm?.schoolClosed ? warm : null;
   });
   const [tenantEpoch, setTenantEpoch] = useState(0);
 
@@ -48,7 +49,7 @@ export const ProtectedRoute = () => {
     // Only trust cached "tem escola" snapshots. A primeira leitura do perfil pode falhar por timing
     // do JWT/rede e ficar gravada como hasSchool: false até ao fim da sessão — preso ao onboarding,
     // em especial SUPER_ADMIN sem escola efectiva (dashboard de gestão vs painel Escola).
-    if (cached?.hasSchool && tenantEpoch === 0) {
+    if ((cached?.hasSchool || cached?.schoolClosed) && tenantEpoch === 0) {
       setSnapshot(cached);
       return;
     }
@@ -60,8 +61,9 @@ export const ProtectedRoute = () => {
         const data = await fetchOwnTenantProfile(user.id, "role, is_active");
         if (cancelled) return;
         if (data) {
-          const tenantId = effectiveSchoolIdFromProfile(data);
           const isSuperAdmin = data.role === "SUPER_ADMIN";
+          const tenantId = await fetchMySchoolId();
+          if (cancelled) return;
           /** SUPER_ADMIN pode aceder ao produto mesmo sem onboarding de escola; é redireccionado pela SuperTenantRedirect. */
           const hasSchool = !!tenantId || isSuperAdmin;
           const isActive = data.is_active !== false;
@@ -69,17 +71,38 @@ export const ProtectedRoute = () => {
           let schoolName: string | null = null;
           let trialEndsAt: string | null = null;
           let trialExpired = false;
+          let schoolClosed = false;
+
+          if (!tenantId && !isSuperAdmin) {
+            const { data: closedRows, error: closedErr } = await supabase.rpc("get_my_closed_filial");
+            if (cancelled) return;
+            const closed = !closedErr && Array.isArray(closedRows) ? closedRows[0] : null;
+            if (closed?.school_id) {
+              schoolClosed = true;
+              schoolName = closed.school_name ?? null;
+            }
+          }
 
           if (tenantId && !isSuperAdmin) {
-            const { data: school } = await supabase
+            const withClosed = await supabase
               .from("schools")
-              .select("name, trial_ends_at, subscription_status")
+              .select("name, trial_ends_at, subscription_status, closed_at")
               .eq("id", tenantId)
               .maybeSingle();
+            const schoolRes =
+              withClosed.error && /closed_at/i.test(withClosed.error.message)
+                ? await supabase
+                    .from("schools")
+                    .select("name, trial_ends_at, subscription_status")
+                    .eq("id", tenantId)
+                    .maybeSingle()
+                : withClosed;
             if (cancelled) return;
+            const school = schoolRes.data;
             if (school) {
               schoolName = school.name;
               trialEndsAt = school.trial_ends_at;
+              schoolClosed = "closed_at" in school && !!school.closed_at;
               trialExpired =
                 school.subscription_status !== "active" &&
                 (school.subscription_status !== "trialing" ||
@@ -88,9 +111,10 @@ export const ProtectedRoute = () => {
           }
 
           const snap: RouteGuardSnapshot = {
-            hasSchool,
+            hasSchool: hasSchool && !schoolClosed,
             isActive,
-            trialExpired: !isSuperAdmin && trialExpired,
+            trialExpired: !isSuperAdmin && trialExpired && !schoolClosed,
+            schoolClosed: !isSuperAdmin && schoolClosed,
             schoolName,
             trialEndsAt,
           };
@@ -105,6 +129,7 @@ export const ProtectedRoute = () => {
           hasSchool: false,
           isActive: true,
           trialExpired: false,
+          schoolClosed: false,
           schoolName: null,
           trialEndsAt: null,
         };
@@ -145,6 +170,10 @@ export const ProtectedRoute = () => {
   }
 
   const isSuperArea = location.pathname === "/super" || location.pathname.startsWith("/super/");
+
+  if (snapshot.schoolClosed && !isSuperArea) {
+    return <FilialEncerrada schoolName={snapshot.schoolName} />;
+  }
 
   if (!snapshot.hasSchool && location.pathname !== "/onboarding" && !isSuperArea) {
     return <Navigate to="/onboarding" replace />;

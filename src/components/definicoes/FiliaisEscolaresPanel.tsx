@@ -7,6 +7,16 @@ import { broadcastTenantChanged } from "@/lib/tenantBroadcast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { toast } from "@/hooks/use-toast";
 
 type FilialRow = {
@@ -23,6 +33,8 @@ export function FiliaisEscolaresPanel() {
   const [rows, setRows] = useState<FilialRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<FilialRow | null>(null);
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const currentYear = new Date().getFullYear();
@@ -112,6 +124,21 @@ export function FiliaisEscolaresPanel() {
     }
   };
 
+  const removeFilial = async () => {
+    if (!removeTarget || removeTarget.is_hq) return;
+    setRemoving(true);
+    const { error } = await supabase.rpc("close_filial_school", { _school_id: removeTarget.school_id });
+    setRemoving(false);
+    if (error) {
+      toast({ title: t("remove_error"), description: error.message, variant: "destructive" });
+      return;
+    }
+    setRemoveTarget(null);
+    toast({ title: t("remove_ok") });
+    broadcastTenantChanged();
+    void load();
+  };
+
   if (loading) {
     return (
       <div className="flex h-40 items-center justify-center">
@@ -153,11 +180,23 @@ export function FiliaisEscolaresPanel() {
                   </p>
                 ) : null}
               </div>
-              {!row.is_active_campus ? (
-                <Button type="button" variant="outline" className="rounded-full" onClick={() => void enterFilial(row.school_id)}>
-                  {t("enter")}
-                </Button>
-              ) : null}
+              <div className="flex flex-wrap gap-2">
+                {!row.is_active_campus ? (
+                  <Button type="button" variant="outline" className="rounded-full" onClick={() => void enterFilial(row.school_id)}>
+                    {t("enter")}
+                  </Button>
+                ) : null}
+                {canCreate && !row.is_hq ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="rounded-full text-destructive hover:text-destructive"
+                    onClick={() => setRemoveTarget(row)}
+                  >
+                    {t("remove_btn")}
+                  </Button>
+                ) : null}
+              </div>
             </li>
           ))}
         </ul>
@@ -199,6 +238,31 @@ export function FiliaisEscolaresPanel() {
           </div>
         </div>
       ) : null}
+
+      <AlertDialog open={!!removeTarget} onOpenChange={(open) => !open && !removing && setRemoveTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("remove_title")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("remove_desc", { name: removeTarget?.school_name ?? "" })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={removing}>{t("remove_cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={removing}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={(e) => {
+                e.preventDefault();
+                void removeFilial();
+              }}
+            >
+              {removing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              {t("remove_confirm")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
