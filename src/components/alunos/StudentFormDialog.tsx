@@ -11,6 +11,7 @@ import { toast } from "@/hooks/use-toast";
 import { sortByName } from "@/lib/utils";
 import { invokeAdminUpdateUserEmail } from "@/lib/admin/invokeAdminUpdateUserEmail";
 import { invokeAdminUpdateUserPassword } from "@/lib/admin/invokeAdminUpdateUserPassword";
+import { fetchMySchoolId } from "@/lib/effectiveTenant";
 
 export type StudentRow = {
   id: string;
@@ -142,12 +143,7 @@ export const StudentFormDialog = ({ open, onOpenChange, classrooms, student, onS
         if (error) throw error;
         toast({ title: t("alunos.form.toast_updated") });
       } else {
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("school_id")
-          .eq("id", (await supabase.auth.getUser()).data.user?.id ?? "")
-          .maybeSingle();
-        const schoolId = profile?.school_id;
+        const schoolId = await fetchMySchoolId();
         if (!schoolId) throw new Error(t("alunos.form.toast_school_not_found"));
         const { error } = await supabase.from("students").insert({
           full_name: fullName.trim(),

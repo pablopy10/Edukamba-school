@@ -30,7 +30,7 @@ import { RouteFormDialog, type RouteRow } from "@/components/transportes/RouteFo
 import { StopFormDialog, type StopRow } from "@/components/transportes/StopFormDialog";
 import { TransportEnrollmentDialog, type TransportEnrollment } from "@/components/transportes/TransportEnrollmentDialog";
 import { cn } from "@/lib/utils";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { canValidateSchoolPaymentProofs } from "@/lib/schoolStaffRoles";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { useParentChildren } from "@/hooks/useParentChildren";
@@ -109,11 +109,7 @@ const Transportes = () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
       setUserId(user.id);
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("school_id, support_context_school_id, role")
-        .eq("id", user.id)
-        .maybeSingle();
+      const profile = await fetchOwnTenantProfile(user.id, "role");
       const sid = aySchoolId || effectiveSchoolIdFromProfile(profile);
       if (sid) {
         setSchoolId(sid);

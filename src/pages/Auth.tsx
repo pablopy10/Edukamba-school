@@ -10,6 +10,7 @@ import { toast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
 import { prefetchTeacherData, resolveDefaultAcademicYearId } from "@/lib/prefetchTeacherData";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchMySchoolId } from "@/lib/effectiveTenant";
 import { isMobileAppExperience } from "@/lib/nativeApp";
 import { cn } from "@/lib/utils";
 import heroImage from "@/assets/landing-hero.jpg";
@@ -159,18 +160,19 @@ const Auth = () => {
         return;
       }
 
+      const teacherSchoolId = profile?.role === "TEACHER" ? await fetchMySchoolId() : null;
       if (
         profile?.role === "TEACHER" &&
-        profile.school_id &&
+        teacherSchoolId &&
         user.id
       ) {
         try {
-          const academicYearId = await resolveDefaultAcademicYearId(profile.school_id);
+          const academicYearId = await resolveDefaultAcademicYearId(teacherSchoolId);
           if (academicYearId) {
             setPreparingEnvironment(true);
             await prefetchTeacherData(queryClient, {
               userId: user.id,
-              schoolId: profile.school_id,
+              schoolId: teacherSchoolId,
               academicYearId,
               profileRole: profile.role,
             });

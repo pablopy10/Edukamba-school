@@ -6,6 +6,7 @@ export type SessionProfile = {
   role: string | null;
   school_id: string | null;
   support_context_school_id: string | null;
+  active_school_id: string | null;
   full_name: string | null;
   phone: string | null;
   language: string | null;
@@ -13,7 +14,7 @@ export type SessionProfile = {
 };
 
 const SESSION_PROFILE_SELECT =
-  "role, school_id, support_context_school_id, full_name, phone, language, is_active";
+  "role, school_id, support_context_school_id, active_school_id, full_name, phone, language, is_active";
 
 let cachedUserId: string | null = null;
 let cachedProfile: SessionProfile | null = null;
@@ -52,11 +53,22 @@ export function fetchSessionProfile(
 
   inflightUserId = userId;
   inflight = (async () => {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("profiles")
       .select(SESSION_PROFILE_SELECT)
       .eq("id", userId)
       .maybeSingle();
+    if (error && /active_school_id/i.test(error.message)) {
+      const fallback = await supabase
+        .from("profiles")
+        .select("role, school_id, support_context_school_id, full_name, phone, language, is_active")
+        .eq("id", userId)
+        .maybeSingle();
+      data = fallback.data
+        ? { ...fallback.data, active_school_id: fallback.data.school_id }
+        : null;
+      error = fallback.error;
+    }
     if (error) {
       inflightUserId = null;
       inflight = null;

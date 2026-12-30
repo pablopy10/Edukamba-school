@@ -13,6 +13,7 @@ import {
   type RouteGuardSnapshot,
 } from "@/lib/routeGuardCache";
 import { TENANT_CHANGED_EVENT } from "@/lib/tenantBroadcast";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 
 export const ProtectedRoute = () => {
   const { session, user, loading } = useAuth();
@@ -56,14 +57,10 @@ export const ProtectedRoute = () => {
 
     const run = async () => {
       for (let i = 0; i < 5; i++) {
-        const { data } = await supabase
-          .from("profiles")
-          .select("school_id, support_context_school_id, role, is_active")
-          .eq("id", user.id)
-          .maybeSingle();
+        const data = await fetchOwnTenantProfile(user.id, "role, is_active");
         if (cancelled) return;
         if (data) {
-          const tenantId = data.support_context_school_id ?? data.school_id ?? null;
+          const tenantId = effectiveSchoolIdFromProfile(data);
           const isSuperAdmin = data.role === "SUPER_ADMIN";
           /** SUPER_ADMIN pode aceder ao produto mesmo sem onboarding de escola; é redireccionado pela SuperTenantRedirect. */
           const hasSchool = !!tenantId || isSuperAdmin;

@@ -93,13 +93,29 @@ Deno.serve(async (req) => {
     }
 
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
-    const { data: callerProfile } = await admin
+    let { data: callerProfile, error: profErr } = await admin
       .from("profiles")
-      .select("role, school_id")
+      .select("role, school_id, support_context_school_id, active_school_id")
       .eq("id", userData.user.id)
       .maybeSingle();
+    if (profErr && /active_school_id/i.test(profErr.message ?? "")) {
+      const fallback = await admin
+        .from("profiles")
+        .select("role, school_id, support_context_school_id")
+        .eq("id", userData.user.id)
+        .maybeSingle();
+      callerProfile = fallback.data;
+    }
 
-    if (!callerProfile?.school_id || callerProfile.role !== "ADMIN") {
+    const { data: rpcSchoolId } = await userClient.rpc("get_my_school");
+    const callerSchoolId =
+      (typeof rpcSchoolId === "string" && rpcSchoolId.length > 0 ? rpcSchoolId : null) ||
+      (callerProfile?.role === "SUPER_ADMIN" && callerProfile.support_context_school_id) ||
+      callerProfile?.active_school_id ||
+      callerProfile?.school_id ||
+      null;
+
+    if (!callerSchoolId || (callerProfile.role !== "ADMIN" && callerProfile.role !== "SUPER_ADMIN")) {
       return new Response(JSON.stringify({ error: "Apenas administradores podem criar credenciais de aluno" }), {
         status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -122,7 +138,7 @@ Deno.serve(async (req) => {
         status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-    if (student.school_id !== callerProfile.school_id) {
+    if (student.school_id !== callerSchoolId) {
       return new Response(JSON.stringify({ error: "Aluno não pertence à sua escola" }), {
         status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -157,7 +173,7 @@ Deno.serve(async (req) => {
     const meta = {
       full_name: student.full_name,
       role: "STUDENT",
-      school_id: callerProfile.school_id,
+      school_id: callerSchoolId,
     };
 
     if (!body.password || body.password.length < 6) {
@@ -178,7 +194,7 @@ Deno.serve(async (req) => {
     if (!userId) throw new Error("Falha ao criar utilizador");
 
     await admin.from("profiles").update({
-      school_id: callerProfile.school_id,
+      school_id: callerSchoolId,
       role: "STUDENT",
       full_name: student.full_name,
     }).eq("id", userId);
@@ -190,7 +206,7 @@ Deno.serve(async (req) => {
     // Send credentials email (fire-and-forget)
     const brevoKey = Deno.env.get("BREVO_API_KEY");
     if (brevoKey) {
-      const { data: school } = await admin.from("schools").select("name").eq("id", callerProfile.school_id).maybeSingle();
+      const { data: school } = await admin.from("schools").select("name").eq("id", callerSchoolId).maybeSingle();
       const origin = req.headers.get("origin") ?? "https://www.edukamba.com";
       void sendCredentialsEmail({
         recipientName: student.full_name,

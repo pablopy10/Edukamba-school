@@ -27,7 +27,7 @@ import {
   NATIVE_TAB_LIST_CLASSNAME,
 } from "@/components/native/NativePageChrome";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { PublishResultsDialog } from "@/components/matriculas/PublishResultsDialog";
 import {
   academicTermsQueryKey,
@@ -278,11 +278,7 @@ const Notas = () => {
 
   const loadSchool = useCallback(async () => {
     if (!user?.id) return null;
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("school_id, support_context_school_id")
-      .eq("id", user.id)
-      .maybeSingle();
+    const profile = await fetchOwnTenantProfile(user.id);
     const sid = effectiveSchoolIdFromProfile(profile);
     setProfileSchoolId(sid);
     return sid;

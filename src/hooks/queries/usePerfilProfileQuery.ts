@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 import { fetchSessionProfile } from "@/lib/sessionProfile";
 import { qk } from "./keys";
 
@@ -18,7 +19,7 @@ async function fetchPerfil(userId: string): Promise<PerfilDbRow | null> {
     phone: data.phone,
     language: data.language,
     role: data.role,
-    school_id: data.school_id,
+    school_id: effectiveSchoolIdFromProfile(data),
   };
 }
 

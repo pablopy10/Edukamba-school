@@ -1,3 +1,4 @@
+import { fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -18,13 +19,9 @@ export function SuperTenantRedirect() {
     let cancelled = false;
 
     void (async () => {
-      const { data } = await supabase
-        .from("profiles")
-        .select("school_id, support_context_school_id")
-        .eq("id", user.id)
-        .maybeSingle();
+      const data = await fetchOwnTenantProfile(user.id);
       if (cancelled || !data) return;
-      const tenant = data.support_context_school_id ?? data.school_id;
+      const tenant = data.support_context_school_id ?? data.active_school_id ?? data.school_id;
       if (!tenant) {
         navigate("/super", { replace: true });
       }

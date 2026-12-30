@@ -61,11 +61,20 @@ Deno.serve(async (req) => {
 
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
 
-    const { data: caller, error: cErr } = await admin
+    let { data: caller, error: cErr } = await admin
       .from("profiles")
-      .select("role, school_id")
+      .select("role, school_id, support_context_school_id, active_school_id")
       .eq("id", authData.user.id)
       .maybeSingle();
+    if (cErr && /active_school_id/i.test(cErr.message ?? "")) {
+      const fallback = await admin
+        .from("profiles")
+        .select("role, school_id, support_context_school_id")
+        .eq("id", authData.user.id)
+        .maybeSingle();
+      caller = fallback.data;
+      cErr = fallback.error;
+    }
 
     if (cErr || !caller?.role) return corsJson({ error: "Perfil inválido" }, 403);
 
@@ -85,7 +94,13 @@ Deno.serve(async (req) => {
     const targetRole = target.role as string | null;
 
     if (callerRole !== "SUPER_ADMIN") {
-      if (!caller.school_id || caller.school_id !== target.school_id) {
+      const { data: rpcSchoolId } = await userClient.rpc("get_my_school");
+      const callerSchoolId =
+        (typeof rpcSchoolId === "string" && rpcSchoolId.length > 0 ? rpcSchoolId : null) ||
+        (caller.role === "SUPER_ADMIN" && caller.support_context_school_id) ||
+        caller.active_school_id ||
+        caller.school_id;
+      if (!callerSchoolId || callerSchoolId !== target.school_id) {
         return corsJson({ error: "Apenas utilizadores da mesma escola" }, 403);
       }
     }

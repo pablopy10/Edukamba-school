@@ -35,6 +35,10 @@ type SchoolRow = {
   usage_brevo_emails_sent_mt: number;
   usage_proof_storage_bytes_estimate: number;
   usa_faturacao_externa: boolean;
+  group_id?: string | null;
+  group_name?: string | null;
+  is_hq?: boolean;
+  group_student_count?: number;
 };
 
 type SheetTab = "profile" | "locks";
@@ -277,7 +281,15 @@ const SuperSchools = () => {
                 <tr key={r.school_id} className="border-t border-border/70 align-top">
                   <td className="px-4 py-3">
                     <div className="font-medium text-foreground">{r.school_name}</div>
+                    {r.group_name && r.group_name !== r.school_name ? (
+                      <div className="text-[11px] text-muted-foreground">Grupo {r.group_name}{r.is_hq ? " · sede" : " · campus"}</div>
+                    ) : r.group_name ? (
+                      <div className="text-[11px] text-muted-foreground">Grupo {r.group_name}{r.is_hq === false ? " · campus" : ""}</div>
+                    ) : null}
                     <div className="text-[11px] text-muted-foreground">{r.nif ? `NIF ${r.nif}` : "NIF pendente"}</div>
+                    {typeof r.group_student_count === "number" && r.group_student_count !== r.student_count ? (
+                      <div className="text-[11px] text-muted-foreground">{r.group_student_count} alunos no grupo</div>
+                    ) : null}
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">{r.subscription_status || "—"}</td>
                   <td className="px-4 py-3">

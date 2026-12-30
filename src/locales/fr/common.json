@@ -159,7 +159,13 @@
     "trial_period_title": "Période d’essai",
     "trial_ends_today": "Fin de l’essai aujourd’hui",
     "trial_days_one": "{{count}} jour d’essai restant",
-    "trial_days_other": "{{count}} jours d’essai restants"
+    "trial_days_other": "{{count}} jours d’essai restants",
+    "campus_heading": "Campus",
+    "campus_title": "Campus en cours",
+    "campus_placeholder": "Campus",
+    "campus_aria": "Sélectionner le campus",
+    "campus_hq_suffix": "siège",
+    "campus_switch_error": "Impossible de changer de campus"
   },
   "nativeDesktop": {
     "title": "Continuez sur l’ordinateur",

@@ -193,6 +193,27 @@
     "section_desc": "Ces données figurent sur les documents, les factures et dans l’application.",
     "section_title": "Informations sur l’école"
   },
+  "campi": {
+    "active_badge": "Actif",
+    "create_btn": "Créer le campus",
+    "create_desc": "Le nouveau campus est isolé : élèves, équipe, classes et finances propres. L’abonnement Edukamba reste un seul contrat pour le groupe.",
+    "create_error": "Impossible de créer le campus",
+    "create_ok": "Campus créé",
+    "create_title": "Nouveau campus",
+    "enter": "Ouvrir ce campus",
+    "field_address": "Adresse",
+    "field_name": "Nom du campus",
+    "field_year": "Année scolaire",
+    "field_year_end": "Fin",
+    "field_year_start": "Début",
+    "hq_badge": "Siège",
+    "list_desc": "Chaque campus conserve ses propres données. L’administrateur du groupe peut ouvrir n’importe quel campus.",
+    "list_title": "Campus du groupe",
+    "load_error": "Impossible de charger les campus",
+    "name_required": "Indiquez le nom du campus",
+    "switch_error": "Impossible d’ouvrir ce campus",
+    "switch_ok": "Campus actif mis à jour"
+  },
   "agt_fe": {
     "guide_title": "Guide : Facturation certifiée AGT",
     "guide_intro": "Edukamba est certifié AGT (FE/496/AGT/2026). L’école n’a pas besoin de son propre certificat logiciel : elle utilise Edukamba. Il faut un NIF, la clé RSA du contribuable, des séries officielles, puis émettre comme d’habitude (ex. valider une scolarité → FT).",
@@ -634,6 +655,7 @@
   "tabs": {
     "academico": "Académique",
     "auditoria": "Audit",
+    "campi": "Campus",
     "escola": "École",
     "faturacao": "Abonnement",
     "faturacao_eletronica": "Facturation électronique",

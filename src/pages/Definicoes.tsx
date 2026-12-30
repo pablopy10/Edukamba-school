@@ -70,10 +70,13 @@ import {
 import { schoolPermissionMatrixQueryRoot } from "@/hooks/useSchoolPermissionMatrix";
 import { uploadFileToR2, R2UploadError } from "@/lib/r2/uploadFileToR2";
 import { openFileUrl } from "@/lib/r2/resolveFileUrl";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
+import { CampiPanel } from "@/components/definicoes/CampiPanel";
+import { TENANT_CHANGED_EVENT } from "@/lib/tenantBroadcast";
 
 type Tab =
   | "escola"
+  | "campi"
   | "academico"
   | "utilizadores"
   | "permissoes"
@@ -87,6 +90,7 @@ type Role = Database["public"]["Enums"]["user_role"];
 
 const TAB_DEFS: { id: Tab; icon: typeof Building2 }[] = [
   { id: "escola", icon: Building2 },
+  { id: "campi", icon: Building2 },
   { id: "academico", icon: Calendar },
   { id: "utilizadores", icon: UsersIcon },
   { id: "permissoes", icon: Shield },
@@ -337,14 +341,21 @@ const Definicoes = () => {
   const [saving, setSaving] = useState(false);
   const [myRole, setMyRole] = useState<Role | null>(null);
   const [schoolId, setSchoolId] = useState<string | null>(null);
+  const [billingSchoolId, setBillingSchoolId] = useState<string | null>(null);
+  const [isGroupAdmin, setIsGroupAdmin] = useState(true);
   /** Apenas ADMIN/Super: escola na cloud, marca, SaaS e módulos. */
   const settingsAdmin = isSchoolSettingsAdmin(myRole);
   /** ADMIN/Super ou director: utilizadores e políticas pedagógicas operacionais. */
   const operationsAdmin = settingsAdmin || myRole === "DIRECTOR";
 
   const visibleDefinicoesTabs = useMemo(
-    () => tabs.filter((t) => myRole === null || isDefinicoesTabAllowed(myRole, t.id)),
-    [myRole, tabs],
+    () =>
+      tabs.filter((t) => {
+        if (myRole !== null && !isDefinicoesTabAllowed(myRole, t.id)) return false;
+        if (t.id === "campi" && !isGroupAdmin) return false;
+        return true;
+      }),
+    [myRole, tabs, isGroupAdmin],
   );
 
   const changeDefinicoesTab = (next: Tab) => {
@@ -361,8 +372,9 @@ const Definicoes = () => {
     }
     if (!raw || !DEFINICOES_TAB_IDS.has(raw)) return;
     if (myRole && !isDefinicoesTabAllowed(myRole, raw)) return;
+    if (raw === "campi" && !isGroupAdmin) return;
     setActiveTab(raw as Tab);
-  }, [searchParams, myRole]);
+  }, [searchParams, myRole, isGroupAdmin]);
 
   useEffect(() => {
     if (!myRole) return;
@@ -529,18 +541,22 @@ const Definicoes = () => {
     let cancelled = false;
     const load = async () => {
       setLoading(true);
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("school_id, support_context_school_id, role")
-        .eq("id", user.id)
-        .maybeSingle();
+      const profile = await fetchOwnTenantProfile(user.id, "role");
       const effectiveSid = effectiveSchoolIdFromProfile(profile);
       if (cancelled || !effectiveSid) {
         setLoading(false);
         return;
       }
       setSchoolId(effectiveSid);
+      const { data: billingSid, error: billingErr } = await supabase.rpc("get_my_billing_school_id");
+      const billingId =
+        !billingErr && typeof billingSid === "string" && billingSid.length > 0 ? billingSid : effectiveSid;
+      setBillingSchoolId(billingId);
       setMyRole((profile?.role as Role) ?? null);
+      const { data: groupAdmin, error: groupAdminErr } = await supabase.rpc("auth_is_group_admin");
+      if (!cancelled) {
+        setIsGroupAdmin(groupAdminErr ? (profile?.role === "ADMIN" || profile?.role === "SUPER_ADMIN") : groupAdmin === true);
+      }
 
       const yearQuery = selectedYearId
         ? supabase.from("academic_years").select("*").eq("id", selectedYearId).maybeSingle()
@@ -567,12 +583,12 @@ const Definicoes = () => {
         supabase
           .from("saas_subscriptions")
           .select("*")
-          .eq("school_id", effectiveSid)
+          .eq("school_id", billingId)
           .maybeSingle(),
         supabase
           .from("school_invoices")
           .select("*")
-          .eq("school_id", effectiveSid)
+          .eq("school_id", billingId)
           .order("issue_date", { ascending: false }),
       ]);
 
@@ -663,8 +679,13 @@ const Definicoes = () => {
       setLoading(false);
     };
     load();
+    const onTenant = () => {
+      void load();
+    };
+    window.addEventListener(TENANT_CHANGED_EVENT, onTenant);
     return () => {
       cancelled = true;
+      window.removeEventListener(TENANT_CHANGED_EVENT, onTenant);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, selectedYearId]);
@@ -1395,7 +1416,8 @@ const Definicoes = () => {
 
   // ===== Save billing cycle =====
   const saveBillingCycle = async (cycle: "SEMESTRAL" | "ANNUAL") => {
-    if (!schoolId) return;
+    const billId = billingSchoolId ?? schoolId;
+    if (!billId) return;
     const price = priceForCycle(cycle);
     setSub((s) => ({ ...s, billing_cycle: cycle }));
     let subId = sub.id;
@@ -1413,7 +1435,7 @@ const Definicoes = () => {
       const { data, error } = await supabase
         .from("saas_subscriptions")
         .insert({
-          school_id: schoolId,
+          school_id: billId,
           plan_type: sub.plan_type,
           billing_cycle: cycle,
           price_per_student: price,
@@ -1433,7 +1455,8 @@ const Definicoes = () => {
   };
 
   const saveLicensedStudents = async () => {
-    if (!schoolId || !settingsAdmin || isTrialing) return;
+    const billId = billingSchoolId ?? schoolId;
+    if (!billId || !settingsAdmin || isTrialing) return;
     const n = Number.parseInt(licensedStudentsDraft, 10);
     if (!Number.isFinite(n) || n < 1) {
       showToast("error", tr("faturacao.cycle.students_invalid"));
@@ -1453,7 +1476,7 @@ const Definicoes = () => {
       const { data, error } = await supabase
         .from("saas_subscriptions")
         .insert({
-          school_id: schoolId,
+          school_id: billId,
           plan_type: sub.plan_type,
           billing_cycle: sub.billing_cycle,
           price_per_student: price,
@@ -1510,7 +1533,7 @@ const Definicoes = () => {
     const { data: subAfter } = await supabase
       .from("saas_subscriptions")
       .select("id, status, licensed_students, billing_cycle")
-      .eq("school_id", schoolId)
+      .eq("school_id", billingSchoolId ?? schoolId)
       .maybeSingle();
     if (subAfter) {
       setSub({
@@ -1528,11 +1551,12 @@ const Definicoes = () => {
   };
 
   const reloadInvoices = async () => {
-    if (!schoolId) return;
+    const billId = billingSchoolId ?? schoolId;
+    if (!billId) return;
     const { data } = await supabase
       .from("school_invoices")
       .select("*")
-      .eq("school_id", schoolId)
+      .eq("school_id", billId)
       .order("issue_date", { ascending: false });
     if (data) setInvoices(data as Invoice[]);
   };
@@ -1781,6 +1805,8 @@ const Definicoes = () => {
             </SectionCard>
           </div>
         )}
+
+        {activeTab === "campi" && settingsAdmin && <CampiPanel />}
 
         {/* ACADÉMICO */}
         {activeTab === "academico" && (

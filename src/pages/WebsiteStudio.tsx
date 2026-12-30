@@ -17,7 +17,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { WebsiteRenderer } from "@/components/website-templates/WebsiteRenderer";
 import { buildDemoPayload, buildDemoWebsite } from "@/components/website-templates/demoContent";
 import {
@@ -83,11 +83,7 @@ export default function WebsiteStudio() {
   const load = useCallback(async () => {
     if (!user) return;
     setLoading(true);
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("school_id, support_context_school_id")
-      .eq("id", user.id)
-      .maybeSingle();
+    const profile = await fetchOwnTenantProfile(user.id);
     const sid = effectiveSchoolIdFromProfile(profile);
     if (!sid) {
       setLoading(false);

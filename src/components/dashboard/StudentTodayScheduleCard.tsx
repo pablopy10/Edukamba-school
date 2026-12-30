@@ -13,6 +13,7 @@ import {
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { fetchMySchoolId } from "@/lib/effectiveTenant";
 import { useStudentSelf } from "@/hooks/useStudentSelf";
 import { isMobileAppExperience } from "@/lib/nativeApp";
 
@@ -114,8 +115,7 @@ export function StudentTodayScheduleCard() {
   const loadAll = useCallback(async () => {
     if (!user || !isStudent || !classroomId) return;
     setLoading(true);
-    const { data: profile } = await supabase.from("profiles").select("school_id").eq("id", user.id).maybeSingle();
-    const sid = profile?.school_id ?? null;
+    const sid = await fetchMySchoolId();
     setSchoolId(sid);
     if (!sid) {
       setLoading(false);

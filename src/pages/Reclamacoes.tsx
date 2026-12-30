@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { isMobileAppExperience, showPageKpiCards } from "@/lib/nativeApp";
 import { NativeListRow } from "@/components/native/NativeListRow";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { canManageSchoolComplaints } from "@/lib/schoolStaffRoles";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
@@ -108,11 +108,7 @@ const Reclamacoes = () => {
       return;
     }
     setUserId(user.id);
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("school_id, support_context_school_id, role")
-      .eq("id", user.id)
-      .maybeSingle();
+    const profile = await fetchOwnTenantProfile(user.id, "role");
     const sid = effectiveSchoolIdFromProfile(profile);
     setSchoolId(sid);
     setRole(profile?.role ?? null);

@@ -38,7 +38,7 @@ import {
   type FiscalCancellationReasonCode,
   resolveCancellationReasonText,
 } from "@/lib/fiscal/cancellationReasons";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { isMobileAppExperience } from "@/lib/nativeApp";
 import { useUserRole } from "@/hooks/useUserRole";
 import { canCancelFiscalInvoice, canValidateSchoolPaymentProofs } from "@/lib/schoolStaffRoles";
@@ -103,11 +103,7 @@ export default function FinanceiroDocumentos() {
   } | null>(null);
 
   const resolveSchoolId = useCallback(async () => {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("school_id, support_context_school_id")
-      .eq("id", (await supabase.auth.getUser()).data.user?.id ?? "")
-      .single();
+    const profile = await fetchOwnTenantProfile((await supabase.auth.getUser()).data.user?.id ?? "");
     return effectiveSchoolIdFromProfile(profile);
   }, []);
 

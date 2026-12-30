@@ -28,7 +28,7 @@ import {
   NativeSearchField,
   NATIVE_TAB_LIST_CLASSNAME,
 } from "@/components/native/NativePageChrome";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -199,11 +199,7 @@ export default function Documentos() {
     if (!user?.id) return null;
     const sid = ctxSchoolId ?? null;
     if (sid) { setSchoolId(sid); return sid; }
-    const { data } = await supabase
-      .from("profiles")
-      .select("school_id, support_context_school_id")
-      .eq("id", user.id)
-      .maybeSingle();
+    const data = await fetchOwnTenantProfile(user.id);
     const s = effectiveSchoolIdFromProfile(data);
     setSchoolId(s);
     return s;

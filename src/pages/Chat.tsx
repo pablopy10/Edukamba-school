@@ -18,7 +18,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Button } from "@/components/ui/button";
 import type { UserRole } from "@/hooks/useUserRole";
 import { isMobileAppExperience } from "@/lib/nativeApp";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { uploadFileToR2, R2UploadError } from "@/lib/r2/uploadFileToR2";
 import { isPublicFileUrl, openFileUrl, resolveFileUrl } from "@/lib/r2/resolveFileUrl";
 import { clearPendingChatTo, readPendingChatTo } from "@/lib/directChat";
@@ -164,11 +164,7 @@ const Chat = () => {
   const load = async () => {
     if (!user) return;
     setLoading(true);
-    const { data: me } = await supabase
-      .from("profiles")
-      .select("school_id, support_context_school_id, role")
-      .eq("id", user.id)
-      .maybeSingle();
+    const me = await fetchOwnTenantProfile(user.id, "role");
     const sId = effectiveSchoolIdFromProfile(me);
     const role = (me?.role ?? null) as Role;
     setSchoolId(sId);

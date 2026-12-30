@@ -3161,6 +3161,7 @@ export type Database = {
           role: Database["public"]["Enums"]["user_role"] | null
           school_id: string | null
           support_context_school_id: string | null
+          active_school_id: string | null
           tax_id: string | null
         }
         Insert: {
@@ -3175,6 +3176,7 @@ export type Database = {
           role?: Database["public"]["Enums"]["user_role"] | null
           school_id?: string | null
           support_context_school_id?: string | null
+          active_school_id?: string | null
           tax_id?: string | null
         }
         Update: {
@@ -3189,6 +3191,7 @@ export type Database = {
           role?: Database["public"]["Enums"]["user_role"] | null
           school_id?: string | null
           support_context_school_id?: string | null
+          active_school_id?: string | null
           tax_id?: string | null
         }
         Relationships: [
@@ -3202,6 +3205,13 @@ export type Database = {
           {
             foreignKeyName: "profiles_support_context_school_id_fkey"
             columns: ["support_context_school_id"]
+            isOneToOne: false
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "profiles_active_school_id_fkey"
+            columns: ["active_school_id"]
             isOneToOne: false
             referencedRelation: "schools"
             referencedColumns: ["id"]
@@ -3505,6 +3515,7 @@ export type Database = {
           plan_type: string
           price_per_student: number | null
           school_id: string | null
+          group_id: string | null
           status: string | null
         }
         Insert: {
@@ -3518,6 +3529,7 @@ export type Database = {
           plan_type: string
           price_per_student?: number | null
           school_id?: string | null
+          group_id?: string | null
           status?: string | null
         }
         Update: {
@@ -3531,6 +3543,7 @@ export type Database = {
           plan_type?: string
           price_per_student?: number | null
           school_id?: string | null
+          group_id?: string | null
           status?: string | null
         }
         Relationships: [
@@ -4019,6 +4032,78 @@ export type Database = {
           },
         ]
       }
+      school_groups: {
+        Row: {
+          created_at: string
+          hq_school_id: string | null
+          id: string
+          name: string
+          nif: string | null
+          saas_billing_email: string | null
+          saas_contract_number: string | null
+          subscription_cancelled_at: string | null
+          subscription_status: string
+          subscription_terms_accepted_at: string | null
+          subscription_terms_accepted_by: string | null
+          trial_ends_at: string
+          trial_started_at: string
+        }
+        Insert: {
+          created_at?: string
+          hq_school_id?: string | null
+          id?: string
+          name: string
+          nif?: string | null
+          saas_billing_email?: string | null
+          saas_contract_number?: string | null
+          subscription_cancelled_at?: string | null
+          subscription_status?: string
+          subscription_terms_accepted_at?: string | null
+          subscription_terms_accepted_by?: string | null
+          trial_ends_at?: string
+          trial_started_at?: string
+        }
+        Update: {
+          created_at?: string
+          hq_school_id?: string | null
+          id?: string
+          name?: string
+          nif?: string | null
+          saas_billing_email?: string | null
+          saas_contract_number?: string | null
+          subscription_cancelled_at?: string | null
+          subscription_status?: string
+          subscription_terms_accepted_at?: string | null
+          subscription_terms_accepted_by?: string | null
+          trial_ends_at?: string
+          trial_started_at?: string
+        }
+        Relationships: []
+      }
+      school_memberships: {
+        Row: {
+          created_at: string
+          is_group_admin: boolean
+          profile_id: string
+          role: Database["public"]["Enums"]["user_role"]
+          school_id: string
+        }
+        Insert: {
+          created_at?: string
+          is_group_admin?: boolean
+          profile_id: string
+          role: Database["public"]["Enums"]["user_role"]
+          school_id: string
+        }
+        Update: {
+          created_at?: string
+          is_group_admin?: boolean
+          profile_id?: string
+          role?: Database["public"]["Enums"]["user_role"]
+          school_id?: string
+        }
+        Relationships: []
+      }
       schools: {
         Row: {
           address: string | null
@@ -4036,6 +4121,7 @@ export type Database = {
           logo_url: string | null
           name: string
           nif: string | null
+          group_id: string | null
           primary_color: string | null
           saas_billing_email: string | null
           saas_contract_number: string | null
@@ -4069,6 +4155,7 @@ export type Database = {
           logo_url?: string | null
           name: string
           nif?: string | null
+          group_id?: string | null
           primary_color?: string | null
           saas_billing_email?: string | null
           saas_contract_number?: string | null
@@ -4102,6 +4189,7 @@ export type Database = {
           logo_url?: string | null
           name?: string
           nif?: string | null
+          group_id?: string | null
           primary_color?: string | null
           saas_billing_email?: string | null
           saas_contract_number?: string | null
@@ -5784,6 +5872,31 @@ export type Database = {
         Returns: Database["public"]["Enums"]["user_role"]
       }
       get_my_school: { Args: never; Returns: string }
+      get_my_billing_school_id: { Args: never; Returns: string }
+      list_my_campuses: {
+        Args: never
+        Returns: {
+          school_id: string
+          school_name: string
+          address: string | null
+          is_hq: boolean
+          is_active_campus: boolean
+          group_id: string | null
+          group_name: string | null
+        }[]
+      }
+      set_active_campus: { Args: { _school_id: string }; Returns: string }
+      create_campus_school: {
+        Args: {
+          _name: string
+          _address: string
+          _year_label: string
+          _year_start: string
+          _year_end: string
+        }
+        Returns: string
+      }
+      auth_is_group_admin: { Args: never; Returns: boolean }
       get_school_honor_roll: {
         Args: { p_academic_year_id?: string | null; p_term_id?: string | null }
         Returns: { student_id: string; full_name: string; average: number }[]
@@ -5848,6 +5961,12 @@ export type Database = {
           subscription_status: string
           usage_brevo_emails_sent_mt: number
           usage_proof_storage_bytes_estimate: number
+          usa_faturacao_externa: boolean
+          vendus_configured: boolean
+          group_id: string | null
+          group_name: string | null
+          is_hq: boolean
+          group_student_count: number
         }[]
       }
       platform_super_patch_school_saas_meta: { Args: { _patch: Json; _school_id: string }; Returns: undefined }

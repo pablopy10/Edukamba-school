@@ -105,13 +105,30 @@ Deno.serve(async (req) => {
     }
 
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
-    const { data: callerProfile, error: profErr } = await admin
+    let { data: callerProfile, error: profErr } = await admin
       .from("profiles")
-      .select("role, school_id")
+      .select("role, school_id, support_context_school_id, active_school_id")
       .eq("id", userData.user.id)
       .maybeSingle();
+    if (profErr && /active_school_id/i.test(profErr.message ?? "")) {
+      const fallback = await admin
+        .from("profiles")
+        .select("role, school_id, support_context_school_id")
+        .eq("id", userData.user.id)
+        .maybeSingle();
+      callerProfile = fallback.data;
+      profErr = fallback.error;
+    }
 
-    if (profErr || !callerProfile?.school_id) {
+    const { data: rpcSchoolId } = await userClient.rpc("get_my_school");
+    const callerSchoolId =
+      (typeof rpcSchoolId === "string" && rpcSchoolId.length > 0 ? rpcSchoolId : null) ||
+      (callerProfile?.role === "SUPER_ADMIN" && callerProfile.support_context_school_id) ||
+      callerProfile?.active_school_id ||
+      callerProfile?.school_id ||
+      null;
+
+    if (profErr || !callerSchoolId) {
       return corsJson({ error: "Perfil inválido" }, 403);
     }
 
@@ -141,7 +158,7 @@ Deno.serve(async (req) => {
       return corsJson({ error: "Password deve ter pelo menos 6 caracteres" }, 400);
     }
 
-    const schoolId = callerProfile.school_id;
+    const schoolId = callerSchoolId;
     const meta = {
       full_name: fullName,
       role,
@@ -163,7 +180,7 @@ Deno.serve(async (req) => {
 
     if (!userId) throw new Error("Failed to create user");
 
-    await admin.from("profiles").upsert({
+    const profileRow = {
       id: userId,
       school_id: schoolId,
       role,
@@ -171,7 +188,16 @@ Deno.serve(async (req) => {
       phone: body.phone ?? null,
       email,
       is_active: true,
+    };
+    const upsertWithCampus = await admin.from("profiles").upsert({
+      ...profileRow,
+      active_school_id: schoolId,
     }, { onConflict: "id" });
+    if (upsertWithCampus.error && /active_school_id/i.test(upsertWithCampus.error.message ?? "")) {
+      await admin.from("profiles").upsert(profileRow, { onConflict: "id" });
+    } else if (upsertWithCampus.error) {
+      throw upsertWithCampus.error;
+    }
 
     // Send credentials email (fire-and-forget)
     const brevoKey = Deno.env.get("BREVO_API_KEY");

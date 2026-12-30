@@ -21,6 +21,7 @@ import { useClientPagination } from "@/hooks/useClientPagination";
 import { navigateToDirectChat } from "@/lib/directChat";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 
 type ClassroomOpt = { id: string; name: string };
 type StudentOpt = { id: string; full_name: string; classroom_id: string | null; parent_id: string | null };
@@ -73,11 +74,9 @@ const Educadores = () => {
     const { data: { user: authUser } } = await supabase.auth.getUser();
     let mySchoolId: string | null = null;
     if (authUser) {
-      const { data: prof } = await supabase.from("profiles").select("school_id, support_context_school_id, role").eq("id", authUser.id).maybeSingle();
+      const prof = await fetchOwnTenantProfile(authUser.id, "role");
       if (prof) {
-        mySchoolId = (prof.role === "SUPER_ADMIN" && prof.support_context_school_id)
-          ? prof.support_context_school_id
-          : prof.school_id;
+        mySchoolId = effectiveSchoolIdFromProfile(prof);
       }
     }
 

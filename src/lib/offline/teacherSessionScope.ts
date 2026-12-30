@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { resolveDefaultAcademicYearId } from "@/lib/offline/resolveDefaultAcademicYearId";
 
 /** Escola + ano + papel guardados na cache persistente ao login (`teacherPrefetch`). Offline o contexto pode falhar; isto permite as mesmas queryKeys da pré-carga. */
@@ -13,13 +13,14 @@ export function teacherSessionScopeQueryKey(userId: string) {
 }
 
 export async function fetchTeacherSessionScopeFromProfile(userId: string): Promise<TeacherSessionScopeData | null> {
-  const { data: p } = await supabase.from("profiles").select("school_id, role").eq("id", userId).maybeSingle();
-  if (!p?.school_id) return null;
-  const academicYearId = await resolveDefaultAcademicYearId(p.school_id);
+  const p = await fetchOwnTenantProfile(userId, "role");
+  const schoolId = effectiveSchoolIdFromProfile(p);
+  if (!schoolId) return null;
+  const academicYearId = await resolveDefaultAcademicYearId(schoolId);
   if (!academicYearId) return null;
   return {
-    schoolId: p.school_id,
+    schoolId,
     academicYearId,
-    role: typeof p.role === "string" ? p.role : null,
+    role: typeof p?.role === "string" ? p.role : null,
   };
 }

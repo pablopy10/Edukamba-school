@@ -43,6 +43,9 @@ import { reportOfflineFlushResult } from "@/lib/reportOfflineFlushResult";
 import { isMobileAppExperience } from "@/lib/nativeApp";
 import { EdukambaWordmark } from "@/components/branding/EdukambaWordmark";
 import { useTranslation } from "react-i18next";
+import { CampusSwitcher } from "@/components/dashboard/CampusSwitcher";
+import { fetchMySchoolId } from "@/lib/effectiveTenant";
+import { TENANT_CHANGED_EVENT } from "@/lib/tenantBroadcast";
 
 const initialsOf = (name: string) =>
   name
@@ -288,11 +291,12 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
       .maybeSingle()
       .then(async ({ data }) => {
         if (!cancelled && data) setProfile(data);
-        if (!cancelled && data?.school_id) {
+        const campusId = await fetchMySchoolId();
+        if (!cancelled && campusId) {
           const { data: school } = await supabase
             .from("schools")
             .select("trial_ends_at, subscription_status")
-            .eq("id", data.school_id)
+            .eq("id", campusId)
             .maybeSingle();
           if (!cancelled && school && school.subscription_status === "trialing") {
             const ms = new Date(school.trial_ends_at).getTime() - Date.now();
@@ -301,8 +305,25 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
           }
         }
       });
+    const onTenant = () => {
+      void fetchMySchoolId().then(async (campusId) => {
+        if (cancelled || !campusId) return;
+        const { data: school } = await supabase
+          .from("schools")
+          .select("trial_ends_at, subscription_status")
+          .eq("id", campusId)
+          .maybeSingle();
+        if (!cancelled && school && school.subscription_status === "trialing") {
+          const ms = new Date(school.trial_ends_at).getTime() - Date.now();
+          const days = Math.max(0, Math.ceil(ms / (1000 * 60 * 60 * 24)));
+          setTrialDaysLeft(days);
+        }
+      });
+    };
+    window.addEventListener(TENANT_CHANGED_EVENT, onTenant);
     return () => {
       cancelled = true;
+      window.removeEventListener(TENANT_CHANGED_EVENT, onTenant);
     };
   }, [user?.id]);
 
@@ -391,6 +412,8 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
             </Link>
           </div>
         </div>
+
+        <CampusSwitcher variant="native" />
 
         {isParent && kids.length > 1 && (
           <div className="w-full min-w-0 rounded-2xl border border-border/60 bg-muted/25 p-3 shadow-soft/50 ring-1 ring-border/40">
@@ -482,6 +505,7 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
         </form>
 
         <div className="flex w-full shrink-0 flex-wrap items-center justify-end gap-3 min-[480px]:w-auto min-[480px]:flex-1">
+          <CampusSwitcher variant="desktop" />
           {isParent && kids.length > 0 && (
             <div className="hidden items-center md:flex" title={t("topbar.child_selector_title")}>
               <Select

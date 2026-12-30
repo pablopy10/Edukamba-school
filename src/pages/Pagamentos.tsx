@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -85,7 +85,7 @@ import {
   type CreditNoteReasonCode,
   resolveCreditNoteReasonText,
 } from "@/lib/fiscal/creditNoteReasons";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { uploadFileToR2, R2UploadError } from "@/lib/r2/uploadFileToR2";
 import { openFileUrl } from "@/lib/r2/resolveFileUrl";
 import { ChargeRulePeriodFields } from "@/components/finance/ChargeRulePeriodFields";
@@ -1617,11 +1617,7 @@ export function PagamentosFinanceHub({
 
   const fetchAll = async () => {
     setLoading(true);
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("school_id, support_context_school_id")
-      .eq("id", (await supabase.auth.getUser()).data.user?.id ?? "")
-      .single();
+    const profile = await fetchOwnTenantProfile((await supabase.auth.getUser()).data.user?.id ?? "");
     const sId = effectiveSchoolIdFromProfile(profile);
     setSchoolId(sId);
     if (!sId) { setLoading(false); return; }

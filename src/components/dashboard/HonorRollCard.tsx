@@ -4,6 +4,7 @@ import { Medal } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAcademicYear } from "@/context/AcademicYearContext";
+import { fetchMySchoolId } from "@/lib/effectiveTenant";
 
 interface HonorEntry {
   id: string;
@@ -36,17 +37,13 @@ export const HonorRollCard = () => {
     const loadTerms = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("school_id")
-        .eq("id", user.id)
-        .maybeSingle();
-      if (!profile?.school_id) return;
+      const schoolId = await fetchMySchoolId();
+      if (!schoolId) return;
       // Read honor roll thresholds from school settings
       const { data: schoolRow } = await supabase
         .from("schools")
         .select("settings")
-        .eq("id", profile.school_id)
+        .eq("id", schoolId)
         .maybeSingle();
       const s = (schoolRow?.settings ?? {}) as { honor_roll_min_average?: number; grading_max_score?: number };
       if (typeof s.honor_roll_min_average === "number" && !Number.isNaN(s.honor_roll_min_average)) {
@@ -59,7 +56,7 @@ export const HonorRollCard = () => {
       let q = supabase
         .from("academic_terms")
         .select("id, term_number, name, start_date, end_date")
-        .eq("school_id", profile.school_id)
+        .eq("school_id", schoolId)
         .order("term_number");
       if (selectedYearId) q = q.eq("academic_year_id", selectedYearId);
       const { data } = await q;

@@ -14,7 +14,7 @@ import { ExcelImportDialog, type ImportField } from "@/components/shared/ExcelIm
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
 import { isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME } from "@/lib/nativeApp";
 import { Button } from "@/components/ui/button";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { useTranslation } from "react-i18next";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -118,11 +118,7 @@ const Disciplinas = () => {
     if (!name) throw new Error(t("import_err_name"));
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) throw new Error(t("import_err_session"));
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("school_id, support_context_school_id")
-      .eq("id", user.id)
-      .maybeSingle();
+    const profile = await fetchOwnTenantProfile(user.id);
     const sid = effectiveSchoolIdFromProfile(profile);
     if (!sid) throw new Error(t("import_err_school"));
     const { error } = await supabase.from("subjects").insert({

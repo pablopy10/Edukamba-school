@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2 } from "lucide-react";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { DialogStepFooter, DialogStepNav } from "@/components/ui/dialog-steps";
 import { useDialogSteps } from "@/hooks/useDialogSteps";
 
@@ -49,11 +49,7 @@ export function GenerateTuitionFeesDialog({
 
   const load = useCallback(async () => {
     setLoading(true);
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("school_id, support_context_school_id")
-      .eq("id", (await supabase.auth.getUser()).data.user?.id ?? "")
-      .single();
+    const profile = await fetchOwnTenantProfile((await supabase.auth.getUser()).data.user?.id ?? "");
     const sid = effectiveSchoolIdFromProfile(profile);
     setSchoolId(sid);
     if (!sid) {

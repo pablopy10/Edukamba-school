@@ -4,6 +4,7 @@ import { Trophy, TrendingDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { useAcademicYear } from "@/context/AcademicYearContext";
+import { fetchMySchoolId } from "@/lib/effectiveTenant";
 
 interface Props {
   variant: "best" | "worst";
@@ -20,12 +21,7 @@ export const ClassroomPerformanceCard = ({ variant }: Props) => {
     const load = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("school_id")
-        .eq("id", user.id)
-        .maybeSingle();
-      const schoolId = profile?.school_id ?? null;
+      const schoolId = await fetchMySchoolId();
 
       let query = supabase
         .from("grades")

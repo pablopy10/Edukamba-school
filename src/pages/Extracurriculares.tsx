@@ -67,7 +67,7 @@ import { useHomeroomStudentIds } from "@/hooks/useHomeroomStudentIds";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 import { ModuleAuthorizationsPanel } from "@/components/authorizations/ModuleAuthorizationsPanel";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { useTranslation } from "react-i18next";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { canValidateSchoolPaymentProofs } from "@/lib/schoolStaffRoles";
@@ -299,11 +299,7 @@ const Extracurriculares = () => {
       } = await supabase.auth.getUser();
       if (!user) return;
       setUserId(user.id);
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("school_id, support_context_school_id, role")
-        .eq("id", user.id)
-        .maybeSingle();
+      const profile = await fetchOwnTenantProfile(user.id, "role");
       const sid = aySchoolId || effectiveSchoolIdFromProfile(profile);
       setSchoolId(sid);
       setRole(profile?.role ?? null);

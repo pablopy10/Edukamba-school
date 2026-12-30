@@ -201,6 +201,27 @@
     "section_desc": "Estes dados são usados em documentos, faturas e na app.",
     "section_title": "Informações da Escola"
   },
+  "campi": {
+    "active_badge": "Activo",
+    "create_btn": "Criar campus",
+    "create_desc": "O novo campus fica isolado: alunos, equipa, turmas e finanças próprios. A subscrição Edukamba continua a ser uma só para o grupo.",
+    "create_error": "Não foi possível criar o campus",
+    "create_ok": "Campus criado",
+    "create_title": "Novo campus",
+    "enter": "Entrar neste campus",
+    "field_address": "Morada",
+    "field_name": "Nome do campus",
+    "field_year": "Ano letivo",
+    "field_year_end": "Fim",
+    "field_year_start": "Início",
+    "hq_badge": "Sede",
+    "list_desc": "Cada campus tem os seus dados. O administrador do grupo pode entrar em qualquer um.",
+    "list_title": "Campi do grupo",
+    "load_error": "Não foi possível carregar os campi",
+    "name_required": "Indique o nome do campus",
+    "switch_error": "Não foi possível entrar neste campus",
+    "switch_ok": "Campus activo actualizado"
+  },
   "agt_fe": {
     "guide_title": "Guia: Faturação certificada AGT",
     "guide_intro": "O Edukamba está certificado pela AGT (FE/496/AGT/2026). A escola não pede certificado de software próprio: usa o Edukamba. Precisa de NIF, chave RSA do contribuinte, séries oficiais e emitir no fluxo normal (ex.: validar propina → FT).",
@@ -642,6 +663,7 @@
   "tabs": {
     "academico": "Académico",
     "auditoria": "Auditoria",
+    "campi": "Campi",
     "escola": "Escola",
     "faturacao": "Subscrição",
     "faturacao_eletronica": "Faturação eletrónica",

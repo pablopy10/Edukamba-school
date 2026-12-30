@@ -12,6 +12,7 @@ import { GRADE_LEVELS } from "@/lib/grade-levels";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { HOMEROOM_ELIGIBLE_PROFILE_ROLES } from "@/lib/schoolStaffRoles";
 import { intlLocaleTagFromLng } from "@/lib/intlLocale";
+import { fetchMySchoolId } from "@/lib/effectiveTenant";
 
 export type ClassroomRow = {
   id: string;
@@ -95,8 +96,7 @@ export const ClassroomFormDialog = ({ open, onOpenChange, courses, years, classr
             setStaffOptions([]);
             return;
           }
-          const { data: profile } = await supabase.from("profiles").select("school_id").eq("id", uid).maybeSingle();
-          schoolId = profile?.school_id ?? null;
+          schoolId = await fetchMySchoolId();
         }
         if (!schoolId) {
           setStaffOptions([]);
@@ -163,10 +163,7 @@ export const ClassroomFormDialog = ({ open, onOpenChange, courses, years, classr
         if (error) throw error;
         toast({ title: t("turmas.form.toast_updated") });
       } else {
-        const { data: userRes } = await supabase.auth.getUser();
-        const { data: profile } = await supabase
-          .from("profiles").select("school_id").eq("id", userRes.user?.id ?? "").maybeSingle();
-        const schoolId = profile?.school_id;
+        const schoolId = await fetchMySchoolId();
         if (!schoolId) throw new Error(t("turmas.form.toast_school_missing"));
 
         const { error } = await supabase.from("classrooms").insert({

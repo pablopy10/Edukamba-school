@@ -4,7 +4,7 @@ import { AlertTriangle, ChevronRight, ClipboardCheck, FileCheck, Inbox } from "l
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { useAcademicYear } from "@/context/AcademicYearContext";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { cn } from "@/lib/utils";
 
 type AgendaRow = {
@@ -48,11 +48,7 @@ export function ManagerToday() {
       const todayIso = localDateIso(today);
       const { data: authData } = await supabase.auth.getUser();
       const userId = authData.user?.id ?? "";
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("school_id, support_context_school_id")
-        .eq("id", userId)
-        .maybeSingle();
+      const profile = await fetchOwnTenantProfile(userId);
       const schoolId = effectiveSchoolIdFromProfile(profile);
 
       let schedulesQuery = supabase

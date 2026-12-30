@@ -18,6 +18,8 @@ import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
+import { fetchMySchoolId } from "@/lib/effectiveTenant";
+import { TENANT_CHANGED_EVENT } from "@/lib/tenantBroadcast";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
 
@@ -94,18 +96,24 @@ const Timesheet = () => {
 
   useEffect(() => {
     if (!user) return;
-    supabase
-      .from("profiles")
-      .select("id, school_id, role")
-      .eq("id", user.id)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (data) {
-          setSchoolId(data.school_id);
-          setMyProfileId(data.id);
-          setMyRole((data as any).role ?? null);
-        }
-      });
+    const loadTenant = () => {
+      supabase
+        .from("profiles")
+        .select("id, school_id, role")
+        .eq("id", user.id)
+        .maybeSingle()
+        .then(async ({ data }) => {
+          if (data) {
+            const campusId = (await fetchMySchoolId()) ?? data.school_id;
+            setSchoolId(campusId);
+            setMyProfileId(data.id);
+            setMyRole((data as any).role ?? null);
+          }
+        });
+    };
+    loadTenant();
+    window.addEventListener(TENANT_CHANGED_EVENT, loadTenant);
+    return () => window.removeEventListener(TENANT_CHANGED_EVENT, loadTenant);
   }, [user]);
 
   const isAdmin = myRole === "ADMIN" || myRole === "SUPER_ADMIN" || myRole === "DIRECTOR";

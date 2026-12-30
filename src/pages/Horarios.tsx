@@ -30,7 +30,7 @@ import {
 } from "@/components/native/NativePageChrome";
 import { fmtNativeIso } from "@/lib/nativeWeek";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { useHorariosDatasetQuery } from "@/hooks/queries/useHorariosDatasetQuery";
 import type { HorariosFetchScope } from "@/lib/api/fetchHorariosDataset";
 import type { ExtraActivitySchedule, ScheduleRow, TimeSlotRow } from "@/lib/api/fetchHorariosDataset";
@@ -153,11 +153,7 @@ const Horarios = () => {
         await supabase.rpc("seed_default_time_slots", { _school_id: aySchoolId });
         return;
       }
-      const { data } = await supabase
-        .from("profiles")
-        .select("school_id, support_context_school_id")
-        .eq("id", user.id)
-        .maybeSingle();
+      const data = await fetchOwnTenantProfile(user.id);
       const sid = effectiveSchoolIdFromProfile(data);
       setSchoolId(sid);
       if (sid) {

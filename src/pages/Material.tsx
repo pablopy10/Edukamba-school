@@ -28,7 +28,7 @@ import { useAcademicYear } from "@/context/AcademicYearContext";
 import { NativeMobileFabPortal } from "@/components/dashboard/NativeMobileFabPortal";
 import { isMobileAppExperience, NATIVE_MOBILE_FAB_BUTTON_CLASSNAME, showPageKpiCards } from "@/lib/nativeApp";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 
 type Category = "papelaria" | "laboratorio" | "artes" | "desporto" | "tecnologia";
 
@@ -122,11 +122,7 @@ const Material = () => {
 
   const loadAll = async () => {
     if (!user) return;
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("id, school_id, support_context_school_id, role, full_name")
-      .eq("id", user.id)
-      .maybeSingle();
+    const profile = await fetchOwnTenantProfile(user.id, "id, role, full_name");
     const sid = effectiveSchoolIdFromProfile(profile);
     if (!sid || !profile) {
       setLoading(false);

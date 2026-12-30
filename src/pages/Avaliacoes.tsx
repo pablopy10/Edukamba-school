@@ -54,7 +54,7 @@ import {
 } from "@/lib/offline/teacherAvaliacoesQueries";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { useStudentSelf } from "@/hooks/useStudentSelf";
 import { useAuth } from "@/hooks/useAuth";
 import { PageLoadingSkeleton } from "@/components/dashboard/PageLoadingSkeleton";
@@ -299,11 +299,7 @@ const Avaliacoes = () => {
       setLoading(false);
       return;
     }
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("school_id, support_context_school_id")
-      .eq("id", user.id)
-      .maybeSingle();
+    const profile = await fetchOwnTenantProfile(user.id);
     const sid = effectiveSchoolIdFromProfile(profile);
     setProfileSchoolId(sid);
     if (!sid) {

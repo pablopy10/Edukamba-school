@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import {
   billingMonthKeysFromRule,
   chargeRuleDueDateForPeriodIndex,
@@ -108,11 +108,7 @@ export function RecoverChargeDialog({ open, onOpenChange, initialOrigem, onRecov
     if (!open || !user?.id) return;
     let cancelled = false;
     void (async () => {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("school_id, support_context_school_id")
-        .eq("id", user.id)
-        .maybeSingle();
+      const profile = await fetchOwnTenantProfile(user.id);
       if (!cancelled) setSchoolId(effectiveSchoolIdFromProfile(profile));
     })();
     return () => {

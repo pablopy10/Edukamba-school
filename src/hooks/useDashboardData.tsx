@@ -6,6 +6,7 @@ import { SCHOOL_MANAGEMENT_ROLES } from "@/lib/schoolStaffRoles";
 import type { Enums } from "@/integrations/supabase/types";
 import { intlLocaleTagFromLng } from "@/lib/intlLocale";
 import { attendanceRowsForDayStats } from "@/lib/attendanceLesson";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 
 const DASHBOARD_STAFF_ROLE_FILTER: Enums<"user_role">[] = [...SCHOOL_MANAGEMENT_ROLES, "TEACHER"];
 
@@ -91,12 +92,8 @@ export const useDashboardData = () => {
         const currentUserId = authData.user?.id ?? null;
 
         // Obter school_id do perfil para filtro explícito (defense in depth — RLS já filtra)
-        const { data: myProfile } = await supabase
-          .from("profiles")
-          .select("school_id, support_context_school_id")
-          .eq("id", currentUserId ?? "")
-          .maybeSingle();
-        const schoolId = myProfile?.support_context_school_id ?? myProfile?.school_id ?? null;
+        const myProfile = await fetchOwnTenantProfile(currentUserId ?? "");
+        const schoolId = effectiveSchoolIdFromProfile(myProfile);
 
         let classroomsQuery = supabase.from("classrooms").select("id", { count: "exact", head: true });
         let schedulesQuery = supabase

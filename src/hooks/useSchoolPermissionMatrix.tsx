@@ -13,7 +13,7 @@ import {
   type ModulePermissionFlags,
   type PermissionModuleKey,
 } from "@/lib/schoolPermissionModules";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 
 export const schoolPermissionMatrixQueryRoot = ["schoolPermissionMatrix"] as const;
 
@@ -74,12 +74,7 @@ async function fetchMatrixInner(schoolId: string, userId: string, role: SchoolUs
 }
 
 async function fetchMatrixForUser(userId: string): Promise<Record<PermissionModuleKey, ModulePermissionFlags>> {
-  const { data: profile, error: pErr } = await supabase
-    .from("profiles")
-    .select("school_id, support_context_school_id, role")
-    .eq("id", userId)
-    .maybeSingle();
-  if (pErr) throw pErr;
+  const profile = await fetchOwnTenantProfile(userId, "role");
 
   const dbRole = (profile?.role ?? null) as SchoolUserRole | null;
   if (!dbRole || dbRole === "ADMIN" || dbRole === "SUPER_ADMIN") return fullAccessMatrix();

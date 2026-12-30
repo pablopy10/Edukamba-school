@@ -22,7 +22,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { BillingEngineService, type BillingLineItemInput } from "@/lib/fiscal/services/billingEngineService";
 import { submitInvoiceToAgtFe } from "@/lib/fiscal/feSubmitGate";
@@ -188,11 +188,7 @@ export function ManualInvoiceComposerPanel() {
 
   useEffect(() => {
     (async () => {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("school_id, support_context_school_id")
-        .eq("id", (await supabase.auth.getUser()).data.user?.id ?? "")
-        .single();
+      const profile = await fetchOwnTenantProfile((await supabase.auth.getUser()).data.user?.id ?? "");
       const sid = effectiveSchoolIdFromProfile(profile);
       setSchoolId(sid);
       if (!sid) return;

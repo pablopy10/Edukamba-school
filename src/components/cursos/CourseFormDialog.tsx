@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
+import { fetchMySchoolId } from "@/lib/effectiveTenant";
 
 export type CourseRow = {
   id: string;
@@ -64,10 +65,7 @@ export const CourseFormDialog = ({ open, onOpenChange, course, onSaved }: Props)
         if (error) throw error;
         toast({ title: t("cursos.form.toast_updated") });
       } else {
-        const { data: userRes } = await supabase.auth.getUser();
-        const { data: profile } = await supabase
-          .from("profiles").select("school_id").eq("id", userRes.user?.id ?? "").maybeSingle();
-        const schoolId = profile?.school_id;
+        const schoolId = await fetchMySchoolId();
         if (!schoolId) throw new Error(t("cursos.form.toast_school_missing"));
 
         const { error } = await supabase.from("courses").insert({

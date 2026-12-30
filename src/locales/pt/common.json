@@ -159,7 +159,13 @@
     "trial_period_title": "Período de avaliação",
     "trial_ends_today": "O trial termina hoje",
     "trial_days_one": "{{count}} dia de trial",
-    "trial_days_other": "{{count}} dias de trial"
+    "trial_days_other": "{{count}} dias de trial",
+    "campus_heading": "Campus",
+    "campus_title": "Campus em gestão",
+    "campus_placeholder": "Campus",
+    "campus_aria": "Selecionar campus",
+    "campus_hq_suffix": "sede",
+    "campus_switch_error": "Não foi possível mudar de campus"
   },
   "nativeDesktop": {
     "title": "Continua no computador",

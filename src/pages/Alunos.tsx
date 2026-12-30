@@ -24,7 +24,7 @@ import {
   teacherAlunosQueryKey,
 } from "@/lib/offline/teacherListQueries";
 import { queryClient } from "@/lib/queryClient";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { intlLocaleTagFromLng } from "@/lib/intlLocale";
 import {
   fetchClassroomRosterByEnrollments as fetchYearClassroomRoster,
@@ -174,11 +174,7 @@ const Alunos = () => {
     const userId = authData?.user?.id;
     if (!userId) { setLoading(false); return; }
 
-    const { data: myProfile } = await supabase
-      .from("profiles")
-      .select("school_id, support_context_school_id")
-      .eq("id", userId)
-      .maybeSingle();
+    const myProfile = await fetchOwnTenantProfile(userId);
     const schoolId = effectiveSchoolIdFromProfile(myProfile);
 
     let classroomsQuery = supabase.from("classrooms").select("id, name, academic_year_id").order("name");
@@ -847,11 +843,7 @@ const Alunos = () => {
         fields={excelImportFields}
         onImportRow={async (row) => {
           if (!row.full_name) throw new Error(t("alunos.import.missing_name_error"));
-          const { data: profile } = await supabase
-            .from("profiles")
-            .select("school_id, support_context_school_id")
-            .eq("id", (await supabase.auth.getUser()).data.user?.id ?? "")
-            .maybeSingle();
+          const profile = await fetchOwnTenantProfile((await supabase.auth.getUser()).data.user?.id ?? "");
           const schoolId = effectiveSchoolIdFromProfile(profile);
           if (!schoolId) throw new Error(t("alunos.import.school_not_found_error"));
           let classroom_id: string | null = null;

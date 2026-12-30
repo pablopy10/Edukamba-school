@@ -23,7 +23,7 @@ import { Loader2, Plus, Pencil, Trash2, TrendingUp, TrendingDown, Wallet, AlertC
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { isMobileAppExperience, showPageKpiCards } from "@/lib/nativeApp";
 import { uploadFileToR2, R2UploadError } from "@/lib/r2/uploadFileToR2";
 import { openFileUrl } from "@/lib/r2/resolveFileUrl";
@@ -147,11 +147,7 @@ const Financas = () => {
 
   const fetchAll = async () => {
     setLoading(true);
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("school_id, support_context_school_id")
-      .eq("id", (await supabase.auth.getUser()).data.user?.id ?? "")
-      .single();
+    const profile = await fetchOwnTenantProfile((await supabase.auth.getUser()).data.user?.id ?? "");
     const sId = effectiveSchoolIdFromProfile(profile);
     setSchoolId(sId);
     if (!sId) { setLoading(false); return; }

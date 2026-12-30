@@ -18,6 +18,7 @@ import { useAcademicYear } from "@/context/AcademicYearContext";
 import { useParentChildren } from "@/hooks/useParentChildren";
 import { CreateStudentAccessDialog, ELIGIBLE_GRADES } from "@/components/alunos/CreateStudentAccessDialog";
 import { BillingEngineService } from "@/lib/fiscal";
+import { fetchMySchoolId } from "@/lib/effectiveTenant";
 
 export type EnrollmentRow = {
   id: string;
@@ -116,13 +117,7 @@ export const EnrollmentFormDialog = ({
     const loadSettings = async () => {
       let sId = schoolId;
       if (!sId) {
-        const { data: userRes } = await supabase.auth.getUser();
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("school_id")
-          .eq("id", userRes.user?.id ?? "")
-          .maybeSingle();
-        sId = profile?.school_id ?? null;
+        sId = await fetchMySchoolId();
       }
       if (!sId || cancelled) return;
       const { data: schoolData } = await supabase
@@ -481,10 +476,7 @@ export const EnrollmentFormDialog = ({
         // Need school_id for student creation
         let resolvedSchoolId = schoolId;
         if (!resolvedSchoolId) {
-          const { data: userRes } = await supabase.auth.getUser();
-          const { data: profile } = await supabase
-            .from("profiles").select("school_id").eq("id", userRes.user?.id ?? "").maybeSingle();
-          resolvedSchoolId = profile?.school_id;
+          resolvedSchoolId = await fetchMySchoolId();
         }
         if (!resolvedSchoolId) throw new Error(t("matriculas.form.toast_school_missing"));
 
@@ -601,10 +593,7 @@ export const EnrollmentFormDialog = ({
 
         let resolvedSchoolId = schoolId;
         if (!resolvedSchoolId) {
-          const { data: userRes } = await supabase.auth.getUser();
-          const { data: profile } = await supabase
-            .from("profiles").select("school_id").eq("id", userRes.user?.id ?? "").maybeSingle();
-          resolvedSchoolId = profile?.school_id;
+          resolvedSchoolId = await fetchMySchoolId();
         }
         if (!resolvedSchoolId) throw new Error(t("matriculas.form.toast_school_missing"));
 

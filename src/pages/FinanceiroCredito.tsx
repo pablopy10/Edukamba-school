@@ -2,17 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { FinanceiroSubnav } from "@/components/finance/FinanceiroSubnav";
 import { StudentCreditsPanel } from "@/components/finance/StudentCreditsPanel";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 
 export default function FinanceiroCredito() {
   const [schoolId, setSchoolId] = useState<string | null>(null);
 
   const resolve = useCallback(async () => {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("school_id, support_context_school_id")
-      .eq("id", (await supabase.auth.getUser()).data.user?.id ?? "")
-      .single();
+    const profile = await fetchOwnTenantProfile((await supabase.auth.getUser()).data.user?.id ?? "");
     setSchoolId(effectiveSchoolIdFromProfile(profile));
   }, []);
 

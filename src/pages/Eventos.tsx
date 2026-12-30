@@ -21,7 +21,7 @@ import {
   FileSignature,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { EventFormDialog, type EventRow } from "@/components/eventos/EventFormDialog";
@@ -256,11 +256,7 @@ const Eventos = () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
       setUserId(user.id);
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("school_id, support_context_school_id, role")
-        .eq("id", user.id)
-        .maybeSingle();
+      const profile = await fetchOwnTenantProfile(user.id, "role");
       setSchoolId(effectiveSchoolIdFromProfile(profile));
       setRole(profile?.role ?? null);
     })();

@@ -587,8 +587,8 @@ const AlunoPerfil = () => {
       toast({ title: "Sessão expirada", variant: "destructive" });
       return;
     }
-    const { data: profile } = await supabase.from("profiles").select("school_id").eq("id", userId).maybeSingle();
-    const schoolId = profile?.school_id;
+    const { fetchMySchoolId } = await import("@/lib/effectiveTenant");
+    const schoolId = await fetchMySchoolId();
     if (!schoolId) {
       toast({ title: "Escola não encontrada", variant: "destructive" });
       return;

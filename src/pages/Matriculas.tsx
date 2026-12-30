@@ -24,7 +24,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApplicationsPanel } from "@/components/matriculas/ApplicationsPanel";
 import { BatchPromotePanel } from "@/components/matriculas/BatchPromotePanel";
 import { PagamentosFinanceHub } from "@/pages/Pagamentos";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { canValidateSchoolPaymentProofs } from "@/lib/schoolStaffRoles";
 import { intlLocaleTagFromLng } from "@/lib/intlLocale";
 import { useClientPagination } from "@/hooks/useClientPagination";
@@ -113,11 +113,7 @@ const Matriculas = () => {
         if (!cancelled) setSchoolId(aySchoolId);
         return;
       }
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("school_id, support_context_school_id")
-        .eq("id", user.id)
-        .maybeSingle();
+      const profile = await fetchOwnTenantProfile(user.id);
       if (!cancelled) setSchoolId(effectiveSchoolIdFromProfile(profile));
     })();
     return () => {

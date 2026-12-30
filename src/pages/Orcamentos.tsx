@@ -35,7 +35,7 @@ import {
   type CreditNoteReasonCode,
   resolveCreditNoteReasonText,
 } from "@/lib/fiscal/creditNoteReasons";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useClientPagination } from "@/hooks/useClientPagination";
 import { ListPaginationFooter } from "@/components/shared/ListPaginationFooter";
@@ -159,11 +159,7 @@ const Orcamentos = () => {
   const reload = useCallback(async () => {
     if (!user?.id) return;
     try {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("school_id")
-        .eq("id", user.id)
-        .maybeSingle();
+      const profile = await fetchOwnTenantProfile(user.id);
       const sid = effectiveSchoolIdFromProfile(profile);
       setSchoolId(sid);
 

@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { fetchMySchoolId } from "@/lib/effectiveTenant";
 
 export type SubjectRow = {
   id: string;
@@ -51,10 +52,7 @@ export const SubjectFormDialog = ({ open, onOpenChange, subject, onSaved }: Prop
         if (error) throw error;
         toast({ title: t("toast_updated") });
       } else {
-        const { data: userRes } = await supabase.auth.getUser();
-        const { data: profile } = await supabase
-          .from("profiles").select("school_id").eq("id", userRes.user?.id ?? "").maybeSingle();
-        const schoolId = profile?.school_id;
+        const schoolId = await fetchMySchoolId();
         if (!schoolId) throw new Error(t("toast_school_missing"));
 
         const { error } = await supabase.from("subjects").insert({

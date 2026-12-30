@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { TENANT_CHANGED_EVENT } from "@/lib/tenantBroadcast";
 import { isProductModuleDisabled } from "@/lib/productDisabledModules";
 import { fetchSessionProfile } from "@/lib/sessionProfile";
+import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
 
 export { isProductModuleDisabled, PRODUCT_DISABLED_MODULE_KEYS as PRODUCT_DISABLED_MODULES } from "@/lib/productDisabledModules";
 
@@ -234,7 +235,7 @@ export const ModulesProvider = ({ children }: { children: ReactNode }) => {
         return;
       }
       if (cancelled || !profile) return;
-      const sid = profile.support_context_school_id ?? profile.school_id;
+      const sid = effectiveSchoolIdFromProfile(profile);
       if (!sid) {
         setSchoolId(null);
         setPlatformForcedOff({});
@@ -242,8 +243,10 @@ export const ModulesProvider = ({ children }: { children: ReactNode }) => {
         return;
       }
 
+      const { data: billingSid, error: billingErr } = await supabase.rpc("get_my_billing_school_id");
+      const subSchoolId = !billingErr && typeof billingSid === "string" && billingSid.length > 0 ? billingSid : sid;
       const [{ data: sub }, { data: locks }, { data: school }] = await Promise.all([
-        supabase.from("saas_subscriptions").select("plan_type").eq("school_id", sid).maybeSingle(),
+        supabase.from("saas_subscriptions").select("plan_type").eq("school_id", subSchoolId).maybeSingle(),
         supabase.from("saas_platform_module_locks").select("module_key").eq("school_id", sid),
         supabase.from("schools").select("settings").eq("id", sid).maybeSingle(),
       ]);

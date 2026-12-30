@@ -17,7 +17,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { toast } from "sonner";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import {
   Select,
   SelectContent,
@@ -401,11 +401,7 @@ const Presencas = () => {
   useEffect(() => {
     if (!user) return;
     (async () => {
-      const { data } = await supabase
-        .from("profiles")
-        .select("school_id, support_context_school_id, role")
-        .eq("id", user.id)
-        .maybeSingle();
+      const data = await fetchOwnTenantProfile(user.id, "role");
       if (data) {
         setProfileSchoolId(effectiveSchoolIdFromProfile(data));
         setUserRole(data.role);

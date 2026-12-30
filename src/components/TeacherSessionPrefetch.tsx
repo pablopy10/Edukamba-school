@@ -5,7 +5,7 @@ import { prefetchTeacherData } from "@/lib/prefetchTeacherData";
 import { useAcademicYear } from "@/context/AcademicYearContext";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 
 /**
  * Sessão restaurada ou ano letivo mudou: repõe cache persistido (`alunos`, `turmas`, presenças)
@@ -24,11 +24,7 @@ export function TeacherSessionPrefetch() {
 
     async function run() {
       if (cancelled) return;
-      const { data } = await supabase
-        .from("profiles")
-        .select("school_id, support_context_school_id")
-        .eq("id", user.id)
-        .maybeSingle();
+      const data = await fetchOwnTenantProfile(user.id);
 
       const schoolIdPrefetch = effectiveSchoolIdFromProfile(data);
       if (cancelled || !schoolIdPrefetch) return;

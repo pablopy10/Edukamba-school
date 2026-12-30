@@ -27,7 +27,7 @@ import {
   teacherTurmasQueryKey,
 } from "@/lib/offline/teacherListQueries";
 import { queryClient } from "@/lib/queryClient";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { GRADE_LEVELS, type GradeLevel } from "@/lib/grade-levels";
 
 type ClassroomWithJoins = ClassroomRow & {
@@ -576,10 +576,7 @@ const Turmas = () => {
         fields={excelImportFields}
         onImportRow={async (row) => {
           if (!row.name) throw new Error(t("turmas.import.missing_name"));
-          const { data: profile } = await supabase
-            .from("profiles").select("school_id, support_context_school_id")
-            .eq("id", (await supabase.auth.getUser()).data.user?.id ?? "")
-            .maybeSingle();
+          const profile = await fetchOwnTenantProfile((await supabase.auth.getUser()).data.user?.id ?? "");
           const schoolId = effectiveSchoolIdFromProfile(profile);
           if (!schoolId) throw new Error(t("turmas.import.school_not_found"));
           let academicYearId: string | undefined;

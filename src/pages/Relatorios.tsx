@@ -27,7 +27,7 @@ import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
+import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { dateLocaleTag } from "@/lib/i18nDateLocale";
 import { fetchClassroomRosterByEnrollments } from "@/lib/classroomRoster";
 
@@ -177,11 +177,7 @@ const Relatorios = () => {
         return;
       }
 
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("school_id, support_context_school_id, role")
-        .eq("id", user.id)
-        .maybeSingle();
+      const profile = await fetchOwnTenantProfile(user.id, "role");
       const sid = effectiveSchoolIdFromProfile(profile);
       if (!sid) {
         clearYearScoped();

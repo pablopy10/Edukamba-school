@@ -193,6 +193,27 @@
     "section_desc": "These details appear on documents, invoices, and in the app.",
     "section_title": "School information"
   },
+  "campi": {
+    "active_badge": "Active",
+    "create_btn": "Create campus",
+    "create_desc": "The new campus is isolated: its own students, staff, classes, and finances. The Edukamba subscription stays one contract for the group.",
+    "create_error": "Could not create the campus",
+    "create_ok": "Campus created",
+    "create_title": "New campus",
+    "enter": "Open this campus",
+    "field_address": "Address",
+    "field_name": "Campus name",
+    "field_year": "Academic year",
+    "field_year_end": "End",
+    "field_year_start": "Start",
+    "hq_badge": "HQ",
+    "list_desc": "Each campus keeps its own data. The group administrator can open any campus.",
+    "list_title": "Group campuses",
+    "load_error": "Could not load campuses",
+    "name_required": "Enter the campus name",
+    "switch_error": "Could not open this campus",
+    "switch_ok": "Active campus updated"
+  },
   "agt_fe": {
     "guide_title": "Guide: AGT certified invoicing",
     "guide_intro": "Edukamba is AGT-certified (FE/496/AGT/2026). The school does not need its own software certificate: it uses Edukamba. You need a tax ID (NIF), the taxpayer RSA key, official series, then emit as usual (e.g. validate tuition → FT).",
@@ -634,6 +655,7 @@
   "tabs": {
     "academico": "Academic",
     "auditoria": "Audit",
+    "campi": "Campuses",
     "escola": "School",
     "faturacao": "Subscription",
     "faturacao_eletronica": "E-invoicing",

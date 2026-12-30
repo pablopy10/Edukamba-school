@@ -97,13 +97,30 @@ Deno.serve(async (req) => {
     }
 
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
-    const { data: callerProfile, error: profErr } = await admin
+    let { data: callerProfile, error: profErr } = await admin
       .from("profiles")
-      .select("role, school_id")
+      .select("role, school_id, support_context_school_id, active_school_id")
       .eq("id", userData.user.id)
       .maybeSingle();
+    if (profErr && /active_school_id/i.test(profErr.message ?? "")) {
+      const fallback = await admin
+        .from("profiles")
+        .select("role, school_id, support_context_school_id")
+        .eq("id", userData.user.id)
+        .maybeSingle();
+      callerProfile = fallback.data;
+      profErr = fallback.error;
+    }
 
-    if (profErr || !callerProfile?.school_id || callerProfile.role !== "ADMIN") {
+    const { data: rpcSchoolId } = await userClient.rpc("get_my_school");
+    const schoolId =
+      (typeof rpcSchoolId === "string" && rpcSchoolId.length > 0 ? rpcSchoolId : null) ||
+      (callerProfile?.role === "SUPER_ADMIN" && callerProfile.support_context_school_id) ||
+      callerProfile?.active_school_id ||
+      callerProfile?.school_id ||
+      null;
+
+    if (profErr || !schoolId || (callerProfile.role !== "ADMIN" && callerProfile.role !== "SUPER_ADMIN")) {
       return new Response(JSON.stringify({ error: "Only school admins can invite teachers" }), {
         status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -116,7 +133,6 @@ Deno.serve(async (req) => {
       });
     }
 
-    const schoolId = callerProfile.school_id;
     const meta = {
       full_name: body.full_name,
       role: "TEACHER",
