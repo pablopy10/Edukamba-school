@@ -164,9 +164,13 @@ function routeMatchesSidebar(pathname: string, to: string): boolean {
 function SidebarNavigation({
   onNavigate,
   scrollClassName,
+  brandImgClassName = "h-12 w-auto max-w-[12rem] object-contain",
+  brandWordmarkClassName,
 }: {
   onNavigate?: () => void;
   scrollClassName?: string;
+  brandImgClassName?: string;
+  brandWordmarkClassName?: string;
 }) {
   const { t } = useTranslation("common");
   const location = useLocation();
@@ -270,7 +274,7 @@ function SidebarNavigation({
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col gap-6", scrollClassName)}>
       <div className="flex items-center justify-center px-2 pt-2">
-        <SchoolBrandMark imgClassName="h-12 w-auto max-w-[12rem] object-contain" />
+        <SchoolBrandMark imgClassName={brandImgClassName} wordmarkClassName={brandWordmarkClassName} />
       </div>
 
       <div className="flex flex-col gap-5">
@@ -323,7 +327,11 @@ function SidebarNavigation({
 export const Sidebar = () => {
   return (
     <aside className="sidebar-scroll sticky top-0 hidden h-screen max-h-screen w-64 shrink-0 overflow-y-auto border-r border-sidebar-border bg-sidebar p-5 lg:flex lg:flex-col">
-      <SidebarNavigation scrollClassName="flex-1" />
+      <SidebarNavigation
+        scrollClassName="flex-1"
+        brandImgClassName="h-20 w-auto max-w-[13.5rem] object-contain"
+        brandWordmarkClassName="text-4xl"
+      />
     </aside>
   );
 };

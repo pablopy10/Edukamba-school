@@ -180,9 +180,9 @@ export function SchoolBrandMark({ className, imgClassName, wordmarkClassName }: 
     return (
       <span
         className={cn(
-          "inline-block h-12 w-12 animate-pulse rounded-md bg-muted",
+          "inline-block aspect-square h-12 w-auto animate-pulse rounded-md bg-muted",
           imgClassName,
-          "w-12",
+          "w-auto",
           className,
         )}
         aria-hidden
