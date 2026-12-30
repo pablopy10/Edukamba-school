@@ -282,9 +282,9 @@ const SuperSchools = () => {
                   <td className="px-4 py-3">
                     <div className="font-medium text-foreground">{r.school_name}</div>
                     {r.group_name && r.group_name !== r.school_name ? (
-                      <div className="text-[11px] text-muted-foreground">Grupo {r.group_name}{r.is_hq ? " · sede" : " · campus"}</div>
+                      <div className="text-[11px] text-muted-foreground">Grupo {r.group_name}{r.is_hq ? " · sede" : " · filial escolar"}</div>
                     ) : r.group_name ? (
-                      <div className="text-[11px] text-muted-foreground">Grupo {r.group_name}{r.is_hq === false ? " · campus" : ""}</div>
+                      <div className="text-[11px] text-muted-foreground">Grupo {r.group_name}{r.is_hq === false ? " · filial escolar" : ""}</div>
                     ) : null}
                     <div className="text-[11px] text-muted-foreground">{r.nif ? `NIF ${r.nif}` : "NIF pendente"}</div>
                     {typeof r.group_student_count === "number" && r.group_student_count !== r.student_count ? (

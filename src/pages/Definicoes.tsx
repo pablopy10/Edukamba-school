@@ -71,12 +71,11 @@ import { schoolPermissionMatrixQueryRoot } from "@/hooks/useSchoolPermissionMatr
 import { uploadFileToR2, R2UploadError } from "@/lib/r2/uploadFileToR2";
 import { openFileUrl } from "@/lib/r2/resolveFileUrl";
 import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
-import { CampiPanel } from "@/components/definicoes/CampiPanel";
+import { FiliaisEscolaresPanel } from "@/components/definicoes/FiliaisEscolaresPanel";
 import { TENANT_CHANGED_EVENT } from "@/lib/tenantBroadcast";
 
 type Tab =
   | "escola"
-  | "campi"
   | "academico"
   | "utilizadores"
   | "permissoes"
@@ -90,7 +89,6 @@ type Role = Database["public"]["Enums"]["user_role"];
 
 const TAB_DEFS: { id: Tab; icon: typeof Building2 }[] = [
   { id: "escola", icon: Building2 },
-  { id: "campi", icon: Building2 },
   { id: "academico", icon: Calendar },
   { id: "utilizadores", icon: UsersIcon },
   { id: "permissoes", icon: Shield },
@@ -350,12 +348,8 @@ const Definicoes = () => {
 
   const visibleDefinicoesTabs = useMemo(
     () =>
-      tabs.filter((t) => {
-        if (myRole !== null && !isDefinicoesTabAllowed(myRole, t.id)) return false;
-        if (t.id === "campi" && !isGroupAdmin) return false;
-        return true;
-      }),
-    [myRole, tabs, isGroupAdmin],
+      tabs.filter((t) => myRole === null || isDefinicoesTabAllowed(myRole, t.id)),
+    [myRole, tabs],
   );
 
   const changeDefinicoesTab = (next: Tab) => {
@@ -365,16 +359,15 @@ const Definicoes = () => {
 
   useEffect(() => {
     const raw = (searchParams.get("tab") || "").toLowerCase();
-    // Compat: Marca passou a viver dentro de Escola
-    if (raw === "marca") {
+    // Compat: Marca e a antiga aba de filiais passaram a viver dentro de Escola
+    if (raw === "marca" || raw === "campi") {
       changeDefinicoesTab("escola");
       return;
     }
     if (!raw || !DEFINICOES_TAB_IDS.has(raw)) return;
     if (myRole && !isDefinicoesTabAllowed(myRole, raw)) return;
-    if (raw === "campi" && !isGroupAdmin) return;
     setActiveTab(raw as Tab);
-  }, [searchParams, myRole, isGroupAdmin]);
+  }, [searchParams, myRole]);
 
   useEffect(() => {
     if (!myRole) return;
@@ -1803,10 +1796,9 @@ const Definicoes = () => {
               </div>
               <SaveBar onClick={handleSaveBrand} saving={saving} canSave={settingsAdmin} />
             </SectionCard>
+            {settingsAdmin && isGroupAdmin ? <FiliaisEscolaresPanel /> : null}
           </div>
         )}
-
-        {activeTab === "campi" && settingsAdmin && <CampiPanel />}
 
         {/* ACADÉMICO */}
         {activeTab === "academico" && (

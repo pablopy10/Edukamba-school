@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
 
-type CampusRow = {
+type FilialRow = {
   school_id: string;
   school_name: string;
   address: string | null;
@@ -18,9 +18,9 @@ type CampusRow = {
   group_name: string | null;
 };
 
-export function CampiPanel() {
-  const { t } = useTranslation("pages", { keyPrefix: "definicoes.campi" });
-  const [rows, setRows] = useState<CampusRow[]>([]);
+export function FiliaisEscolaresPanel() {
+  const { t } = useTranslation("pages", { keyPrefix: "definicoes.filiais" });
+  const [rows, setRows] = useState<FilialRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [name, setName] = useState("");
@@ -64,7 +64,7 @@ export function CampiPanel() {
       toast({ title: t("load_error"), description: error.message, variant: "destructive" });
       setRows([]);
     } else {
-      setRows((data ?? []) as CampusRow[]);
+      setRows((data ?? []) as FilialRow[]);
     }
     setLoading(false);
   }, [t]);
@@ -73,7 +73,7 @@ export function CampiPanel() {
     void load();
   }, [load]);
 
-  const enterCampus = async (schoolId: string) => {
+  const enterFilial = async (schoolId: string) => {
     const { error } = await supabase.rpc("set_active_campus", { _school_id: schoolId });
     if (error) {
       toast({ title: t("switch_error"), description: error.message, variant: "destructive" });
@@ -84,7 +84,7 @@ export function CampiPanel() {
     void load();
   };
 
-  const createCampus = async () => {
+  const createFilial = async () => {
     if (!name.trim()) {
       toast({ title: t("name_required"), variant: "destructive" });
       return;
@@ -106,7 +106,7 @@ export function CampiPanel() {
     setAddress("");
     toast({ title: t("create_ok") });
     if (typeof data === "string") {
-      await enterCampus(data);
+      await enterFilial(data);
     } else {
       void load();
     }
@@ -154,7 +154,7 @@ export function CampiPanel() {
                 ) : null}
               </div>
               {!row.is_active_campus ? (
-                <Button type="button" variant="outline" className="rounded-full" onClick={() => void enterCampus(row.school_id)}>
+                <Button type="button" variant="outline" className="rounded-full" onClick={() => void enterFilial(row.school_id)}>
                   {t("enter")}
                 </Button>
               ) : null}
@@ -164,40 +164,40 @@ export function CampiPanel() {
       </div>
 
       {canCreate ? (
-      <div className="rounded-2xl bg-card p-6 shadow-card">
-        <h2 className="text-lg font-bold text-foreground">{t("create_title")}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{t("create_desc")}</p>
-        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <Label>{t("field_name")}</Label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label>{t("field_address")}</Label>
-            <Input value={address} onChange={(e) => setAddress(e.target.value)} maxLength={200} />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label>{t("field_year")}</Label>
-            <Input value={yearLabel} onChange={(e) => setYearLabel(e.target.value)} />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-2xl bg-card p-6 shadow-card">
+          <h2 className="text-lg font-bold text-foreground">{t("create_title")}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{t("create_desc")}</p>
+          <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="flex flex-col gap-1.5">
-              <Label>{t("field_year_start")}</Label>
-              <Input type="date" value={yearStart} onChange={(e) => setYearStart(e.target.value)} />
+              <Label>{t("field_name")}</Label>
+              <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label>{t("field_year_end")}</Label>
-              <Input type="date" value={yearEnd} onChange={(e) => setYearEnd(e.target.value)} />
+              <Label>{t("field_address")}</Label>
+              <Input value={address} onChange={(e) => setAddress(e.target.value)} maxLength={200} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>{t("field_year")}</Label>
+              <Input value={yearLabel} onChange={(e) => setYearLabel(e.target.value)} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label>{t("field_year_start")}</Label>
+                <Input type="date" value={yearStart} onChange={(e) => setYearStart(e.target.value)} />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>{t("field_year_end")}</Label>
+                <Input type="date" value={yearEnd} onChange={(e) => setYearEnd(e.target.value)} />
+              </div>
             </div>
           </div>
+          <div className="mt-6 flex justify-end">
+            <Button type="button" className="rounded-full" disabled={saving} onClick={() => void createFilial()}>
+              {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
+              {t("create_btn")}
+            </Button>
+          </div>
         </div>
-        <div className="mt-6 flex justify-end">
-          <Button type="button" className="rounded-full" disabled={saving} onClick={() => void createCampus()}>
-            {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
-            {t("create_btn")}
-          </Button>
-        </div>
-      </div>
       ) : null}
     </div>
   );

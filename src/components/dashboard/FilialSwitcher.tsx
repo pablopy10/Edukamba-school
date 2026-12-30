@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/select";
 import { toast } from "@/hooks/use-toast";
 
-type CampusRow = {
+type FilialRow = {
   school_id: string;
   school_name: string;
   address: string | null;
@@ -22,27 +22,27 @@ type CampusRow = {
   is_active_campus: boolean;
 };
 
-export function CampusSwitcher({ variant }: { variant: "native" | "desktop" }) {
+export function FilialSwitcher({ variant }: { variant: "native" | "desktop" }) {
   const { t } = useTranslation("common");
   const { user } = useAuth();
   const { role } = useUserRole();
-  const [campuses, setCampuses] = useState<CampusRow[]>([]);
+  const [filiais, setFiliais] = useState<FilialRow[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     if (!user?.id || role === "SUPER_ADMIN") {
-      setCampuses([]);
+      setFiliais([]);
       setActiveId(null);
       return;
     }
     const { data, error } = await supabase.rpc("list_my_campuses");
     if (error) {
-      setCampuses([]);
+      setFiliais([]);
       return;
     }
-    const rows = (data ?? []) as CampusRow[];
-    setCampuses(rows);
+    const rows = (data ?? []) as FilialRow[];
+    setFiliais(rows);
     setActiveId(rows.find((r) => r.is_active_campus)?.school_id ?? rows[0]?.school_id ?? null);
   }, [user?.id, role]);
 
@@ -58,7 +58,7 @@ export function CampusSwitcher({ variant }: { variant: "native" | "desktop" }) {
     return () => window.removeEventListener(TENANT_CHANGED_EVENT, onTenant);
   }, [load]);
 
-  if (campuses.length < 2 || !activeId) return null;
+  if (filiais.length < 2 || !activeId) return null;
 
   const onChange = async (schoolId: string) => {
     if (schoolId === activeId || busy) return;
@@ -69,8 +69,8 @@ export function CampusSwitcher({ variant }: { variant: "native" | "desktop" }) {
       setActiveId(schoolId);
       broadcastTenantChanged();
     } catch (e) {
-      const msg = e instanceof Error ? e.message : t("topbar.campus_switch_error");
-      toast({ title: t("topbar.campus_switch_error"), description: msg, variant: "destructive" });
+      const msg = e instanceof Error ? e.message : t("topbar.filial_switch_error");
+      toast({ title: t("topbar.filial_switch_error"), description: msg, variant: "destructive" });
     } finally {
       setBusy(false);
     }
@@ -82,22 +82,22 @@ export function CampusSwitcher({ variant }: { variant: "native" | "desktop" }) {
       : "h-11 w-auto max-w-[220px] gap-2 rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground shadow-soft hover:bg-accent";
 
   return (
-    <div className={variant === "native" ? "w-full min-w-0" : "hidden items-center md:flex"} title={t("topbar.campus_title")}>
+    <div className={variant === "native" ? "w-full min-w-0" : "hidden items-center md:flex"} title={t("topbar.filial_title")}>
       {variant === "native" ? (
         <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-          {t("topbar.campus_heading")}
+          {t("topbar.filial_heading")}
         </p>
       ) : null}
       <Select value={activeId} onValueChange={(v) => void onChange(v)} disabled={busy}>
-        <SelectTrigger aria-label={t("topbar.campus_aria")} className={triggerCls}>
+        <SelectTrigger aria-label={t("topbar.filial_aria")} className={triggerCls}>
           <Building2 className="h-4 w-4 text-pastel-blue-foreground" strokeWidth={1.75} />
-          <SelectValue placeholder={t("topbar.campus_placeholder")} />
+          <SelectValue placeholder={t("topbar.filial_placeholder")} />
         </SelectTrigger>
         <SelectContent>
-          {campuses.map((c) => (
-            <SelectItem key={c.school_id} value={c.school_id}>
-              {c.school_name}
-              {c.is_hq ? ` · ${t("topbar.campus_hq_suffix")}` : ""}
+          {filiais.map((f) => (
+            <SelectItem key={f.school_id} value={f.school_id}>
+              {f.school_name}
+              {f.is_hq ? ` · ${t("topbar.filial_hq_suffix")}` : ""}
             </SelectItem>
           ))}
         </SelectContent>

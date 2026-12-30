@@ -165,7 +165,6 @@ export function canOpenModulosPage(role: UserRole | null): boolean {
 
 export function isDefinicoesTabAllowed(role: UserRole | null, tabId: string): boolean {
   if (tabId === "modulos") return canOpenModulosPage(role);
-  if (tabId === "campi") return role === "ADMIN" || role === "SUPER_ADMIN";
   if (role === "ADMIN" || role === "SUPER_ADMIN") return true;
   if (role === "DIRECTOR") return DIRECTOR_DEFINICOES_TABS.has(tabId);
   if (role === "TREASURER" || role === "SECRETARY") return TREASURER_DEFINICOES_TABS.has(tabId);

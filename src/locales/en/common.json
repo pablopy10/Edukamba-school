@@ -160,12 +160,12 @@
     "trial_ends_today": "Trial ends today",
     "trial_days_one": "{{count}} day left in trial",
     "trial_days_other": "{{count}} days left in trial",
-    "campus_heading": "Campus",
-    "campus_title": "Campus in use",
-    "campus_placeholder": "Campus",
-    "campus_aria": "Select campus",
-    "campus_hq_suffix": "HQ",
-    "campus_switch_error": "Could not switch campus"
+    "filial_heading": "School branches",
+    "filial_title": "School branch in use",
+    "filial_placeholder": "School branch",
+    "filial_aria": "Select school branch",
+    "filial_hq_suffix": "HQ",
+    "filial_switch_error": "Could not switch school branch"
   },
   "nativeDesktop": {
     "title": "Continue on a computer",

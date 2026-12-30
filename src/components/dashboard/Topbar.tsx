@@ -43,7 +43,7 @@ import { reportOfflineFlushResult } from "@/lib/reportOfflineFlushResult";
 import { isMobileAppExperience } from "@/lib/nativeApp";
 import { EdukambaWordmark } from "@/components/branding/EdukambaWordmark";
 import { useTranslation } from "react-i18next";
-import { CampusSwitcher } from "@/components/dashboard/CampusSwitcher";
+import { FilialSwitcher } from "@/components/dashboard/FilialSwitcher";
 import { fetchMySchoolId } from "@/lib/effectiveTenant";
 import { TENANT_CHANGED_EVENT } from "@/lib/tenantBroadcast";
 
@@ -413,7 +413,7 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
           </div>
         </div>
 
-        <CampusSwitcher variant="native" />
+        <FilialSwitcher variant="native" />
 
         {isParent && kids.length > 1 && (
           <div className="w-full min-w-0 rounded-2xl border border-border/60 bg-muted/25 p-3 shadow-soft/50 ring-1 ring-border/40">
@@ -505,7 +505,7 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
         </form>
 
         <div className="flex w-full shrink-0 flex-wrap items-center justify-end gap-3 min-[480px]:w-auto min-[480px]:flex-1">
-          <CampusSwitcher variant="desktop" />
+          <FilialSwitcher variant="desktop" />
           {isParent && kids.length > 0 && (
             <div className="hidden items-center md:flex" title={t("topbar.child_selector_title")}>
               <Select
