@@ -198,6 +198,7 @@
     "create_btn": "Create school branch",
     "create_desc": "The new school branch is isolated: its own students, staff, classes, and finances. The Edukamba subscription stays one contract for the group.",
     "create_error": "Could not create the school branch",
+    "create_nif_conflict": "The headquarters tax ID is already in use. Branches in the same group must share the institution tax ID.",
     "create_ok": "School branch created",
     "create_title": "New school branch",
     "enter": "Open this school branch",

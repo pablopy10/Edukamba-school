@@ -206,6 +206,7 @@
     "create_btn": "Criar filial escolar",
     "create_desc": "A nova filial escolar fica isolada: alunos, equipa, turmas e finanças próprios. A subscrição Edukamba continua a ser uma só para o grupo.",
     "create_error": "Não foi possível criar a filial escolar",
+    "create_nif_conflict": "O NIF da sede já está a ser usado. As filiais do mesmo grupo devem partilhar o NIF da instituição.",
     "create_ok": "Filial escolar criada",
     "create_title": "Nova filial escolar",
     "enter": "Entrar nesta filial escolar",

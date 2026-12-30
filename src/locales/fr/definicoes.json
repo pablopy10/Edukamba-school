@@ -198,6 +198,7 @@
     "create_btn": "Créer une succursale scolaire",
     "create_desc": "La nouvelle succursale scolaire est isolée : élèves, équipe, classes et finances propres. L’abonnement Edukamba reste un seul contrat pour le groupe.",
     "create_error": "Impossible de créer la succursale scolaire",
+    "create_nif_conflict": "Le NIF du siège est déjà utilisé. Les succursales du même groupe doivent partager le NIF de l’institution.",
     "create_ok": "Succursale scolaire créée",
     "create_title": "Nouvelle succursale scolaire",
     "enter": "Ouvrir cette succursale scolaire",

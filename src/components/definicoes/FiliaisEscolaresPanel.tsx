@@ -111,7 +111,10 @@ export function FiliaisEscolaresPanel() {
     });
     setSaving(false);
     if (error) {
-      toast({ title: t("create_error"), description: error.message, variant: "destructive" });
+      const detail = /schools_nif_key|school_groups_nif_key/i.test(error.message)
+        ? t("create_nif_conflict")
+        : error.message;
+      toast({ title: t("create_error"), description: detail, variant: "destructive" });
       return;
     }
     setName("");
