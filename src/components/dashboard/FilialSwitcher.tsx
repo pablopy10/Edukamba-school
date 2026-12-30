@@ -91,7 +91,7 @@ export function FilialSwitcher({
   const triggerCls =
     variant === "native"
       ? "h-12 w-full min-w-0 gap-2 rounded-xl border-border/80 bg-card px-4 text-left text-sm font-semibold text-foreground shadow-soft"
-      : "h-11 w-auto max-w-[220px] gap-2 rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground shadow-soft hover:bg-accent";
+      : "h-11 w-auto max-w-[11.5rem] gap-2 rounded-full border border-border bg-card px-3 text-sm font-medium text-foreground shadow-soft hover:bg-accent";
 
   return (
     <div className={variant === "native" ? "w-full min-w-0" : "hidden items-center md:flex"} title={t("topbar.filial_title")}>

@@ -344,7 +344,7 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
   const trialDaysBadge =
     trialDaysLeft !== null ? (
       <div
-        className={`hidden items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium shadow-soft md:flex ${
+        className={`hidden shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium shadow-soft md:flex ${
           trialDaysLeft <= 7
             ? "bg-destructive/10 text-destructive"
             : "bg-pastel-yellow text-pastel-yellow-foreground"
@@ -502,7 +502,7 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
 
   return (
     <header className="flex flex-col gap-4">
-      <div className="flex w-full flex-wrap items-center gap-3">
+      <div className="flex w-full flex-wrap items-center gap-3 lg:flex-nowrap lg:gap-2">
         {!!onOpenMobileMenu && (
           <button
             type="button"
@@ -513,7 +513,7 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
             <Menu className="h-6 w-6" strokeWidth={1.75} />
           </button>
         )}
-        <form onSubmit={submit} className="relative min-w-0 max-w-md flex-1" role="search">
+        <form onSubmit={submit} className="relative min-w-[8rem] max-w-md flex-1" role="search">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
             type="text"
@@ -524,7 +524,7 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
           />
         </form>
 
-        <div className="flex w-full shrink-0 flex-wrap items-center justify-end gap-3 min-[480px]:w-auto min-[480px]:flex-1">
+        <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-3 lg:flex-nowrap lg:gap-2">
           {filialSwitcherVisible ? trialDaysBadge : null}
           <FilialSwitcher variant="desktop" onVisibleChange={setFilialSwitcherVisible} />
           {isParent && kids.length > 0 && (
@@ -552,7 +552,7 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
           {years.length > 0 && (
             <div className="hidden items-center md:flex" title={t("topbar.academic_year_title")}>
               <Select value={selectedYearId ?? undefined} onValueChange={setSelectedYearId}>
-                <SelectTrigger className="h-11 w-auto gap-2 rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground shadow-soft hover:bg-accent">
+                <SelectTrigger className="h-11 w-auto gap-2 rounded-full border border-border bg-card px-3 text-sm font-medium text-foreground shadow-soft hover:bg-accent">
                   <CalendarDays className="h-4 w-4 text-pastel-blue-foreground" strokeWidth={1.75} />
                   <SelectValue placeholder={t("topbar.academic_year_placeholder")} />
                 </SelectTrigger>
@@ -590,8 +590,8 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
               <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-destructive ring-2 ring-card" />
             )}
           </Link>
-          <Link to="/perfil" className="flex items-center gap-3 pl-2 transition-opacity hover:opacity-80">
-            <div className="hidden text-right sm:block">
+          <Link to="/perfil" className="flex shrink-0 items-center gap-3 pl-2 transition-opacity hover:opacity-80">
+            <div className="hidden text-right min-[1400px]:block">
               <p className="text-sm font-semibold text-foreground">{displayName || "—"}</p>
               {displayRole && <p className="text-xs text-muted-foreground">{displayRole}</p>}
             </div>
