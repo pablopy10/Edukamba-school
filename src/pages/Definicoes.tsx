@@ -72,7 +72,7 @@ import { uploadFileToR2, R2UploadError } from "@/lib/r2/uploadFileToR2";
 import { openFileUrl } from "@/lib/r2/resolveFileUrl";
 import { effectiveSchoolIdFromProfile, fetchOwnTenantProfile } from "@/lib/effectiveTenant";
 import { FiliaisEscolaresPanel } from "@/components/definicoes/FiliaisEscolaresPanel";
-import { TENANT_CHANGED_EVENT } from "@/lib/tenantBroadcast";
+import { broadcastTenantChanged, TENANT_CHANGED_EVENT } from "@/lib/tenantBroadcast";
 
 type Tab =
   | "escola"
@@ -880,6 +880,7 @@ const Definicoes = () => {
       .eq("id", schoolId);
     setSaving(false);
     if (error) return showToast("error", error.message);
+    broadcastTenantChanged();
     showToast("success", tr("toasts.brand_saved"));
   };
 

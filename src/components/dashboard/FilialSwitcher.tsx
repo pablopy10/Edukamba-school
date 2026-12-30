@@ -22,7 +22,13 @@ type FilialRow = {
   is_active_campus: boolean;
 };
 
-export function FilialSwitcher({ variant }: { variant: "native" | "desktop" }) {
+export function FilialSwitcher({
+  variant,
+  onVisibleChange,
+}: {
+  variant: "native" | "desktop";
+  onVisibleChange?: (visible: boolean) => void;
+}) {
   const { t } = useTranslation("common");
   const { user } = useAuth();
   const { role } = useUserRole();
@@ -58,7 +64,13 @@ export function FilialSwitcher({ variant }: { variant: "native" | "desktop" }) {
     return () => window.removeEventListener(TENANT_CHANGED_EVENT, onTenant);
   }, [load]);
 
-  if (filiais.length < 2 || !activeId) return null;
+  const visible = filiais.length >= 2 && !!activeId;
+
+  useEffect(() => {
+    onVisibleChange?.(visible);
+  }, [visible, onVisibleChange]);
+
+  if (!visible) return null;
 
   const onChange = async (schoolId: string) => {
     if (schoolId === activeId || busy) return;

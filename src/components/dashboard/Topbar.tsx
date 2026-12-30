@@ -41,7 +41,7 @@ import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { reportOfflineFlushResult } from "@/lib/reportOfflineFlushResult";
 import { isMobileAppExperience } from "@/lib/nativeApp";
-import { EdukambaWordmark } from "@/components/branding/EdukambaWordmark";
+import { SchoolBrandMark } from "@/components/branding/SchoolBrandMark";
 import { useTranslation } from "react-i18next";
 import { FilialSwitcher } from "@/components/dashboard/FilialSwitcher";
 import { fetchMySchoolId } from "@/lib/effectiveTenant";
@@ -201,6 +201,7 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
     null,
   );
   const [trialDaysLeft, setTrialDaysLeft] = useState<number | null>(null);
+  const [filialSwitcherVisible, setFilialSwitcherVisible] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
 
@@ -340,6 +341,22 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
     ? String(t(`roles.${profile.role}`, { defaultValue: profile.role }))
     : "";
   const avatarUrl = profile?.avatar_url ?? "";
+  const trialDaysBadge =
+    trialDaysLeft !== null ? (
+      <div
+        className={`hidden items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium shadow-soft md:flex ${
+          trialDaysLeft <= 7
+            ? "bg-destructive/10 text-destructive"
+            : "bg-pastel-yellow text-pastel-yellow-foreground"
+        }`}
+        title={t("topbar.trial_period_title")}
+      >
+        <Clock className="h-3.5 w-3.5" />
+        {trialDaysLeft === 0
+          ? t("topbar.trial_ends_today")
+          : t("topbar.trial_days", { count: trialDaysLeft })}
+      </div>
+    ) : null;
 
   if (native) {
     return (
@@ -361,7 +378,10 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
               className="shrink-0 touch-manipulation"
               aria-label={t("topbar.wordmark_aria")}
             >
-              <EdukambaWordmark className="block whitespace-nowrap text-[1.35rem] leading-none max-[359px]:text-[1.15rem]" />
+              <SchoolBrandMark
+                imgClassName="h-9 w-auto max-w-[9.5rem] object-contain max-[359px]:h-8"
+                wordmarkClassName="block whitespace-nowrap text-[1.35rem] leading-none max-[359px]:text-[1.15rem]"
+              />
             </Link>
           </div>
 
@@ -505,7 +525,8 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
         </form>
 
         <div className="flex w-full shrink-0 flex-wrap items-center justify-end gap-3 min-[480px]:w-auto min-[480px]:flex-1">
-          <FilialSwitcher variant="desktop" />
+          {filialSwitcherVisible ? trialDaysBadge : null}
+          <FilialSwitcher variant="desktop" onVisibleChange={setFilialSwitcherVisible} />
           {isParent && kids.length > 0 && (
             <div className="hidden items-center md:flex" title={t("topbar.child_selector_title")}>
               <Select
@@ -527,6 +548,7 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
               </Select>
             </div>
           )}
+          {!filialSwitcherVisible ? trialDaysBadge : null}
           {years.length > 0 && (
             <div className="hidden items-center md:flex" title={t("topbar.academic_year_title")}>
               <Select value={selectedYearId ?? undefined} onValueChange={setSelectedYearId}>
@@ -543,21 +565,6 @@ export const Topbar = ({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-          )}
-          {trialDaysLeft !== null && (
-            <div
-              className={`hidden items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium shadow-soft md:flex ${
-                trialDaysLeft <= 7
-                  ? "bg-destructive/10 text-destructive"
-                  : "bg-pastel-yellow text-pastel-yellow-foreground"
-              }`}
-              title={t("topbar.trial_period_title")}
-            >
-              <Clock className="h-3.5 w-3.5" />
-              {trialDaysLeft === 0
-                ? t("topbar.trial_ends_today")
-                : t("topbar.trial_days", { count: trialDaysLeft })}
             </div>
           )}
           <TopbarConnectivity variant="desktop" />

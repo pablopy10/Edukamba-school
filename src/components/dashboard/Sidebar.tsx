@@ -42,7 +42,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { useSchoolPermissionMatrix } from "@/hooks/useSchoolPermissionMatrix";
 import type { PermissionModuleKey } from "@/lib/schoolPermissionModules";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { EdukambaWordmark } from "@/components/branding/EdukambaWordmark";
+import { SchoolBrandMark } from "@/components/branding/SchoolBrandMark";
 import {
   isDashboardRouteBlockedOnNative,
   isNativeManagerPathAllowed,
@@ -270,7 +270,7 @@ function SidebarNavigation({
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col gap-6", scrollClassName)}>
       <div className="flex items-center justify-center px-2 pt-2">
-        <EdukambaWordmark />
+        <SchoolBrandMark imgClassName="h-12 w-auto max-w-[12rem] object-contain" />
       </div>
 
       <div className="flex flex-col gap-5">

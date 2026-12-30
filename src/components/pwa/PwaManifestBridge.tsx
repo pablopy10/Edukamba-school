@@ -2,8 +2,9 @@ import { useEffect, useRef } from "react";
 import { Capacitor } from "@capacitor/core";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { effectiveSchoolIdFromProfile } from "@/lib/effectiveTenant";
-import { fetchSessionProfile } from "@/lib/sessionProfile";
+import { fetchMySchoolId } from "@/lib/effectiveTenant";
+import { resolveFileUrl } from "@/lib/r2/resolveFileUrl";
+import { TENANT_CHANGED_EVENT } from "@/lib/tenantBroadcast";
 
 const DEFAULT_MANIFEST_HREF = "/manifest.webmanifest";
 const DEFAULT_THEME = "#0f766e";
@@ -67,21 +68,19 @@ export function PwaManifestBridge() {
       if (appleTitle) appleTitle.content = "Edukamba";
     };
 
-    void (async () => {
+    const applyBrand = async () => {
       if (!user?.id) {
         applyDefault();
         return;
       }
 
-      let profile;
+      let schoolId: string | null = null;
       try {
-        profile = await fetchSessionProfile(user.id);
+        schoolId = await fetchMySchoolId();
       } catch {
         applyDefault();
         return;
       }
-
-      const schoolId = effectiveSchoolIdFromProfile(profile);
       if (!schoolId) {
         applyDefault();
         return;
@@ -101,10 +100,18 @@ export function PwaManifestBridge() {
       const brand = school as SchoolBrand;
       const theme = (brand.primary_color || DEFAULT_THEME).trim() || DEFAULT_THEME;
       const shortName = brand.name.length > 12 ? brand.name.slice(0, 12) : brand.name;
-      const icons = brand.logo_url
+      let logoSrc: string | null = null;
+      if (brand.logo_url?.trim()) {
+        try {
+          logoSrc = await resolveFileUrl(brand.logo_url, "school-logos");
+        } catch {
+          logoSrc = brand.logo_url;
+        }
+      }
+      const icons = logoSrc
         ? [
-            { src: absoluteUrl(brand.logo_url), sizes: "192x192", type: "image/png", purpose: "any" },
-            { src: absoluteUrl(brand.logo_url), sizes: "512x512", type: "image/png", purpose: "any" },
+            { src: absoluteUrl(logoSrc), sizes: "192x192", type: "image/png", purpose: "any" },
+            { src: absoluteUrl(logoSrc), sizes: "512x512", type: "image/png", purpose: "any" },
             { src: absoluteUrl("/pwa/icon-maskable-512.png"), sizes: "512x512", type: "image/png", purpose: "maskable" },
           ]
         : [
@@ -135,10 +142,17 @@ export function PwaManifestBridge() {
       setThemeColor(theme);
       const appleTitle = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]');
       if (appleTitle) appleTitle.content = shortName;
-    })();
+    };
+
+    void applyBrand();
+    const onTenant = () => {
+      void applyBrand();
+    };
+    window.addEventListener(TENANT_CHANGED_EVENT, onTenant);
 
     return () => {
       cancelled = true;
+      window.removeEventListener(TENANT_CHANGED_EVENT, onTenant);
       revokeBlob();
     };
   }, [user?.id]);
